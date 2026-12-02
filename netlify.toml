@@ -1,0 +1,11 @@
+# Netlify settings for the Wainui club app.
+# The website files live in the "public" folder. There is no build step yet.
+[build]
+  publish = "public"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"
