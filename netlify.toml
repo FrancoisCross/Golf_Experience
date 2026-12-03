@@ -1,4 +1,4 @@
-# Netlify settings for the Wainui club app.
+# Netlify settings for the AGA golf app.
 # The web pages live in the "public" folder. There is no build step.
 # The server code is one function, netlify/functions/api.mjs, which answers /api/*.
 # Database changes are numbered files in netlify/database/migrations, applied on each deploy.
@@ -7,6 +7,13 @@
 
 [functions]
   directory = "netlify/functions"
+
+# The club page used to be club.html; it is now the main page (index.html), and the scoring app is
+# scoring.html. Old club.html links still work: the browser keeps the #part, such as #join=...
+[[redirects]]
+  from = "/club.html"
+  to = "/"
+  status = 301
 
 # Local testing with "netlify dev": http://localhost:8888
 [dev]

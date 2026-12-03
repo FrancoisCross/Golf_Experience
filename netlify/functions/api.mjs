@@ -1,7 +1,7 @@
 // AGA club API: one Netlify Function that answers every /api/* request. (AGA plays at Wainui.)
 // Stage 1: members, roles, invites and signing in. Stage 2: games and bookings. Stage 3 (part 1): line-ups and guests. See docs/PLAN.md.
 import { getDatabase } from "@netlify/database";
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
 export const config = { path: "/api/*" };
@@ -21,6 +21,8 @@ const MAX_MATCHES = 8;              // the same as the scoring app
 const MAX_GUESTS = 40;              // per game
 const MAX_LINK_JOINS_PER_HOUR = 30; // people joining with the club join link
 const CLUB = "AGA";                 // the club's name, in emails
+const CHAMPS_MIN_GAMES = 5;         // club champs: games a member must play to qualify
+const CHAMPS_BEST_OF = 7;           // club champs: a member's best 7 games count, and the total is divided by 7
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
 const SCRYPT = { N: 16384, r: 8, p: 1 };
 
@@ -35,7 +37,7 @@ const db = () => (database ??= getDatabase());
 /* ---------- Routing ---------- */
 const routes = [];
 function route(method, pattern, handler) {
-  const re = new RegExp("^" + pattern.replace(/:id/g, "(\\d{1,9})").replace(/:token/g, "([A-Za-z0-9_-]{20,100})") + "$");
+  const re = new RegExp("^" + pattern.replace(/:id/g, "(\\d{1,9})").replace(/:key/g, "([mg]\\d{1,9})").replace(/:token/g, "([A-Za-z0-9_-]{20,100})") + "$");
   routes.push({ method, re, handler });
 }
 
@@ -66,7 +68,7 @@ export default async (req) => {
       const code = { 403: "forbidden", 404: "not_found" }[e.status];
       return code ? json({ error: e.message, code }, 400) : json({ error: e.message }, e.status);
     }
-    if (e && e.code === "23505") return json({ error: "That’s already in use by another member." }, 409);
+    if (isDuplicate(e)) return json({ error: "That’s already in use by another member." }, 409);
     console.error(e);
     return json({ error: "Something went wrong on the server. Please try again." }, 500);
   }
@@ -233,6 +235,42 @@ function vMoney(v) {
   return Math.round(parseFloat(s) * 100);
 }
 function vAnswer(v) { if (v !== "yes" && v !== "no") fail(400, "Choose Yes or No."); return v; }
+// An organiser can also put a member on the waiting list
+function vOrgAnswer(v) { if (v !== "yes" && v !== "no" && v !== "wait") fail(400, "Choose Yes, No or Waiting."); return v; }
+// How many can play in a game: a whole number from 1 to 200, or empty for no limit
+function vMaxPlayers(v) {
+  if (v === undefined || v === null || v === "") return null;
+  const t = String(v).trim();
+  if (t === "") return null;
+  if (!/^\d{1,3}$/.test(t) || +t < 1 || +t > 200) fail(400, "Enter the number of players as a whole number from 1 to 200, or leave it empty for no limit.");
+  return +t;
+}
+// A yes/no setting sent as true or false; left out means no
+const vFlag = (message) => (v) => {
+  if (v === undefined || v === null) return false;
+  if (typeof v !== "boolean") fail(400, message);
+  return v;
+};
+// Points in the points table: up to two decimal places, kept in hundredths (48.73 is 4873)
+function vTablePoints(v, place) {
+  if (typeof v !== "string" && typeof v !== "number") fail(400, `Enter the points for place ${place}.`);
+  const t = String(v).trim();
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(t)) fail(400, `Enter the points for place ${place} as a number, for example 48.73.`);
+  return Math.round(parseFloat(t) * 100);
+}
+// Stableford points for one player: a whole number from 0 to 99, or empty for "not entered"
+function vPoints(v) {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string" && typeof v !== "number") fail(400, "Enter Stableford points as a whole number from 0 to 99.");
+  const t = String(v).trim();
+  if (t === "") return null;
+  if (!/^\d{1,2}$/.test(t)) fail(400, "Enter Stableford points as a whole number from 0 to 99.");
+  return Number(t);
+}
+function vYear(v) {
+  if (!/^\d{4}$/.test(String(v)) || +v < 2000 || +v > 2100) fail(400, "Choose a year between 2000 and 2100.");
+  return String(v);
+}
 // A place in a game's line-up: Blue or Red in a match from 1 to 8, or no team for "not placed yet"
 function vPlace(team, matchNo) {
   if (team === "" || team === null) return { team: "", matchNo: 0 };
@@ -256,16 +294,21 @@ function memberFields(b, cur) {
 }
 function gameFields(b, cur) {
   const pick = (key, col, check) => (cur && b[key] === undefined ? cur[col] : check(b[key]));
-  return {
+  const f = {
     name: pick("name", "name", (v) => str(v, 80, "Game name")),
+    major: pick("major", "major", vFlag("Choose whether the game is a Major.")),
+    tour: pick("tour", "tour", vFlag("Choose whether the game is part of the golf tour.")),
     course: pick("course", "course", (v) => str(v, 60, "Course") || "Wainui"),
     playDate: pick("playDate", "play_date", vDate),
     teeTime: pick("teeTime", "tee_time", vTime),
     format: pick("format", "format", vFormat),
     priceGame: pick("priceGame", "price_game_cents", vMoney),
     priceCart: pick("priceCart", "price_cart_cents", vMoney),
-    notes: pick("notes", "notes", (v) => str(v, 1000, "Notes"))
+    notes: pick("notes", "notes", (v) => str(v, 1000, "Notes")),
+    maxPlayers: pick("maxPlayers", "max_players", vMaxPlayers)
   };
+  if (f.major && f.tour) fail(400, "A golf tour game can’t be a Major: golf tour games don’t count for the club champs.");
+  return f;
 }
 
 /* ---------- People and permissions ---------- */
@@ -307,7 +350,7 @@ async function keepAnAdmin(id) {
 /* ---------- Email (Resend) and links ---------- */
 const env = (name) => process.env[name] || "";
 const emailEnabled = () => !!env("RESEND_API_KEY");
-const link = (c, hash) => `${c.url.origin}/club.html#${hash}`;
+const link = (c, hash) => `${c.url.origin}/#${hash}`;
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 
 function emailContent(greeting, lines, url, button) {
@@ -591,18 +634,159 @@ route("POST", "/join/:token", async ({ body }, token) => {
   return json({ me: memberOut(rows[0]) }, 200, await startSession(rows[0].id));
 });
 
+/* ---------- Courses ---------- */
+// A course's card (see migration 0010): 18 pars and stroke indexes, the women's stroke index when the card has one
+// (kept for reference: the scoring uses the stroke index), and its tees. Everyone signed in sees courses; only the
+// admin changes them. A tee keeps its id when it's renamed, so players' tees for a game stay right.
+const TEE_ID = /^[a-z0-9][a-z0-9-]{0,23}$/i;
+function courseOut(c) {
+  return {
+    id: c.id, name: c.name, par: c.par, si: c.si, siWomen: c.si_women, tees: c.tees, usualTee: c.usual_tee, notes: c.notes,
+    parTotal: c.par.reduce((a, b) => a + b, 0), ...(c.games === undefined ? {} : { games: c.games })
+  };
+}
+async function courseById(id) {
+  const rows = await db().sql`SELECT c.*, (SELECT COUNT(*)::int FROM games g WHERE g.course_id = c.id) AS games FROM courses c WHERE c.id = ${id}`;
+  return rows[0] || fail(404, "That course doesn’t exist. It may have been deleted.");
+}
+// 18 whole numbers, hole 1 first
+function holes18(v, what, ok, range) {
+  if (!Array.isArray(v) || v.length !== 18) fail(400, `Enter the ${what} for all 18 holes.`);
+  return v.map((x, i) => {
+    const t = String(x ?? "").trim(), n = /^\d{1,2}$/.test(t) ? Number(t) : NaN;
+    if (!ok(n)) fail(400, `Hole ${i + 1}: enter a ${range}.`);
+    return n;
+  });
+}
+function vStrokeIndex(v, what) {
+  const si = holes18(v, what, (n) => n >= 1 && n <= 18, `${what.replace(/es$/, "")} from 1 to 18`);
+  if (new Set(si).size !== 18) fail(400, `Each hole needs a different ${what.replace(/es$/, "")} from 1 to 18.`);
+  return si;
+}
+// An optional number on a tee: empty (or n/a) when it isn't known
+function optNum(v, label, min, max, decimal) {
+  const t = String(v ?? "").trim();
+  if (t === "" || t.toLowerCase() === "n/a") return null;
+  if (!(decimal ? /^\d{1,3}(\.\d)?$/ : /^\d{1,5}$/).test(t) || +t < min || +t > max) {
+    fail(400, `${label}: enter a number from ${min} to ${max}${decimal ? ", for example 69.2" : ""}, or leave it empty.`);
+  }
+  return +t;
+}
+function courseFields(b) {
+  const name = str(b.name, 60, "Course name");
+  if (!name) fail(400, "Enter the course’s name.");
+  const par = holes18(b.par, "pars", (n) => n >= 3 && n <= 6, "par from 3 to 6");
+  const si = vStrokeIndex(b.si, "stroke indexes");
+  const blank = (a) => a === null || a === undefined || (Array.isArray(a) && a.every((x) => String(x ?? "").trim() === ""));
+  const siWomen = blank(b.siWomen) ? null : vStrokeIndex(b.siWomen, "women’s stroke indexes");
+  if (!Array.isArray(b.tees) || !b.tees.length) fail(400, "A course needs at least one tee.");
+  if (b.tees.length > 15) fail(400, "A course can have up to 15 tees.");
+  // Tees keep their ids; new tees get one from their name
+  const used = new Set(), names = new Set();
+  for (const t of b.tees) if (t && typeof t.id === "string" && TEE_ID.test(t.id) && !used.has(t.id)) used.add(t.id); else if (t) t.id = "";
+  const tees = b.tees.map((t, i) => {
+    if (!t || typeof t !== "object") fail(400, `Tee ${i + 1} needs a name.`);
+    const tname = str(t.name, 30, "Tee name");
+    if (!tname) fail(400, `Tee ${i + 1} needs a name.`);
+    if (names.has(tname.toLowerCase())) fail(400, `There are two tees called ${tname}.`);
+    names.add(tname.toLowerCase());
+    let tid = t.id;
+    if (!tid) {
+      const base = tname.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 20) || "tee";
+      tid = base;
+      for (let n = 2; used.has(tid); n++) tid = `${base}-${n}`;
+      used.add(tid);
+    }
+    const tpar = optNum(t.par, `${tname} par`, 27, 90, false);
+    if (tpar === null) fail(400, `${tname}: enter the tee’s par.`);
+    return { id: tid, name: tname, par: tpar, cr: optNum(t.cr, `${tname} course rating`, 40, 90, true), slope: optNum(t.slope, `${tname} slope`, 55, 155, false),
+      length: optNum(t.length, `${tname} length`, 500, 9000, false), usual: t.usual === true };
+  });
+  const usual = (tees.find((t) => t.usual) || tees.find((t) => t.id === b.usualTee) || tees[0]).id;
+  tees.forEach((t) => delete t.usual);
+  return { name, par, si, siWomen, tees, usual, notes: str(b.notes, 2000, "Notes") };
+}
+// A database "already exists" error (the database library keeps Postgres's own error as its cause)
+const isDuplicate = (e) => !!e && (e.code === "23505" || (!!e.cause && e.cause.code === "23505"));
+const courseNameTaken = (e) => { if (isDuplicate(e)) fail(409, "There’s already a course with that name."); throw e; };
+
+route("GET", "/courses", async ({ me }) => {
+  need(me);
+  const rows = await db().sql`SELECT c.*, (SELECT COUNT(*)::int FROM games g WHERE g.course_id = c.id) AS games FROM courses c ORDER BY LOWER(c.name)`;
+  return json({ courses: rows.map(courseOut) });
+});
+route("GET", "/courses/:id", async ({ me }, id) => {
+  need(me);
+  return json({ course: courseOut(await courseById(+id)) });
+});
+route("POST", "/courses", async ({ me, body }) => {
+  need(me, "admin");
+  const f = courseFields(body);
+  let rows;
+  try {
+    rows = await db().sql`INSERT INTO courses (name, par, si, si_women, tees, usual_tee, notes, updated_by)
+      VALUES (${f.name}, ${JSON.stringify(f.par)}::jsonb, ${JSON.stringify(f.si)}::jsonb, ${f.siWomen ? JSON.stringify(f.siWomen) : null}::jsonb,
+        ${JSON.stringify(f.tees)}::jsonb, ${f.usual}, ${f.notes}, ${me.id}) RETURNING id`;
+  } catch (e) { courseNameTaken(e); }
+  return json({ course: courseOut(await courseById(rows[0].id)) });
+});
+// Changing a course changes it for every game played on it, including the scoring of games still to be scored
+route("PUT", "/courses/:id", async ({ me, body }, id) => {
+  need(me, "admin");
+  const c = await courseById(+id);
+  const f = courseFields(body);
+  try {
+    await db().sql`UPDATE courses SET name = ${f.name}, par = ${JSON.stringify(f.par)}::jsonb, si = ${JSON.stringify(f.si)}::jsonb,
+      si_women = ${f.siWomen ? JSON.stringify(f.siWomen) : null}::jsonb, tees = ${JSON.stringify(f.tees)}::jsonb, usual_tee = ${f.usual}, notes = ${f.notes},
+      updated_by = ${me.id}, updated_at = NOW() WHERE id = ${c.id}`;
+  } catch (e) { courseNameTaken(e); }
+  if (f.name !== c.name) await db().sql`UPDATE games SET course = ${f.name} WHERE course_id = ${c.id}`;
+  return json({ course: courseOut(await courseById(c.id)) });
+});
+route("DELETE", "/courses/:id", async ({ me }, id) => {
+  need(me, "admin");
+  const c = await courseById(+id);
+  if (c.games) fail(400, `${c.games} ${c.games === 1 ? "game is" : "games are"} played on ${c.name}, so it can’t be deleted. Change their course first.`);
+  await db().sql`DELETE FROM courses WHERE id = ${c.id}`;
+  return json({ ok: true });
+});
+
 /* ---------- Stage 2: games ---------- */
 function gameOut(g) {
   return {
-    id: g.id, name: g.name, course: g.course, playDate: g.play_date, teeTime: g.tee_time, format: g.format,
-    priceGameCents: g.price_game_cents, priceCartCents: g.price_cart_cents, notes: g.notes, status: g.status
+    id: g.id, name: g.name, major: g.major, tour: g.tour, course: g.course, playDate: g.play_date, teeTime: g.tee_time, format: g.format,
+    priceGameCents: g.price_game_cents, priceCartCents: g.price_cart_cents, notes: g.notes, status: g.status,
+    maxPlayers: g.max_players === undefined ? null : g.max_players, courseId: g.course_id ?? null, roundClosed: !!g.round_closed_at
   };
 }
 async function gameById(id) {
-  const rows = await db().sql`SELECT id, name, course, to_char(play_date, 'YYYY-MM-DD') AS play_date, tee_time, format,
-    price_game_cents, price_cart_cents, notes, status FROM games WHERE id = ${id}`;
+  const rows = await db().sql`SELECT id, name, major, tour, course, course_id, to_char(play_date, 'YYYY-MM-DD') AS play_date, tee_time, format,
+    price_game_cents, price_cart_cents, notes, status, max_players, round_closed_at FROM games WHERE id = ${id}`;
   return rows[0] || fail(404, "That game doesn’t exist. It may have been deleted.");
 }
+// The course a game is played on, from the form: courseId picks one from the list. Left out, a game keeps its course,
+// and a new game is matched to a course by its name (Wainui when none is given). An empty courseId means no course
+// from the list: the name is kept as typed, and the scoring app keeps each phone's own card.
+async function gameCourse(body, f, cur) {
+  if (body.courseId !== undefined && body.courseId !== null && body.courseId !== "") {
+    const id = Number(body.courseId);
+    if (!Number.isInteger(id) || id < 1) fail(400, "Choose a course from the list.");
+    const c = (await db().sql`SELECT id, name FROM courses WHERE id = ${id}`)[0];
+    if (!c) fail(400, "Choose a course from the list. That one may have been deleted.");
+    return { courseId: c.id, course: c.name };
+  }
+  if (body.courseId === null || body.courseId === "") return { courseId: null, course: f.course };
+  if (cur && body.course === undefined) return { courseId: cur.course_id, course: cur.course };
+  const c = (await db().sql`SELECT id, name FROM courses WHERE LOWER(name) = LOWER(${f.course})`)[0];
+  return c ? { courseId: c.id, course: c.name } : { courseId: null, course: f.course };
+}
+// The tees a game's players can use: its course's, or Wainui's usual tees for a game without a course from the list
+async function teesFor(g) {
+  if (!g.course_id) return { ids: TEES, usual: "", course: null };
+  const c = (await db().sql`SELECT * FROM courses WHERE id = ${g.course_id}`)[0];
+  return c ? { ids: c.tees.map((t) => t.id), usual: c.usual_tee, course: c } : { ids: TEES, usual: "", course: null };
+}
+function vGameTee(v, ids) { v = str(v, 24, "Tee"); if (v && !ids.includes(v)) fail(400, "Choose a tee from the list."); return v; }
 // What a player owes: the game price, plus the cart price with a cart
 const owesFor = (g, cart) => g.price_game_cents + (cart ? g.price_cart_cents : 0);
 const guestsOf = (gameId) => db().sql`SELECT * FROM guests WHERE game_id = ${gameId} ORDER BY LOWER(name), id`;
@@ -613,8 +797,50 @@ async function guestById(gameId, guestId) {
 function guestOut(x, g) {
   return {
     id: x.id, name: x.name, handicapIndex: x.handicap_index, tee: x.tee, cart: x.cart, paid: x.paid,
-    team: x.team, matchNo: x.match_no, owesCents: owesFor(g, x.cart)
+    team: x.team, matchNo: x.match_no, owesCents: owesFor(g, x.cart), points: x.points,
+    roundClosed: !!x.round_closed_at, sentPoints: x.card_points ?? null
   };
+}
+// The club champs points table for a year: its own, or else the latest earlier year's (see migration 0007).
+// regular and major are the points for place 1, 2, 3 and so on, in hundredths.
+async function pointsTableFor(year) {
+  const rows = await db().sql`SELECT year, place, regular, major FROM points_table
+    WHERE year = (SELECT MAX(year) FROM points_table WHERE year <= ${+year}) ORDER BY place`;
+  return { fromYear: rows.length ? rows[0].year : null, regular: rows.map((r) => r.regular), major: rows.map((r) => r.major) };
+}
+// The points a place in a game earns, in hundredths: none for a place after the end of the table
+const pointsForPlace = (table, major, place) => (place ? (major ? table.major : table.regular)[place - 1] || 0 : 0);
+
+// Spots in a game: members who said Yes plus guests, against its number of players (no limit when that's empty)
+const spotsOf = (g, taken) => ({ max: g.max_players, taken, left: g.max_players === null ? null : Math.max(0, g.max_players - taken) });
+// Waiting bookings ({ member_id, waiting_since }) in order: first to ask, first in
+const waitingOrder = (list) => list.slice().sort((a, b) => new Date(a.waiting_since) - new Date(b.waiting_since) || a.member_id - b.member_id);
+
+// Places by points, best first, sharing a place on equal points (two on 38 are both 1st, the next is 3rd).
+// Only members are placed: guests can have points but don't win or appear on the leaderboard.
+// override(r) is a place an organiser set for members level on points (after a countback). Those places count
+// only when every member in the level group has one and they fit (see tiePlacesOk); otherwise they share.
+// Each member also gets levelFrom and level: the place their level group starts at, and how many are in it.
+function placeByPoints(list, value, override = () => null) {
+  const members = list.filter((r) => !r.guest);
+  const groups = new Map();
+  for (const r of list) {
+    r.place = r.guest ? null : 1 + members.filter((x) => value(x) > value(r)).length;
+    r.levelFrom = r.place; r.level = r.guest ? 0 : members.filter((x) => value(x) === value(r)).length; r.placeSet = false;
+    if (!r.guest && r.level > 1) (groups.get(r.place) || groups.set(r.place, []).get(r.place)).push(r);
+  }
+  for (const [from, grp] of groups) {
+    const set = grp.map(override);
+    if (tiePlacesOk(from, set)) grp.forEach((r, i) => { r.place = set[i]; r.placeSet = true; });
+  }
+  return list;
+}
+// Places set by hand for a level group starting at place `from`: every one set, the first at `from`, then each
+// either the same as the one before (still level) or its own place, with no gaps: 1, 2, 2 and 1, 1, 3 are fine.
+function tiePlacesOk(from, places) {
+  if (!places.length || places.some((x) => !Number.isInteger(x))) return false;
+  const s = places.slice().sort((a, b) => a - b);
+  return s[0] === from && s.every((x, i) => i === 0 || x === s[i - 1] || x === from + i);
 }
 
 // Upcoming games and those from the last 90 days; or, with ?year=2026, every game in that year (the year calendar)
@@ -623,14 +849,12 @@ route("GET", "/games", async ({ me, url }) => {
   const today = nzToday();
   const year = url.searchParams.get("year");
   let from = addDays(today, -90), to = "9999-12-31";
-  if (year !== null) {
-    if (!/^\d{4}$/.test(year) || +year < 2000 || +year > 2100) fail(400, "Choose a year between 2000 and 2100.");
-    from = `${year}-01-01`; to = `${year}-12-31`;
-  }
+  if (year !== null) { vYear(year); from = `${year}-01-01`; to = `${year}-12-31`; }
   const rows = await db().sql`
-    SELECT g.id, g.name, g.course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.format,
-      g.price_game_cents, g.price_cart_cents, g.notes, g.status,
+    SELECT g.id, g.name, g.major, g.tour, g.course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.format,
+      g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.course_id, g.round_closed_at,
       (SELECT COUNT(*)::int FROM bookings b WHERE b.game_id = g.id AND b.answer = 'yes') AS yes_count,
+      (SELECT COUNT(*)::int FROM bookings b WHERE b.game_id = g.id AND b.answer = 'wait') AS wait_count,
       (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id) AS guest_count,
       (SELECT COUNT(*)::int FROM bookings b WHERE b.game_id = g.id AND b.answer = 'yes' AND b.cart)
         + (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id AND x.cart) AS cart_count,
@@ -641,7 +865,7 @@ route("GET", "/games", async ({ me, url }) => {
   return json({
     today,
     games: rows.map((g) => ({
-      ...gameOut(g), yesCount: g.yes_count, guestCount: g.guest_count, cartCount: g.cart_count,
+      ...gameOut(g), yesCount: g.yes_count, guestCount: g.guest_count, cartCount: g.cart_count, waitCount: g.wait_count,
       mine: g.my_answer ? { answer: g.my_answer, cart: g.my_cart, paid: g.my_paid } : null
     }))
   });
@@ -650,8 +874,9 @@ route("GET", "/games", async ({ me, url }) => {
 route("POST", "/games", async ({ me, body }) => {
   need(me, "organiser");
   const f = gameFields(body, null);
-  const rows = await db().sql`INSERT INTO games (name, course, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, created_by)
-    VALUES (${f.name}, ${f.course}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${me.id}) RETURNING id`;
+  const c = await gameCourse(body, f, null);
+  const rows = await db().sql`INSERT INTO games (name, major, tour, course, course_id, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, max_players, created_by)
+    VALUES (${f.name}, ${f.major}, ${f.tour}, ${c.course}, ${c.courseId}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${f.maxPlayers}, ${me.id}) RETURNING id`;
   return json({ game: gameOut(await gameById(rows[0].id)) });
 });
 
@@ -660,33 +885,59 @@ route("POST", "/games", async ({ me, body }) => {
 route("GET", "/games/:id", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
-  const rows = await db().sql`SELECT m.id, m.name, m.status, m.handicap_index, m.default_tee, b.answer, b.cart, b.paid, b.team, b.match_no, b.tee
+  const rows = await db().sql`SELECT m.id, m.name, m.status, m.handicap_index, m.default_tee, b.answer, b.cart, b.paid, b.team, b.match_no, b.tee, b.points, b.waiting_since,
+      b.round_closed_at, b.card_points, b.place_override
     FROM members m LEFT JOIN bookings b ON b.member_id = m.id AND b.game_id = ${g.id}
     ORDER BY LOWER(m.name), m.id`;
   const guests = await guestsOf(g.id);
   const owes = (r) => (r.answer === "yes" ? owesFor(g, r.cart) : 0);
   const mine = rows.find((r) => r.id === me.id);
   const yes = rows.filter((r) => r.answer === "yes");
+  // The waiting list, in order: first to ask, first in
+  const waiting = waitingOrder(rows.filter((r) => r.answer === "wait").map((r) => ({ ...r, member_id: r.id })));
+  const waitPlace = (r) => (r.answer === "wait" ? waiting.findIndex((w) => w.id === r.id) + 1 : null);
   const out = {
     today: nzToday(),
     game: gameOut(g),
     mine: mine && mine.answer
-      ? { answer: mine.answer, cart: mine.cart, paid: mine.paid, owesCents: owes(mine), team: mine.team, matchNo: mine.match_no }
+      ? { answer: mine.answer, cart: mine.cart, paid: mine.paid, owesCents: owes(mine), team: mine.team, matchNo: mine.match_no, waitingPlace: waitPlace(mine),
+          roundClosed: !!mine.round_closed_at, sentPoints: mine.card_points ?? null }
       : null,
+    spots: spotsOf(g, yes.length + guests.length),
+    waiting: waiting.map((r) => ({ name: r.name, me: r.id === me.id })),
     going: [
       ...yes.map((r) => ({ name: r.name, cart: r.cart, guest: false, team: r.team, matchNo: r.match_no })),
       ...guests.map((x) => ({ name: x.name, cart: x.cart, guest: true, team: x.team, matchNo: x.match_no }))
-    ]
+    ],
+    // The final Stableford points, entered after the round is closed, best first; members level on points are in their
+    // places when an organiser has set them
+    results: placeByPoints([
+      ...yes.filter((r) => r.points !== null).map((r) => ({ key: "m" + r.id, name: r.name, points: r.points, guest: false, me: r.id === me.id, override: r.place_override })),
+      ...guests.filter((x) => x.points !== null).map((x) => ({ key: "g" + x.id, name: x.name, points: x.points, guest: true, me: false, override: null }))
+    ], (r) => r.points, (r) => r.override).sort((a, b) => b.points - a.points || (a.guest - b.guest) || (a.place - b.place) || a.name.localeCompare(b.name))
+      .map(({ override, ...r }) => r)
   };
+  // The course, for the tees in the line-up
+  if (g.course_id) {
+    const t = await teesFor(g);
+    if (t.course) out.course = { id: t.course.id, name: t.course.name, tees: t.course.tees.map((x) => ({ id: x.id, name: x.name })), usualTee: t.course.usual_tee };
+  }
+  // What each member's place earns towards the club champs (none for golf tour games or guests)
+  if (out.results.length) {
+    const table = g.tour ? null : await pointsTableFor(g.play_date.slice(0, 4));
+    for (const r of out.results) r.champs = table && r.place ? pointsForPlace(table, g.major, r.place) / 100 : null;
+  }
   if (me.role !== "member") {
     out.bookings = rows.map((r) => ({
       memberId: r.id, name: r.name, memberStatus: r.status, answer: r.answer || null, cart: !!r.cart, paid: !!r.paid, owesCents: owes(r),
-      team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index, defaultTee: r.default_tee
+      team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index, defaultTee: r.default_tee,
+      points: r.points === undefined ? null : r.points, waitingPlace: waitPlace(r),
+      roundClosed: !!r.round_closed_at, sentPoints: r.card_points ?? null
     }));
     out.guests = guests.map((x) => guestOut(x, g));
     const playing = [...yes, ...guests];
     out.totals = {
-      yes: yes.length, guests: guests.length, no: rows.filter((r) => r.answer === "no").length, noAnswer: rows.filter((r) => !r.answer).length,
+      yes: yes.length, guests: guests.length, waiting: waiting.length, no: rows.filter((r) => r.answer === "no").length, noAnswer: rows.filter((r) => !r.answer).length,
       carts: playing.filter((r) => r.cart).length,
       owedCents: playing.reduce((s, r) => s + owesFor(g, r.cart), 0),
       paidCents: playing.filter((r) => r.paid).reduce((s, r) => s + owesFor(g, r.cart), 0)
@@ -700,16 +951,22 @@ route("GET", "/games/:id", async ({ me }, id) => {
 route("GET", "/games/:id/lineup", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
-  const rows = await db().sql`SELECT m.id, m.name, m.handicap_index, m.default_tee, b.team, b.match_no, b.tee
+  const rows = await db().sql`SELECT m.id, m.name, m.handicap_index, m.default_tee, b.team, b.match_no, b.tee, b.round_closed_at
     FROM bookings b JOIN members m ON m.id = b.member_id
     WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`;
   if (me.role === "member" && !rows.some((r) => r.id === me.id)) fail(403, "The line-up is for the players in this game. Say you’re playing first.");
   const guests = await guestsOf(g.id);
+  // Each player's tee: the one set for this game, else a member's usual tee when the course has it, else the course's usual tee
+  const t = await teesFor(g);
+  const teeOf = (...ts) => ts.find((x) => x && t.ids.includes(x)) || t.usual;
   return json({
     game: gameOut(g),
+    course: t.course ? courseOut(t.course) : null,
     players: [
-      ...rows.map((r) => ({ key: "m" + r.id, name: r.name, handicapIndex: r.handicap_index, tee: r.tee || r.default_tee, team: r.team, matchNo: r.match_no, guest: false, me: r.id === me.id })),
-      ...guests.map((x) => ({ key: "g" + x.id, name: x.name, handicapIndex: x.handicap_index, tee: x.tee, team: x.team, matchNo: x.match_no, guest: true, me: false }))
+      ...rows.map((r) => ({ key: "m" + r.id, name: r.name, handicapIndex: r.handicap_index, tee: teeOf(r.tee, r.default_tee), team: r.team, matchNo: r.match_no, guest: false,
+        me: r.id === me.id, closed: !!r.round_closed_at })),
+      ...guests.map((x) => ({ key: "g" + x.id, name: x.name, handicapIndex: x.handicap_index, tee: teeOf(x.tee), team: x.team, matchNo: x.match_no, guest: true, me: false,
+        closed: !!x.round_closed_at }))
     ]
   });
 });
@@ -723,9 +980,15 @@ route("PATCH", "/games/:id", async ({ me, body }, id) => {
     if (!GAME_STATUSES.includes(body.status)) fail(400, "Choose open, closed or cancelled.");
     status = body.status;
   }
-  await db().sql`UPDATE games SET name = ${f.name}, course = ${f.course}, play_date = ${f.playDate}, tee_time = ${f.teeTime}, format = ${f.format},
-    price_game_cents = ${f.priceGame}, price_cart_cents = ${f.priceCart}, notes = ${f.notes}, status = ${status}, updated_at = NOW()
+  const c = await gameCourse(body, f, g);
+  await db().sql`UPDATE games SET name = ${f.name}, major = ${f.major}, tour = ${f.tour}, course = ${c.course}, course_id = ${c.courseId}, play_date = ${f.playDate}, tee_time = ${f.teeTime}, format = ${f.format},
+    price_game_cents = ${f.priceGame}, price_cart_cents = ${f.priceCart}, notes = ${f.notes}, max_players = ${f.maxPlayers}, status = ${status}, updated_at = NOW()
     WHERE id = ${g.id}`;
+  // Another course has other tees: the players' tees for this game go back to their usual ones
+  if (c.courseId !== g.course_id) {
+    await db().sql`UPDATE bookings SET tee = '' WHERE game_id = ${g.id}`;
+    await db().sql`UPDATE guests SET tee = '' WHERE game_id = ${g.id}`;
+  }
   return json({ game: gameOut(await gameById(g.id)) });
 });
 
@@ -738,24 +1001,49 @@ route("DELETE", "/games/:id", async ({ me }, id) => {
 
 // A member answers for themselves while bookings are open. Paid stays as the organiser set it.
 // Saying No takes them out of the line-up; changing a Yes (for example adding a cart) keeps their place.
+// When the game is full (its number of players is reached), a Yes puts them on the waiting list instead
+// (answer "wait"). Someone waiting who says Yes again gets in when a spot is free and nobody is ahead of them;
+// otherwise they keep their place on the list. The answer says which: { answer: "yes" } or { answer: "wait", waitingPlace }.
 route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   need(me);
   const g = await gameById(+id);
   if (g.status === "cancelled") fail(400, "This game has been cancelled.");
   if (g.status !== "open") fail(400, "Bookings for this game are closed. Ask an organiser if you need to change yours.");
   if (g.play_date < nzToday()) fail(400, "This game has already been played.");
-  const answer = vAnswer(body.answer);
-  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, updated_by)
-    VALUES (${g.id}, ${me.id}, ${answer}, ${answer === "yes" && body.cart === true}, ${me.id})
+  let answer = vAnswer(body.answer);
+  const cur = (await db().sql`SELECT answer FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id}`)[0];
+  const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'`);
+  if (answer === "yes" && g.max_players !== null && !(cur && cur.answer === "yes")) {
+    const n = (await db().sql`SELECT
+      (SELECT COUNT(*)::int FROM bookings WHERE game_id = ${g.id} AND answer = 'yes') + (SELECT COUNT(*)::int FROM guests WHERE game_id = ${g.id}) AS taken`)[0];
+    const waiting = await waitingNow();
+    const ahead = cur && cur.answer === "wait" ? waiting.findIndex((r) => r.member_id === me.id) : waiting.length;
+    if (n.taken >= g.max_players || ahead > 0) answer = "wait";
+  }
+  // A cart is kept while waiting, so they have it when they get in
+  const cart = answer !== "no" && body.cart === true;
+  const since = answer === "wait" ? new Date().toISOString() : null;
+  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, waiting_since, updated_by)
+    VALUES (${g.id}, ${me.id}, ${answer}, ${cart}, ${since}, ${me.id})
     ON CONFLICT (game_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, cart = EXCLUDED.cart,
+      waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(bookings.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
       team = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.team ELSE '' END,
       match_no = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.match_no ELSE 0 END,
+      points = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.points ELSE NULL END,
+      round_closed_at = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_at ELSE NULL END,
+      round_closed_by = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_by ELSE NULL END,
+      card = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card ELSE NULL END,
+      card_points = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card_points ELSE NULL END,
+      place_override = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.place_override ELSE NULL END,
       updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
-  return json({ ok: true });
+  if (answer !== "wait") return json({ ok: true, answer });
+  return json({ ok: true, answer, waitingPlace: (await waitingNow()).findIndex((r) => r.member_id === me.id) + 1 });
 });
 
 // An organiser sets a member's answer, cart, paid, place in the line-up (team and matchNo) or tee
 // for this game, even after bookings close. Anything left out stays as it was. An empty answer removes the booking.
+// Organisers can say Yes over the number of players, and put someone on the waiting list ("wait", at the end of it).
+// Moving someone from the waiting list into the game is setting their answer to "yes".
 route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
   need(me, "organiser");
   const g = await gameById(+id);
@@ -765,21 +1053,110 @@ route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
     return json({ ok: true });
   }
   const cur = (await db().sql`SELECT * FROM bookings WHERE game_id = ${g.id} AND member_id = ${m.id}`)[0];
-  const answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Choose Yes or No first.")) : vAnswer(body.answer);
+  const answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Choose Yes or No first.")) : vOrgAnswer(body.answer);
   const yes = answer === "yes";
-  const cart = yes && (body.cart === undefined ? !!(cur && cur.cart) : body.cart === true);
+  const cart = answer !== "no" && (body.cart === undefined ? !!(cur && cur.cart) : body.cart === true);
   const paid = body.paid === undefined ? !!(cur && cur.paid) : body.paid === true;
-  const tee = body.tee === undefined ? (cur ? cur.tee : "") : vTee(body.tee);
+  const tee = body.tee === undefined ? (cur ? cur.tee : "") : vGameTee(body.tee, (await teesFor(g)).ids);
   let place = cur ? { team: cur.team, matchNo: cur.match_no } : { team: "", matchNo: 0 };
   if (body.team !== undefined) place = vPlace(body.team, body.matchNo);
   if (!yes) {
     if (place.team && body.team !== undefined) fail(400, `${m.name} isn’t playing, so they can’t go in a match. Change their answer to Yes first.`);
     place = { team: "", matchNo: 0 };
   }
-  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, tee, updated_by)
-    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${tee}, ${me.id})
+  const points = yes && cur ? cur.points : null;
+  const since = answer === "wait" ? new Date().toISOString() : null;
+  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, tee, points, waiting_since, updated_by)
+    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${tee}, ${points}, ${since}, ${me.id})
     ON CONFLICT (game_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, cart = EXCLUDED.cart, paid = EXCLUDED.paid,
-      team = EXCLUDED.team, match_no = EXCLUDED.match_no, tee = EXCLUDED.tee, updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+      team = EXCLUDED.team, match_no = EXCLUDED.match_no, tee = EXCLUDED.tee, points = EXCLUDED.points,
+      waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(bookings.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
+      round_closed_at = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_at ELSE NULL END,
+      round_closed_by = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_by ELSE NULL END,
+      card = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card ELSE NULL END,
+      card_points = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card_points ELSE NULL END,
+      place_override = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.place_override ELSE NULL END,
+      updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+  return json({ ok: true });
+});
+
+// The random draw. Puts players into groups (matches) at random, perSide on each team: 2 a side is a four-ball.
+// Groups are as even as possible, the bigger ones first: 10 players in four-balls are a four-ball and two three-balls.
+// Players who asked for a cart are paired up and put in the same group, as partners on one team when it has room.
+// players: [{ kind, id, cart }]. Returns [{ blue: [...], red: [...] }], one per group.
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function drawGroups(players, perSide) {
+  const n = players.length, count = Math.ceil(n / (2 * perSide));
+  const groups = [];
+  for (let i = 0; i < count; i++) {
+    const size = Math.floor(n / count) + (i < n % count ? 1 : 0);
+    groups.push({ blue: [], red: [], room: { blue: Math.ceil(size / 2), red: Math.floor(size / 2) } });
+  }
+  const free = (grp, t) => grp.room[t] - grp[t].length;
+  const carts = shuffle(players.filter((p) => p.cart)), rest = shuffle(players.filter((p) => !p.cart));
+  if (carts.length % 2) rest.splice(randomInt(rest.length + 1), 0, carts.pop()); // an odd one out is drawn like everyone else
+  const split = [];
+  // Cart pairs first, spread over the groups in a random order
+  const order = shuffle(groups.map((_, i) => i));
+  let next = 0;
+  for (let i = 0; i < carts.length; i += 2) {
+    const pair = [carts[i], carts[i + 1]];
+    let done = false;
+    for (let tries = 0; tries < groups.length && !done; tries++) {
+      const grp = groups[order[next++ % groups.length]];
+      for (const t of shuffle(["blue", "red"])) if (free(grp, t) >= 2) { grp[t].push(...pair); done = true; break; }
+    }
+    // No team with room for two: one on each team of the same group (singles), or else they're drawn like everyone else
+    for (let tries = 0; tries < groups.length && !done; tries++) {
+      const grp = groups[order[next++ % groups.length]];
+      if (free(grp, "blue") >= 1 && free(grp, "red") >= 1) { grp.blue.push(pair[0]); grp.red.push(pair[1]); done = true; }
+    }
+    if (!done) split.push(...pair);
+  }
+  // Everyone else fills the gaps in order (they're in a random order already)
+  for (const p of [...split, ...rest]) {
+    const grp = groups.find((x) => free(x, "blue") > 0 || free(x, "red") > 0);
+    grp[free(grp, "blue") >= free(grp, "red") ? "blue" : "red"].push(p);
+  }
+  return groups;
+}
+
+// An organiser draws the groups at random for everyone playing (members who said Yes, and guests).
+// It replaces everyone's match and team. perSide is the players on each team (2 for four-balls), from the game format.
+route("POST", "/games/:id/draw", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  const perSide = Number(body.perSide);
+  if (!Number.isInteger(perSide) || perSide < 1 || perSide > 4) fail(400, "Choose 1 to 4 players on each team.");
+  const members = await db().sql`SELECT member_id, cart FROM bookings WHERE game_id = ${g.id} AND answer = 'yes'`;
+  const guests = await guestsOf(g.id);
+  const players = [...members.map((r) => ({ kind: "m", id: r.member_id, cart: r.cart })), ...guests.map((x) => ({ kind: "g", id: x.id, cart: x.cart }))];
+  if (players.length < 2) fail(400, "The draw needs at least 2 players.");
+  const groups = drawGroups(players, perSide);
+  if (groups.length > MAX_MATCHES) fail(400, `${players.length} players need ${groups.length} groups, and the scoring app has up to ${MAX_MATCHES} matches. Put some players in matches yourself instead.`);
+  const places = [];
+  groups.forEach((grp, i) => { for (const t of ["blue", "red"]) for (const p of grp[t]) places.push({ kind: p.kind, id: p.id, team: t, match_no: i + 1 }); });
+  // One statement, so the draw is saved for everyone or for nobody
+  await db().sql`WITH v AS (SELECT * FROM json_to_recordset(${JSON.stringify(places)}::json) AS v(kind TEXT, id INT, team TEXT, match_no INT)),
+    ub AS (UPDATE bookings b SET team = v.team, match_no = v.match_no, updated_by = ${me.id}, updated_at = NOW()
+      FROM v WHERE v.kind = 'm' AND b.game_id = ${g.id} AND b.member_id = v.id AND b.answer = 'yes' RETURNING 1),
+    ug AS (UPDATE guests x SET team = v.team, match_no = v.match_no FROM v WHERE v.kind = 'g' AND x.game_id = ${g.id} AND x.id = v.id RETURNING 1)
+    SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ug) AS n`;
+  return json({ ok: true, players: players.length, matches: groups.length });
+});
+
+// Changes the tee-off order: everyone in match a moves to match b, and everyone in match b to match a
+route("POST", "/games/:id/swap-matches", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  const a = Number(body.a), b = Number(body.b);
+  for (const n of [a, b]) if (!Number.isInteger(n) || n < 1 || n > MAX_MATCHES) fail(400, `Choose a match from 1 to ${MAX_MATCHES}.`);
+  if (a === b) fail(400, "Choose two different matches.");
+  await db().sql`WITH ub AS (UPDATE bookings SET match_no = CASE WHEN match_no = ${a}::int THEN ${b}::int ELSE ${a}::int END, updated_by = ${me.id}, updated_at = NOW()
+      WHERE game_id = ${g.id} AND answer = 'yes' AND team <> '' AND match_no IN (${a}::int, ${b}::int) RETURNING 1),
+    ug AS (UPDATE guests SET match_no = CASE WHEN match_no = ${a}::int THEN ${b}::int ELSE ${a}::int END
+      WHERE game_id = ${g.id} AND team <> '' AND match_no IN (${a}::int, ${b}::int) RETURNING 1)
+    SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ug) AS n`;
   return json({ ok: true });
 });
 
@@ -787,7 +1164,7 @@ route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
 route("POST", "/games/:id/guests", async ({ me, body }, id) => {
   need(me, "organiser");
   const g = await gameById(+id);
-  const name = vName(body.name), index = vIndex(body.handicapIndex), tee = vTee(body.tee);
+  const name = vName(body.name), index = vIndex(body.handicapIndex), tee = vGameTee(body.tee, (await teesFor(g)).ids);
   const count = await db().sql`SELECT COUNT(*)::int AS n FROM guests WHERE game_id = ${g.id}`;
   if (count[0].n >= MAX_GUESTS) fail(400, `A game can have up to ${MAX_GUESTS} guests.`);
   const rows = await db().sql`INSERT INTO guests (game_id, name, handicap_index, tee, cart, added_by)
@@ -802,7 +1179,7 @@ route("PATCH", "/games/:id/guests/:id", async ({ me, body }, id, guestId) => {
   const x = await guestById(g.id, +guestId);
   const name = body.name === undefined ? x.name : vName(body.name);
   const index = body.handicapIndex === undefined ? x.handicap_index : vIndex(body.handicapIndex);
-  const tee = body.tee === undefined ? x.tee : vTee(body.tee);
+  const tee = body.tee === undefined ? x.tee : vGameTee(body.tee, (await teesFor(g)).ids);
   const cart = body.cart === undefined ? x.cart : body.cart === true;
   const paid = body.paid === undefined ? x.paid : body.paid === true;
   const place = body.team === undefined ? { team: x.team, matchNo: x.match_no } : vPlace(body.team, body.matchNo);
@@ -819,6 +1196,230 @@ route("DELETE", "/games/:id/guests/:id", async ({ me }, id, guestId) => {
   return json({ ok: true });
 });
 
+// An organiser types in each player's Stableford points after the game, from the scoring app or the score cards.
+// points is { "m12": 36, "g3": 30 }: m for a member playing (said Yes), g for a guest in this game.
+// An empty value clears that player's points; players left out stay as they were.
+// places is { "m12": 1, "m13": 2 }: places for members level on points (after a countback). Every member in a level
+// group needs one, from the group's place on, with no gaps (see tiePlacesOk); an empty value clears it. Changing
+// points drops places that no longer fit. Results are entered once the round is closed.
+route("PUT", "/games/:id/results", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  if (g.status === "cancelled") fail(400, "This game was cancelled, so it has no points.");
+  if (!g.round_closed_at) fail(400, "Close the round first, on this page: then the final points can be entered.");
+  const pts = body.points === undefined ? {} : body.points, places = body.places === undefined ? {} : body.places;
+  for (const o of [pts, places]) if (!o || typeof o !== "object" || Array.isArray(o) || Object.keys(o).length > 200) fail(400, "Send the points for each player.");
+  // Everyone playing, as they are now
+  const st = new Map();
+  for (const r of await db().sql`SELECT b.member_id, b.points, b.place_override, m.name FROM bookings b JOIN members m ON m.id = b.member_id
+      WHERE b.game_id = ${g.id} AND b.answer = 'yes'`) st.set("m" + r.member_id, { member: true, id: r.member_id, name: r.name, points: r.points, place: r.place_override });
+  for (const x of await guestsOf(g.id)) st.set("g" + x.id, { member: false, id: x.id, name: x.name, points: x.points, place: null });
+  for (const [key, v] of Object.entries(pts)) {
+    const p = st.get(key);
+    if (!p) fail(400, "Points can only be entered for players in this game. Someone may have changed their answer: reload the page.");
+    const n = vPoints(v);
+    if (n !== p.points) { p.points = n; p.place = null; p.changed = true; }
+  }
+  // Level groups: members on the same points, from their shared place
+  const levelGroups = () => {
+    const ms = [...st.values()].filter((p) => p.member && p.points !== null), by = new Map();
+    for (const p of ms) (by.get(p.points) || by.set(p.points, []).get(p.points)).push(p);
+    for (const p of [...st.values()].filter((x) => x.member && x.points === null)) if (p.place !== null) { p.place = null; p.changed = true; }
+    return [...by.values()].map((grp) => ({ from: 1 + ms.filter((x) => x.points > grp[0].points).length, grp }));
+  };
+  // Places that no longer fit after points changed are dropped
+  for (const { from, grp } of levelGroups()) {
+    if (grp.some((p) => p.place !== null) && (grp.length === 1 || !tiePlacesOk(from, grp.map((p) => p.place)))) grp.forEach((p) => { if (p.place !== null) { p.place = null; p.changed = true; } });
+  }
+  for (const [key, v] of Object.entries(places)) {
+    const p = st.get(key);
+    if (!p || !p.member) fail(400, "Places can only be set for members playing in this game.");
+    const n = v === null || v === "" ? null : Number(v);
+    if (n !== null && (!Number.isInteger(n) || n < 1 || n > 500)) fail(400, "Enter a place as a whole number.");
+    if (n !== p.place) { p.place = n; p.changed = true; }
+  }
+  for (const { from, grp } of levelGroups()) {
+    if (!grp.some((p) => p.place !== null)) continue;
+    if (grp.length === 1) fail(400, `${grp[0].name} isn’t level with anyone, so their place comes from their points.`);
+    if (!tiePlacesOk(from, grp.map((p) => p.place))) {
+      fail(400, `${listOf(grp.map((p) => p.name))} are level on ${grp[0].points} points: give each of them a place from ${from} to ${from + grp.length - 1}, starting at ${from}, or leave them all level.`);
+    }
+  }
+  for (const p of st.values()) {
+    if (!p.changed) continue;
+    if (p.member) await db().sql`UPDATE bookings SET points = ${p.points}, place_override = ${p.place}, updated_by = ${me.id}, updated_at = NOW() WHERE game_id = ${g.id} AND member_id = ${p.id}`;
+    else await db().sql`UPDATE guests SET points = ${p.points} WHERE game_id = ${g.id} AND id = ${p.id}`;
+  }
+  return json({ ok: true });
+});
+const listOf = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+
+/* ---------- Closing rounds ---------- */
+// A player in a game by key: "m12" for member 12 (who said Yes), "g3" for guest 3
+async function playerByKey(g, key) {
+  const id = +key.slice(1);
+  if (key[0] === "m") {
+    const r = (await db().sql`SELECT b.*, m.name FROM bookings b JOIN members m ON m.id = b.member_id
+      WHERE b.game_id = ${g.id} AND b.member_id = ${id} AND b.answer = 'yes'`)[0];
+    return r ? { member: true, id, name: r.name, closed: !!r.round_closed_at } : fail(404, "That player isn’t playing in this game. Their answer may have changed: reload the page.");
+  }
+  const x = (await db().sql`SELECT * FROM guests WHERE game_id = ${g.id} AND id = ${id}`)[0];
+  return x ? { member: false, id, name: x.name, closed: !!x.round_closed_at } : fail(404, "That guest isn’t in this game. They may have been removed.");
+}
+// A card from the scoring app: all 18 holes, each a score from 1 to 15 or "P" for a pickup
+function vCard(holes) {
+  if (!Array.isArray(holes) || holes.length !== 18 || holes.some((h) => typeof h !== "string" || !/^([1-9]|1[0-5]|P)$/.test(h))) {
+    fail(400, "A round can be closed once all 18 holes have a score.");
+  }
+  return holes;
+}
+function vCardPoints(v) {
+  if (!Number.isInteger(v) || v < 0 || v > 99) fail(400, "The round’s Stableford points are missing. Check every hole has a par on the course card.");
+  return v;
+}
+function canScore(g) {
+  if (g.status === "cancelled") fail(400, "This game was cancelled.");
+  if (g.play_date > nzToday()) fail(400, "Rounds can be closed on the day of the game, or after it.");
+}
+
+// The scoring app closes one player's round once all 18 holes have a score: { holes, points } (their Stableford points).
+// Players in the game and organisers can close a round (the phone scoring a match closes each player's); only
+// organisers and the admin reopen it. When the round is already closed for everyone, the points become the final ones.
+route("POST", "/games/:id/rounds/:key/close", async ({ me, body }, id, key) => {
+  need(me);
+  const g = await gameById(+id);
+  canScore(g);
+  if (me.role === "member" && !(await db().sql`SELECT 1 FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id} AND answer = 'yes'`).length) {
+    fail(403, "Only players in this game and organisers can close a round.");
+  }
+  const p = await playerByKey(g, key);
+  if (p.closed) fail(400, `${p.name}’s round is already closed. Only an organiser or the admin can reopen it.`);
+  const card = JSON.stringify(vCard(body.holes)), points = vCardPoints(body.points), final = !!g.round_closed_at;
+  if (p.member && final) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points},
+    points = ${points}, place_override = NULL, updated_at = NOW() WHERE game_id = ${g.id} AND member_id = ${p.id}`;
+  else if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, updated_at = NOW()
+    WHERE game_id = ${g.id} AND member_id = ${p.id}`;
+  else if (final) await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, points = ${points}
+    WHERE game_id = ${g.id} AND id = ${p.id}`;
+  else await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points} WHERE game_id = ${g.id} AND id = ${p.id}`;
+  return json({ ok: true, final });
+});
+
+// An organiser reopens one player's round, so their scores can be changed and the round closed again
+route("POST", "/games/:id/rounds/:key/reopen", async ({ me }, id, key) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  const p = await playerByKey(g, key);
+  if (!p.closed) fail(400, `${p.name}’s round isn’t closed.`);
+  if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NULL, round_closed_by = NULL, card = NULL, card_points = NULL, updated_at = NOW()
+    WHERE game_id = ${g.id} AND member_id = ${p.id}`;
+  else await db().sql`UPDATE guests SET round_closed_at = NULL, round_closed_by = NULL, card = NULL, card_points = NULL WHERE game_id = ${g.id} AND id = ${p.id}`;
+  return json({ ok: true });
+});
+
+// An organiser closes the round for everyone: every player's round closes, and the points the phones sent become
+// the final points (for anyone without final points yet), ready to check and change
+route("POST", "/games/:id/close-round", async ({ me }, id) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  canScore(g);
+  if (g.round_closed_at) fail(400, "The round is already closed.");
+  await db().sql`WITH ug AS (UPDATE games SET round_closed_at = NOW(), round_closed_by = ${me.id}, updated_at = NOW() WHERE id = ${g.id} RETURNING 1),
+    ub AS (UPDATE bookings SET round_closed_by = CASE WHEN round_closed_at IS NULL THEN ${me.id}::int ELSE round_closed_by END,
+        round_closed_at = COALESCE(round_closed_at, NOW()), points = COALESCE(points, card_points)
+      WHERE game_id = ${g.id} AND answer = 'yes' RETURNING 1),
+    ux AS (UPDATE guests SET round_closed_by = CASE WHEN round_closed_at IS NULL THEN ${me.id}::int ELSE round_closed_by END,
+        round_closed_at = COALESCE(round_closed_at, NOW()), points = COALESCE(points, card_points)
+      WHERE game_id = ${g.id} RETURNING 1)
+    SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ux) AS n`;
+  return json({ ok: true });
+});
+
+// An organiser reopens the round for everyone: results can't be changed until it's closed again. Players' own
+// rounds stay closed (reopen them one by one), and the results entered so far stay.
+route("POST", "/games/:id/reopen-round", async ({ me }, id) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  if (!g.round_closed_at) fail(400, "The round isn’t closed.");
+  await db().sql`UPDATE games SET round_closed_at = NULL, round_closed_by = NULL, updated_at = NOW() WHERE id = ${g.id}`;
+  return json({ ok: true });
+});
+
+// The club champs leaderboard for a year (?year=2026, this year if left out), and the winners of every game.
+// In each game, members are placed by Stableford points (equal points share the higher place) and earn that
+// place's points from the year's points table, from the Major column for a Major. A member's best 7 games count,
+// and their average is that total divided by 7. They qualify after playing 5 games.
+// Cancelled games, golf tour games and guests don't count.
+route("GET", "/leaderboard", async ({ me, url }) => {
+  need(me);
+  const today = nzToday();
+  const year = vYear(url.searchParams.get("year") || today.slice(0, 4));
+  const from = `${year}-01-01`, to = `${year}-12-31`;
+  const games = await db().sql`SELECT id, name, major, tour, format, to_char(play_date, 'YYYY-MM-DD') AS play_date FROM games
+    WHERE play_date >= ${from}::date AND play_date <= ${to}::date AND status <> 'cancelled' ORDER BY play_date, tee_time, id`;
+  const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, m.name FROM bookings b
+    JOIN members m ON m.id = b.member_id JOIN games g ON g.id = b.game_id
+    WHERE b.answer = 'yes' AND b.points IS NOT NULL AND g.status <> 'cancelled'
+      AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date`;
+  const table = await pointsTableFor(year);
+  const byMember = new Map();
+  const gamesOut = games.map((g) => {
+    const list = placeByPoints(rows.filter((r) => r.game_id === g.id), (r) => r.points, (r) => r.place_override);
+    const top = list.filter((r) => r.place === 1);
+    if (!g.tour) {
+      for (const r of list) {
+        const p = byMember.get(r.member_id) || { name: r.name, me: r.member_id === me.id, scores: [], majors: 0, wins: 0, stableford: 0 };
+        p.scores.push(pointsForPlace(table, g.major, r.place));
+        p.stableford += r.points;
+        if (g.major) p.majors++;
+        if (r.place === 1) p.wins++;
+        byMember.set(r.member_id, p);
+      }
+    }
+    return {
+      id: g.id, name: g.name, major: g.major, tour: g.tour, format: g.format, playDate: g.play_date, entered: list.length,
+      winners: top.map((r) => r.name).sort((a, b) => a.localeCompare(b)), winningPoints: top.length ? top[0].points : null
+    };
+  });
+  // Best 7 games, in hundredths; the average is that total divided by 7, to two decimal places
+  const all = [...byMember.values()].map(({ scores, ...p }) => {
+    const best = scores.slice().sort((a, b) => b - a).slice(0, CHAMPS_BEST_OF);
+    const total = best.reduce((sum, x) => sum + x, 0);
+    return { ...p, games: scores.length, counted: best.length, qualified: scores.length >= CHAMPS_MIN_GAMES,
+      hundredths: total, total: total / 100, average: Math.round(total / CHAMPS_BEST_OF) / 100 };
+  });
+  const byTotal = (a, b) => b.hundredths - a.hundredths || a.name.localeCompare(b.name);
+  const qualified = placeByPoints(all.filter((p) => p.qualified), (p) => p.hundredths).sort(byTotal);
+  const notYet = all.filter((p) => !p.qualified).map((p) => ({ ...p, place: null })).sort(byTotal);
+  return json({
+    year: +year, today, tableFrom: table.fromYear, minGames: CHAMPS_MIN_GAMES, bestOf: CHAMPS_BEST_OF,
+    players: [...qualified, ...notYet].map(({ hundredths, ...p }) => p), games: gamesOut
+  });
+});
+
+// The points table for a year: the points each finishing place earns, for normal games and Majors.
+// fromYear is the year it was set for: this year, or an earlier one whose table this year uses.
+route("GET", "/points-table/:id", async ({ me }, year) => {
+  need(me);
+  const t = await pointsTableFor(vYear(year));
+  return json({ year: +year, fromYear: t.fromYear, places: t.regular.map((r, i) => ({ place: i + 1, regular: r / 100, major: t.major[i] / 100 })) });
+});
+
+// Organisers set the points table for a year: places is [{ regular, major }] for place 1, 2, 3 and so on.
+// That year and later years without their own table use it; earlier years keep theirs.
+route("PUT", "/points-table/:id", async ({ me, body }, year) => {
+  need(me, "organiser");
+  vYear(year);
+  const places = body.places;
+  if (!Array.isArray(places) || places.length < 1 || places.length > 200) fail(400, "The points table needs from 1 to 200 places.");
+  const rows = places.map((x, i) => ({ place: i + 1, regular: vTablePoints(x && x.regular, i + 1), major: vTablePoints(x && x.major, i + 1) }));
+  await db().sql`DELETE FROM points_table WHERE year = ${+year}`;
+  await db().sql`INSERT INTO points_table (year, place, regular, major, updated_by)
+    SELECT ${+year}, (e->>'place')::int, (e->>'regular')::int, (e->>'major')::int, ${me.id}
+    FROM jsonb_array_elements(${JSON.stringify(rows)}::jsonb) AS e`;
+  return json({ ok: true });
+});
+
 // Emails every member who has set up their account, with a link to book
 route("POST", "/games/:id/email", async (c, id) => {
   need(c.me, "organiser");
@@ -830,7 +1431,7 @@ route("POST", "/games/:id/email", async (c, id) => {
   await sendEmails(members.map((m) => ({
     to: m.email, subject: `${CLUB} golf: ${g.name ? g.name + ", " : ""}${describeGame(g)}`,
     ...emailContent(`Kia ora ${m.name},`, [
-      (g.name ? `${g.name} is on ${describeGame(g)}.` : `There’s a game on ${describeGame(g)}.`) + (prices ? ` It’s ${prices}.` : ""),
+      (g.name ? `${g.name} is on ${describeGame(g)}.` : `There’s a game on ${describeGame(g)}.`) + (g.major ? " It’s a Major." : g.tour ? " It’s part of the golf tour." : "") + (prices ? ` It’s ${prices}.` : ""),
       ...(g.notes ? [g.notes] : []),
       "Let us know whether you’re playing, and whether you want a cart."
     ], url, "Book your place")

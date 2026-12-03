@@ -8,20 +8,21 @@ Growing the scoring page into a club app on Netlify's free plan: a members area,
 
 1. **Organiser creates the game:** course, date, tee time, game format, NZ$ per game and per cart.
 2. **Members are invited:** an email to everyone, plus one WhatsApp link for the group chat.
-3. **Members book:** sign in, answer Yes or No, and choose whether they want a cart.
-4. **Close bookings and pair:** about 4 days before, the organiser closes bookings and picks Blue and Red players from the Yes list.
-5. **Live scoring:** the same scores on every phone, with the game format locked.
-6. **Results saved:** added to each member's history and to the season points.
+3. **Members book:** sign in, answer Yes or No, and choose whether they want a cart. When the game has a number of players and it's full, a Yes goes on the waiting list.
+4. **Close bookings and pair:** about 4 days before, the organiser closes bookings and puts the Yes list into matches (four-balls), by hand or with the random draw, which keeps cart players together.
+5. **Start round:** each player opens the game in the scoring app with **Start round**, which loads the line-up and goes straight to the scores.
+6. **Live scoring:** the same scores on every phone, with the game format locked.
+7. **Results saved:** added to each member's history and to the season points.
 
 ## Build stages
 
 | Stage | What it adds | Status |
 |---|---|---|
-| 0 | Scoring app on one page (`public/index.html`): 19 game formats, Blue v Red, totals, Stableford leaderboard. Saves on each phone only. | Done |
-| 1. Foundation | Database, organiser login, adding and inviting members, member setup page (`public/club.html`) | Built, tested locally |
+| 0 | Scoring app on one page (`public/scoring.html`, `index.html` until December 2026): 19 game formats, Blue v Red, totals, Stableford leaderboard. Saves on each phone only. | Done |
+| 1. Foundation | Database, organiser login, adding and inviting members, member setup page (`public/index.html`, the main page; `club.html` until December 2026) | Built, tested locally |
 | 2. Events and bookings | Create games, email and WhatsApp links, Yes/No, carts, money owed | Built, tested locally. Email waits for Resend and a domain |
 | 3. Pairing and scoring | Part 1: line-ups (players from bookings and guests, placed in matches and teams) loaded into the scoring app. Part 2: live shared scoring in the database | Part 1 built, tested locally. Part 2 next |
-| 4. History and season | Each member's rounds, championship standings | |
+| 4. History and season | Majors, Stableford points typed in after each game, the club champs leaderboard and game winners (built, tested locally). Each member's rounds still to come | Part built |
 | 5. Later | Individual WhatsApp messages (a paid business service) | |
 
 ## Decisions so far
@@ -35,15 +36,22 @@ Growing the scoring page into a club app on Netlify's free plan: a members area,
 | Joining | One club join link, shared by WhatsApp or email: people open it and enter their own details, username and optional password. Organisers can still add and invite someone themselves |
 | WhatsApp | One link for the group chat now; individual messages later |
 | Bookings | Yes or No, plus cart; the organiser closes bookings |
+| Number of players | Optional, per game. Members who said Yes and guests both take a spot. When the game is full, a Yes goes on a waiting list (first to ask, first in); nobody is moved in automatically: the organiser moves the next person in, or the first person waiting takes a free spot themselves. Organisers can go over the number |
 | Prices | NZ$ per game and per cart; tracked only, not paid online |
-| Pairing | About 4 days before the game |
+| Pairing | About 4 days before the game, by hand or with the random draw: four-balls (2 a side) when the format allows it, groups as even as possible (10 players are a four-ball and two three-balls), cart players paired as partners. Matches tee off in order, Match 1 first, and can be moved up or down |
 | Organisers | The admin chooses which members can run and organise games |
-| Season points | By finishing place on individual Stableford |
-| Ties | Countback: last 9 holes, then last 6, then last 3 |
+| Season points (club champs) | In each game, members are placed by Stableford points and earn their place's points from the points table (Regular or Major column). Best 7 games count; average = that total ÷ 7; qualify after 5 games. Calendar year |
+| Ties | Members on the same Stableford points in a game each get the higher place's points; on the leaderboard, equal totals share a place (countback needs hole-by-hole scores, which typed-in points don't have) |
+| Golf tour | Golf tour games are played and shown like any game but don't count for the club champs |
+| Points table | Editable by the admin and organisers, per year; a year uses its own table or the latest earlier one |
+| Guests | Guests can have points typed in, but only members (playing as AGA members) are placed, win games or appear on the leaderboard |
+| Look (December 2026) | The "Fairway" design, chosen from three samples: a green banner (#0C6B43) with mown stripes, a yellow flag (#F5C518), Barlow and Barlow Condensed, white cards with clean lines; tabs in the banner on a computer and as a bar with icons at the bottom of a phone. The games list opens with the next game in a big card with Yes/No; the leaderboard shows the top three on a podium |
+| Getting points in | An organiser types them in on the game page after each game, from the app or the score cards |
 
 ## Still to confirm
 
-- **Points for each finishing place:** working assumption 1st 50, 2nd 45, 3rd 40, down to 1 point for everyone who plays.
+- **Handicap adjustment for the December final:** the top-ranked players get a handicap adjustment for the final game. How many players and by how much is still to be decided, so the app doesn't do it yet.
+
 - **Reminder before bookings close:** working assumption no reminders for now.
 
 ---
@@ -168,7 +176,7 @@ In `netlify/database/migrations/0002_games_and_bookings.sql`:
 - A guest owes the same as a member and appears under Bookings and money, with Paid.
 
 ### The scoring app
-- **Open in the scoring app** (for members playing, and organisers) opens `index.html?game=ID`. The scoring app reads the line-up and fills in its players: name, Handicap Index, tee, team and match, with the game's format.
+- **Open in the scoring app** (for members playing, and organisers) opens `scoring.html?game=ID`. The scoring app reads the line-up and fills in its players: name, Handicap Index, tee, team and match, with the game's format.
 - Players keep the same id each time (`m12` for member 12, `g3` for guest 3). Loading the same game again after scoring has started keeps the scores. Loading a different game clears them, after asking.
 - Players not yet in a match are left out and listed. The phone opens at its owner's match.
 - Scores are still kept on each phone. Sharing them between phones is part 2.
@@ -216,3 +224,73 @@ Database: `netlify/database/migrations/0004_join_link.sql` adds `join_links` (on
 - **Game name:** optional, up to 80 characters, set when creating or editing a game. A named game shows its name as the title on the games list, the calendar and the game page, with the format underneath. WhatsApp messages, emails and the scoring app use the name too ("Players from Club Champs on Saturday 12 December"). Games without a name show their format, as before. Database: `netlify/database/migrations/0005_game_name.sql` adds `games.name`.
 - **Year calendar** (`#year`, or `#year=2027` for another year): every game in the year, month by month, past and coming up, with cancelled games crossed out and your own answer on each. Everyone signed in can see it; organisers get a New game button there. It is reached from the **Year calendar** button on the Games screen, and a game opened from it goes back to it. Game dates must be between 2000 and 2100 so every game can be found on the calendar.
 - **Sign in / Sign out button:** top right of the club page. Signed in, it asks "Sign out of the AGA app on this device?" (with the stronger warning for people without a password when email isn't set up, as on My details). Signed out, it opens the sign-in form, including from a join or invite page.
+
+---
+
+## Club champs: game types, points, the points table and the leaderboard
+
+The club championship encourages players to play throughout the year and recognises committed players.
+
+- **Type of game:** Normal game, Major or Golf tour, set on the game form. Majors show a gold MAJOR tag and golf tour games a grey GOLF TOUR tag (games list, calendar, game page, leaderboard and the scoring app). Golf tour games don't count for the club champs. A game can't be both.
+- **Points:** players close their rounds in the scoring app, which sends their Stableford points, and an organiser closes the round for everyone on the game page (see Courses, closing rounds and final results below). Then organisers check and change each player's final points under **Round and results** (whole numbers from 0 to 99). An empty box clears that player's points. Changing a member's answer to No clears their points. Cancelled games have no points.
+- **Results on the game page:** everyone sees the players best first, with the winner (or winners, on equal points) and each member's club champs points for their place. Guests are listed but not placed.
+- **Points for a place:** in each counting game, members are placed by Stableford points (guests don't take a place). Members on the same Stableford points each get the higher place: two tied for 2nd both get 2nd place's points and the next member is 4th, unless an organiser sets their places after a countback. Each place earns the points in the year's **points table**: the Regular column for normal games, the Major column for Majors. Places after the end of the table earn nothing.
+- **Points table** (`#points=YYYY`, from the leaderboard): the club's table (1st 500 / 600 for a Major, 2nd 300 / 330, down to 50th 8.50 / 9.63) is stored for 2000, so every year uses it until it's changed. The admin and organisers can change any value, add places or remove the last one, and save the table for a year: that year and later years without their own table use it, and earlier years keep theirs, so past leaderboards don't change. Everyone can see it.
+- **Leaderboard** (`#leaderboard`, a tab on the club page), for a calendar year: each member's **best 7** games count towards their total, and their **average is that total divided by 7** (always 7, so playing more games helps). Members **qualify after 5 games**; qualified members are ranked by average (equal averages share a place), and members still to qualify are at the bottom of the same table, under a "Still to qualify" line, with how many more games they need. It shows games, total, average, wins and Majors. Underneath, every game in the year shows its winner, "Coming up" or "No points entered yet"; golf tour games show their winner but are marked as not counting.
+
+Database: `netlify/database/migrations/0006_majors_and_points.sql` adds `games.major`, `bookings.points` and `guests.points`; `0007_points_table.sql` adds `points_table` (year, place, regular, major, in hundredths) with the club's table for 2000; `0008_golf_tour.sql` adds `games.tour`. The rules are `CHAMPS_MIN_GAMES` (5) and `CHAMPS_BEST_OF` (7) in `api.mjs`.
+
+| Route | Who | What it does |
+|---|---|---|
+| `PUT /api/games/:id/results` | organiser | Each player's points: `{ points: { "m12": 36, "g3": 30 } }`, once the round is closed |
+| `GET /api/leaderboard?year=2026` | signed in | The year's members (place, qualified, games, counted, total, average, Stableford, Majors, wins) and each game's winners |
+| `GET /api/points-table/2026` | signed in | The points table a year uses, and the year it was set for |
+| `PUT /api/points-table/2026` | organiser | Set a year's table: `{ places: [{ regular, major }, ...] }` for place 1, 2, 3 and so on |
+
+## The main page and the scoring app's club games
+
+- The club page is the site's main page (`/`). The scoring app is `scoring.html`, under the **Scoring** tab. Old `club.html` links still work.
+- The scoring app's Game screen lists the club's games from three days ago onwards (organisers see all of them; members see the ones they said Yes to). Each has **Start round**, which loads the players and opens the Scores screen (**Carry on scoring** once scores are in), and **Set up the groups** for organisers (the game's line-up on the club page) or **See the players** for members (the Players screen). Loading adds everyone who said Yes and the guests: players the organiser has placed keep their match and team, and anyone not placed yet is put in a match automatically (filling gaps first, at the game's usual team size, such as 2 a side). Players can then change any team or match on the Players screen. When nothing has changed at the club since the game was loaded on the phone, Start round just carries on.
+- **Start a new game** clears the phone's players and scores for a game that isn't a club game.
+
+## Number of players, the waiting list and the groups (December 2026)
+
+- **Number of players** (on the New game and Edit game form, optional): how many can play. Members who said Yes and guests both take a spot. The game page shows **Playing** ("12 of 24"), **Spots left** and the **Waiting list**; the games list and the year calendar show "12 of 24 playing" and how many are waiting.
+- **Waiting list:** when the game is full (or others are already waiting), a member's Yes button reads **Join the waiting list**, and saying Yes puts them on it, in the order they asked. Members see the waiting list (names, in order) under Who's playing. Saying No takes them off it. A cart asked for while waiting is kept for when they get in.
+- **Getting in:** nobody is moved in automatically. When a spot is free, organisers see a **Waiting list** panel on the game page with **Move into the game** for each person (the first one highlighted). The first person waiting can also press **Take the spot** themselves while a spot is free. Organisers can also move someone in over the number of players, or set anyone's answer to Waiting in Bookings and money.
+- **Random draw** (organisers, in the game's Line-up): puts everyone playing into matches at random, replacing any matches already set (it asks first). Four-balls (2 a side) when the format allows it; singles is 1 a side, and Best balls and Yellow ball 3 a side. Groups are as even as possible, bigger ones first: 10 players are a four-ball and two three-balls. Players who asked for a cart are paired up and put in the same group, as partners on one team when it has room for two. Members waiting aren't drawn. Organisers can then move anyone with their match and team box.
+- **Tee-off order:** matches tee off in order, Match 1 first. ↑ and ↓ beside each match swap it with the match before or after it.
+- **Into the scoring:** the game page has **Start round** (the scoring app loads the line-up and opens the scores, `scoring.html?game=ID#scores`) and, for organisers, **Set up the groups** (scrolls to the line-up) or, for members, **See the players**. `#lineup=ID` opens a game at its line-up; the scoring app's Set up the groups uses it.
+
+Database: `netlify/database/migrations/0009_players_and_waiting_list.sql` adds `games.max_players` (1 to 200, empty for no limit), the answer `wait` for bookings, and `bookings.waiting_since` (the waiting list's order).
+
+| Route | Who | What it does |
+|---|---|---|
+| `PUT /api/games/:id/booking` | member | Now answers `{ answer: "yes" }` or `{ answer: "wait", waitingPlace }` |
+| `PUT /api/games/:id/bookings/:memberId` | organiser | `answer` can also be `"wait"`; `"yes"` moves someone in, even over the number of players |
+| `POST /api/games/:id/draw` | organiser | `{ perSide }` (1 to 4): the random draw, saved for everyone at once. Refused if it needs more than 8 matches |
+| `POST /api/games/:id/swap-matches` | organiser | `{ a, b }`: everyone in match a moves to match b and the other way round |
+
+## Courses, closing rounds and final results (December 2026)
+
+- **Courses** (`#courses`, the **Courses** button on the Games screen): the 14 courses from `docs/CourseInfo.xlsx` (Akarana, Clarks Beach, Kauri Cliffs, Maramarua, Muriwai, Omaha, Pukekohe, Pupuke, Wainui, Waipu, Waitangi, Wellsford, Whangaparaoa and Windross Farm). Each has its card: the par and stroke index of every hole, the women's stroke index where the card has one (kept for reference: the scoring uses the stroke index), its tees (par, length, course rating and slope, the rating and slope left empty where they aren't known), the usual tee, and notes on where the card came from. Everyone signed in can see them. Only the admin adds, changes or deletes a course (`#newcourse`, `#editcourse=ID`); a course that games are played on can't be deleted. Renaming a tee keeps its id, so players' tees stay right, and renaming a course renames its games. Changes apply to every game on the course.
+- **What the sheet didn't have:** Omaha has no course ratings or slopes, and neither do Maramarua's Yellow and Orange tees, so players on those tees get no strokes until the admin adds them. Wellsford's 9-hole Mauve tee isn't included, because the app scores 18 holes. Hole lengths weren't loaded: the app doesn't use them.
+- **A game's course:** the New game and Edit game form choose the course from the list (Wainui for a new game). An older game whose course isn't on the list shows "Other: (its name)" and keeps it. Changing a game's course puts its players back on their usual tees. The line-up's tee boxes and the guest form show that course's tees. A player without a tee chosen for the game plays off their usual tee when the course has it (a member's usual tee is a Wainui tee), otherwise off the course's usual tee.
+- **In the scoring app:** loading a club game brings its course's card, shown as it is, with "Only the admin can change it". For a game started on the phone, the course card has a list of the club's courses (until scoring starts) or "This phone's own card", which can be changed as before. A tee without a rating gives no course handicap, and the Scores screen says so.
+- **Closing a round:** in the scoring app, for club games, once a player has a score on all 18 holes, **Close round** (under the hole result) locks their scores on that phone and sends their card and Stableford points to the club. Players in the game and organisers can close rounds (the phone scoring a match closes each player's); in a shared-ball game the team's card is sent for each of its players. Only organisers and the admin can reopen a round (**Reopen**, in the scoring app or on the game page). Rounds can be closed from the day of the game.
+- **Round and results** (the game page, for organisers from the day of the game): each player's round, Still playing or Round closed with the points sent, with **Reopen**; then **Close the round for everyone**, which closes every round and makes the points the phones sent the results. Organisers then check and change the final points (the form shows where a phone sent something different), and set **Places after a countback** for members level on points: each gets a place, starting at the shared place with no gaps (two can still share one). Places decide the club champs points. Changing a player's points drops places that no longer fit. **Reopen the round** stops the results being changed until it's closed again; the results so far stay. Members see the results, and whether their own round is closed.
+- **Leaderboard:** one table for everyone: qualified members by place, then members who haven't played 5 games yet at the bottom, by total.
+
+Database: `netlify/database/migrations/0010_courses.sql` adds `courses` (the card as JSON, with the 14 courses) and `games.course_id` (games matched to a course by name); `0011_closing_rounds.sql` adds `round_closed_at` and `round_closed_by` to games, bookings and guests, `card` and `card_points` to bookings and guests, and `bookings.place_override`. Games that already had results count as closed.
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /api/courses`, `GET /api/courses/:id` | signed in | The courses with their cards, and how many games each is played on |
+| `POST /api/courses`, `PUT /api/courses/:id` | admin | `{ name, par, si, siWomen, tees: [{ id, name, par, length, cr, slope, usual }], usualTee, notes }`: 18 pars and stroke indexes, up to 15 tees |
+| `DELETE /api/courses/:id` | admin | Deletes a course no game is played on |
+| `POST /api/games`, `PATCH /api/games/:id` | organiser | Now take `courseId` (empty for a course typed by hand) |
+| `POST /api/games/:id/rounds/:key/close` | players in the game, organisers | `{ holes, points }`: closes one player's round ("m12" for member 12, "g3" for guest 3) with all 18 holes (1 to 15, or "P") |
+| `POST /api/games/:id/rounds/:key/reopen` | organiser | Reopens one player's round |
+| `POST /api/games/:id/close-round` | organiser | Closes the round for everyone: the points sent become the results |
+| `POST /api/games/:id/reopen-round` | organiser | Reopens it: the results stay, but can't be changed until it's closed again |
+| `PUT /api/games/:id/results` | organiser | Also takes `{ places: { "m12": 1, "m13": 2 } }` for members level on points; only while the round is closed |

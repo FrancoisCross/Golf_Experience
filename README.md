@@ -3,8 +3,10 @@
 A golf app for AGA, who play at Wainui: Blue v Red matches, live scoring, team totals and a Stableford leaderboard. It is growing into a full club app with members, bookings and a season championship (see `docs/PLAN.md`).
 
 The app has two pages:
-- `public/index.html`: the scoring app. Scores are saved on each phone only.
-- `public/club.html`: the club page. Organisers share one join link (by WhatsApp or email) and people add themselves with their own details; organisers set up games and line-ups, and members say whether they're playing. This part keeps its information in a database on Netlify, so everyone sees the same thing.
+- `public/index.html`: the club page, and the site's main page. Organisers share one join link (by WhatsApp or email) and people add themselves with their own details; organisers set up the year's games (normal, Major or golf tour, each on a course from the club's list of courses, which only the admin changes) and line-ups, members say whether they're playing, players close their round in the scoring app when they finish, and organisers close the round for everyone and check the final Stableford points for the club champs leaderboard, which uses the club's points table (editable on the leaderboard). This part keeps its information in a database on Netlify, so everyone sees the same thing.
+- `public/scoring.html`: the scoring app. It lists the club's games to load (everyone who said Yes is added, with the course's card), or you can start a game yourself. Scores are saved on each phone; when a player has finished all 18 holes, **Close round** sends their Stableford points to the club page.
+
+The club page used to be `club.html`; old links to it still work.
 
 ---
 
@@ -48,8 +50,8 @@ You need:
    │   ├── functions/api.mjs        (the club server)
    │   └── database/migrations/     (the database tables)
    ├── public/
-   │   ├── index.html               (the scoring app)
-   │   └── club.html                (the club page)
+   │   ├── index.html               (the club page, the main page)
+   │   └── scoring.html             (the scoring app)
    └── tests/
        └── api-smoke.mjs            (the club server check)
    ```
@@ -74,7 +76,7 @@ From now on, every change follows the same steps: edit, commit, sync.
 3. Choose **GitHub**, allow Netlify access, and pick **wainui-golf**.
 4. Netlify reads `netlify.toml`, so you don't need to change any settings. Click **Deploy**.
 5. After a minute you get a link ending in `netlify.app`. Open it on your phone and use **Add to Home Screen**.
-6. Open `/club.html` on that link straight away and create the admin account: the first person to open the club page on a new site becomes the admin.
+6. Open that link straight away and create the admin account: the first person to open the club page on a new site becomes the admin.
 
 Every time you push a change to GitHub, Netlify updates the site automatically. The database is created on the first deploy, and any new database changes (the numbered files in `netlify/database/migrations`) are applied on each deploy.
 
@@ -92,7 +94,7 @@ Without email, the club page gives you links to copy and share by WhatsApp or te
 
 ### The scoring app
 
-Open `public/index.html` in your browser by double-clicking it. Everything works offline because scores are saved in the browser.
+Open `public/scoring.html` in your browser by double-clicking it. Everything works offline because scores are saved in the browser. (Club games only show when it's opened from the club server.)
 
 To check the app is working, press **Test the app** at the bottom of the Game screen. It checks the course card, players, game settings and scores saved on that phone, then works through examples of every game's scoring. It shows a tick for each check that passes. Running it doesn't change anything.
 
@@ -104,14 +106,14 @@ The club page needs Netlify's local server, which runs the server code and a loc
 2. The first time only, run `npm install`.
 3. Run `netlify dev`. Leave it running.
 4. The first time only, and after any new database change, open a second terminal and run `netlify database migrations apply`.
-5. Open <http://localhost:8888/club.html>. The first person to open it on an empty database creates the admin account (a password is optional).
+5. Open <http://localhost:8888>. The first person to open it on an empty database creates the admin account (a password is optional).
 
 The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
 
-To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "82 passed, 0 failed".
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "112 passed, 0 failed".
 
 ---
 
 ## What's next
 
-The plan for the full club app (members, bookings, live shared scoring, history and the season championship) is in `docs/PLAN.md`. Stages 1 and 2 (members, games and bookings) are built, and so is the first part of stage 3: each game has a line-up (members who said Yes, plus guests) that organisers arrange into matches and teams, and **Open in the scoring app** fills in the scoring app’s players from it. Next: scores shared between phones.
+The plan for the full club app (members, bookings, live shared scoring, history and the season championship) is in `docs/PLAN.md`. Stages 1 and 2 (members, games and bookings) are built, and so is the first part of stage 3: each game has a line-up (members who said Yes, plus guests) that organisers arrange into matches and teams, by hand or with a random draw that keeps cart players together, and **Start round** fills in the scoring app’s players from it and opens the scores. A game can have a number of players, with a waiting list once it's full. Each game is played on a course from the club's list, and players close their rounds in the scoring app so the results come in for the organisers to check. Next: scores shared between phones.
