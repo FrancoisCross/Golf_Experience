@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Wainui match</title>
+<title>AGA match</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -43,6 +43,11 @@ header.top { display: flex; align-items: flex-end; gap: 14px; margin: 8px 0 16px
 .flagmark { width: 6px; align-self: stretch; background: var(--flag); border-radius: 3px; }
 h1 { font-size: 2.4rem; line-height: 1; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 .sub { margin: 4px 0 0; color: var(--muted); }
+.clublink { margin-left: auto; align-self: center; text-decoration: none; }
+.clubnote { display: flex; gap: 10px; align-items: flex-start; background: var(--surface); border-left: 6px solid var(--flag); border-radius: 8px; padding: 10px 12px; margin: 0 0 14px; font-weight: 600; }
+.clubnote[hidden] { display: none; }
+.clubnote .x { margin-left: auto; background: none; border: none; font-size: 1.4rem; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 4px; }
+.clubbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--flag); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; }
 
 .tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px; width: max-content; margin-bottom: 18px; }
 .tabs a { padding: 8px 20px; border-radius: 999px; color: var(--muted); text-decoration: none; font-weight: 600; }
@@ -344,9 +349,10 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   <header class="top">
     <div class="flagmark" aria-hidden="true"></div>
     <div>
-      <h1>Wainui match</h1>
+      <h1>AGA match</h1>
       <p class="sub" id="subTitle">Blue v Red</p>
     </div>
+    <a class="btn clublink" href="club.html">Club</a>
   </header>
 
   <nav class="tabs" aria-label="Screens">
@@ -356,6 +362,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     <a href="#totals" id="tab-totals">Totals</a>
     <a href="#stableford" id="tab-stableford">Stableford</a>
   </nav>
+  <div class="clubnote" id="clubNote" role="status" aria-live="polite" hidden></div>
 
   <!-- PLAYERS VIEW -->
   <section id="view-game" hidden>
@@ -1006,7 +1013,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
   function renderGroups() {
     var size = G().size;
-    var html = '<section class="group roster"><div class="group-head"><h2>Players</h2><span class="count">' + state.roster.length + ' players</span></div>' +
+    var html = (state.club ? '<div class="clubbar"><span>Players from ' + esc(state.club.what || "the club game on " + state.club.label) + '.</span>' +
+      '<a class="btn" href="?game=' + (+state.club.id) + '" style="text-decoration:none">Update from the club</a></div>' : "") +
+      '<section class="group roster"><div class="group-head"><h2>Players</h2><span class="count">' + state.roster.length + ' players</span></div>' +
       '<div class="col-labels"><span>Player</span><span>Index</span><span>Tee</span><span>Team</span><span>Match</span><span>Hcp</span><span></span></div>';
     state.roster.forEach(function (pl, i) {
       var id = pl.id;
@@ -1699,6 +1708,28 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         }).map(nm)), "all fine");
       });
 
+      group("Players from a club line-up", function () {
+        var r = rosterFromLineup([
+          { key: "m1", name: "Ann", handicapIndex: "12.4", tee: "55", team: "blue", matchNo: 1, guest: false, me: false },
+          { key: "g2", name: "Gus", handicapIndex: "+0.4", tee: "", team: "red", matchNo: 1, guest: true, me: false },
+          { key: "m3", name: "Bob", handicapIndex: "", tee: "99", team: "red", matchNo: 2, guest: false, me: true },
+          { key: "m4", name: "Cat", handicapIndex: "20", tee: "59", team: "", matchNo: 0, guest: false, me: false }
+        ]);
+        check("Players in a match come across, in match order", r.roster.map(function (p) { return p.name; }), ["Ann", "Gus", "Bob"]);
+        check("Blue becomes team A and Red team B, in the same matches", r.roster.map(function (p) { return p.team + p.match; }), ["A1", "B1", "B2"]);
+        check("Each player keeps the same id every time the line-up is loaded", r.roster.map(function (p) { return p.id; }), ["m1", "g2", "m3"]);
+        check("Handicap Indexes come across as entered", r.roster.map(function (p) { return p.index; }), ["12.4", "+0.4", ""]);
+        check("A missing or unknown tee becomes Tee 59", r.roster.map(function (p) { return p.tee; }), ["55", "59", "59"]);
+        check("A player not in a match yet is left out and listed", r.unplaced, ["Cat"]);
+        check("The phone opens at its owner’s own match", r.myMatch, 2);
+        state.roster = r.roster;
+        // Ann: 12.4 × 116 ÷ 113 + (68.0 − 72) = 8.73, so 9. Gus: −0.4 × 117 ÷ 113 + (69.2 − 72) = −3.21, so +3.
+        check("Ann (12.4 from Tee 55) gets a course handicap of 9", courseHandicap(playerOf("m1")), 9);
+        check("Gus (+0.4 from Tee 59) gets a course handicap of +3", fmtCH(courseHandicap(playerOf("g2"))), "+3");
+        check("A named club game is called by its name", clubLabel({ name: "Club Champs", playDate: "2026-12-12" }), "Club Champs on " + clubDate("2026-12-12"));
+        check("A club game without a name is called by its date", clubLabel({ name: "", playDate: "2026-12-12" }), "the club game on " + clubDate("2026-12-12"));
+      });
+
       group("How things are shown", function () {
         check("A plus 4 handicap shows as +4", fmtCH(-4), "+4");
         check("2½ match play points show as 2½", half(2.5), "2½");
@@ -1844,6 +1875,84 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     });
   });
 
+  /* ---------- Players from a club game (the line-up on club.html) ---------- */
+  // Turns the club's line-up into this app's players: Blue is team A and Red is team B. Each player keeps
+  // the same id ("m12" for member 12, "g3" for guest 3), so their scores stay with them when it's loaded again.
+  function rosterFromLineup(players) {
+    var placed = [], unplaced = [], myMatch = null;
+    (players || []).forEach(function (p) {
+      var team = p.team === "blue" ? "A" : p.team === "red" ? "B" : null, m = +p.matchNo;
+      if (!team || !(m >= 1 && m <= MAX_MATCHES)) { unplaced.push(String(p.name)); return; }
+      if (p.me) myMatch = m;
+      placed.push({ id: String(p.key), name: String(p.name || ""), index: String(p.handicapIndex || ""),
+        tee: state.tees.some(function (t) { return t.id === p.tee; }) ? p.tee : DEFAULT_TEE, team: team, match: m });
+    });
+    placed.sort(function (a, b) { return a.match - b.match || (a.team < b.team ? -1 : a.team > b.team ? 1 : 0); });
+    return { roster: placed.slice(0, MAX_PLAYERS), unplaced: unplaced, tooMany: Math.max(0, placed.length - MAX_PLAYERS), myMatch: myMatch };
+  }
+  function clubNote(html) {
+    var el = document.getElementById("clubNote");
+    el.innerHTML = html ? "<div>" + html + '</div><button type="button" class="x" aria-label="Close this message">×</button>' : "";
+    el.hidden = !html;
+  }
+  document.getElementById("clubNote").addEventListener("click", function (e) { if (e.target.closest(".x")) clubNote(""); });
+  function clubDate(d) {
+    try { return new Date(d + "T12:00:00").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }); } catch (e) { return String(d); }
+  }
+  // How a club game is described: by its name when it has one, otherwise by its date
+  function clubLabel(game) {
+    return (game.name ? game.name + " on " : "the club game on ") + clubDate(game.playDate);
+  }
+  function clubError(html) { var e = new Error(html); e.club = true; return e; }
+
+  function loadClubGame(id) {
+    history.replaceState(null, "", location.pathname + "#players");
+    clubNote("Getting the players from the club…");
+    fetch("/api/games/" + id + "/lineup", { credentials: "same-origin" }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (res.status === 401) throw clubError('Sign in on the <a href="club.html#game=' + id + '">club page</a> first, then press Open in the scoring app again.');
+        if (!res.ok) throw clubError(esc(data.error || "The club server didn’t answer properly. Try again from the club page."));
+        return data;
+      });
+    }).then(function (d) {
+      var label = clubLabel(d.game), r = rosterFromLineup(d.players);
+      if (!r.roster.length) {
+        clubNote("Nobody is in a match yet for " + esc(label) + ". The organiser puts players in matches on the club page. Try again after that.");
+        return;
+      }
+      var same = !!(state.club && state.club.id === d.game.id), scores = anyScores();
+      var named = state.roster.some(function (p) { return String(p.name).trim(); });
+      var apply = function () { applyLineup(d, r, same && scores, label); };
+      if (!scores && !named) return apply();
+      clubNote("");
+      ask(same && scores ? "Update the players from the club line-up for " + label + "? Scores entered so far are kept."
+        : scores ? "Load the players for " + label + "? This clears every score on this phone and replaces its players."
+        : "Load the players for " + label + "? This replaces the players on this phone.",
+        same && scores ? "Update players" : "Load players", apply);
+    }).catch(function (e) {
+      if (!(e && e.club)) { try { console.error(e); } catch (x) {} }
+      clubNote(e && e.club ? e.message : "Can’t reach the club server. Check your internet connection, then try again from the club page.");
+    });
+  }
+  function applyLineup(d, r, keepScores, label) {
+    var wanted = GAME_BY[d.game.format] ? d.game.format : state.game;
+    if (!keepScores) {
+      state.scores = {}; state.hole = {}; state.locked = false; delete state.lockedAt;
+      state.game = wanted; S();
+    }
+    state.roster = r.roster;
+    state.cur = r.myMatch || r.roster[0].match;
+    state.club = { id: d.game.id, what: label };
+    save();
+    var notes = ["Loaded " + r.roster.length + (r.roster.length === 1 ? " player" : " players") + " from " + esc(label) + ", playing " + esc(G().name) + "."];
+    if (r.myMatch) notes.push("You’re in match " + r.myMatch + ".");
+    if (keepScores && wanted !== state.game) notes.push("The organiser has changed the game to " + esc(GAME_BY[wanted].name) + ". Scoring has started on this phone, so it stays as " + esc(G().name) + " until you start a new round on the Game screen.");
+    if (r.unplaced.length) notes.push((r.unplaced.length === 1 ? "1 player isn’t" : r.unplaced.length + " players aren’t") + " in a match yet, so they weren’t added: " + esc(listText(r.unplaced)) + ".");
+    if (r.tooMany) notes.push("The app holds up to " + MAX_PLAYERS + " players, so the last " + r.tooMany + " weren’t added.");
+    clubNote(notes.join(" "));
+    show();
+  }
+
   /* ---------- Routing ---------- */
   function show() {
     var views = ["game", "players", "scores", "totals", "stableford", "test"];
@@ -1864,6 +1973,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     try { window.scrollTo(0, 0); } catch (e) {}
   }
   window.addEventListener("hashchange", show);
+  // Opened from a club game ("Open in the scoring app"): index.html?game=ID
+  var clubGameId = (location.search.match(/[?&]game=(\d{1,9})(?:&|$)/) || [])[1];
+  if (clubGameId) loadClubGame(+clubGameId);
   show();
 })();
 </script>

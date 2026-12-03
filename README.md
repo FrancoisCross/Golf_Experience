@@ -1,8 +1,10 @@
-# Wainui club app
+# AGA golf app
 
-A golf club app for Wainui Golf Club: Blue v Red matches, live scoring, team totals and a Stableford leaderboard. It is growing into a full club app with members, bookings and a season championship (see `docs/PLAN.md`).
+A golf app for AGA, who play at Wainui: Blue v Red matches, live scoring, team totals and a Stableford leaderboard. It is growing into a full club app with members, bookings and a season championship (see `docs/PLAN.md`).
 
-Right now the app is one web page, `public/index.html`. Scores are saved on each phone only.
+The app has two pages:
+- `public/index.html`: the scoring app. Scores are saved on each phone only.
+- `public/club.html`: the club page. Organisers share one join link (by WhatsApp or email) and people add themselves with their own details; organisers set up games and line-ups, and members say whether they're playing. This part keeps its information in a database on Netlify, so everyone sees the same thing.
 
 ---
 
@@ -39,10 +41,17 @@ You need:
    ├── CLAUDE.md
    ├── README.md
    ├── netlify.toml
+   ├── package.json, package-lock.json
    ├── docs/
    │   └── PLAN.md
-   └── public/
-       └── index.html
+   ├── netlify/
+   │   ├── functions/api.mjs        (the club server)
+   │   └── database/migrations/     (the database tables)
+   ├── public/
+   │   ├── index.html               (the scoring app)
+   │   └── club.html                (the club page)
+   └── tests/
+       └── api-smoke.mjs            (the club server check)
    ```
    On a Mac, press **Cmd+Shift+.** in Finder to see hidden files. On Windows, tick **View > Hidden items** in File Explorer.
 
@@ -65,19 +74,44 @@ From now on, every change follows the same steps: edit, commit, sync.
 3. Choose **GitHub**, allow Netlify access, and pick **wainui-golf**.
 4. Netlify reads `netlify.toml`, so you don't need to change any settings. Click **Deploy**.
 5. After a minute you get a link ending in `netlify.app`. Open it on your phone and use **Add to Home Screen**.
+6. Open `/club.html` on that link straight away and create the admin account: the first person to open the club page on a new site becomes the admin.
 
-Every time you push a change to GitHub, Netlify updates the site automatically.
+Every time you push a change to GitHub, Netlify updates the site automatically. The database is created on the first deploy, and any new database changes (the numbered files in `netlify/database/migrations`) are applied on each deploy.
+
+### Email (optional, later)
+
+Without email, the club page gives you links to copy and share by WhatsApp or text. To send emails:
+1. Sign up at [resend.com](https://resend.com) (free for 3,000 emails a month) and create an API key.
+2. In Netlify, go to **Project configuration > Environment variables** and add `RESEND_API_KEY` with that key.
+3. Once you have a domain name set up in Resend, also add `EMAIL_FROM`, for example `AGA <golf@yourdomain.co.nz>`. Until then, Resend will only send to your own email address.
+4. Deploy again so the change takes effect.
 
 ---
 
 ## Testing on your computer
 
+### The scoring app
+
 Open `public/index.html` in your browser by double-clicking it. Everything works offline because scores are saved in the browser.
 
 To check the app is working, press **Test the app** at the bottom of the Game screen. It checks the course card, players, game settings and scores saved on that phone, then works through examples of every game's scoring. It shows a tick for each check that passes. Running it doesn't change anything.
+
+### The club page
+
+The club page needs Netlify's local server, which runs the server code and a local database on your computer. You need [Node.js](https://nodejs.org/) and the Netlify command line tool (`npm install -g netlify-cli`).
+
+1. In VS Code, open a terminal (**Terminal > New Terminal**) in this folder.
+2. The first time only, run `npm install`.
+3. Run `netlify dev`. Leave it running.
+4. The first time only, and after any new database change, open a second terminal and run `netlify database migrations apply`.
+5. Open <http://localhost:8888/club.html>. The first person to open it on an empty database creates the admin account (a password is optional).
+
+The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
+
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "82 passed, 0 failed".
 
 ---
 
 ## What's next
 
-The plan for the full club app (members, bookings, live shared scoring, history and the season championship) is in `docs/PLAN.md`. Stage 1 adds the database, logins and members.
+The plan for the full club app (members, bookings, live shared scoring, history and the season championship) is in `docs/PLAN.md`. Stages 1 and 2 (members, games and bookings) are built, and so is the first part of stage 3: each game has a line-up (members who said Yes, plus guests) that organisers arrange into matches and teams, and **Open in the scoring app** fills in the scoring app’s players from it. Next: scores shared between phones.
