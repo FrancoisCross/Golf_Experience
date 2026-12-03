@@ -156,7 +156,7 @@ label.check input { width: 22px; height: 22px; }
 .totals div { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
 .totals small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
 .totals b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.5rem; }
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; position: relative; } /* relative: hidden screen-reader labels in a wide table stay inside it, not past the screen */
 .bk { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .bk th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 4px 6px; }
 .bk td { padding: 6px; border-top: 1px solid var(--line); vertical-align: middle; }

@@ -152,7 +152,7 @@ details.course > summary::after { content: "Show"; color: var(--muted); font-wei
 details.course[open] > summary::after { content: "Hide"; }
 .course-body { padding: 0 16px 16px; }
 .note { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 0.92rem; margin: 0 0 14px; }
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; position: relative; } /* relative: hidden screen-reader labels in a wide table stay inside it, not past the screen */
 table { border-collapse: collapse; }
 .tees th, .tees td { padding: 6px 8px; text-align: left; font-size: 0.95rem; }
 .tees th { color: var(--muted); font-weight: 500; }
