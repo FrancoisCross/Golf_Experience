@@ -816,32 +816,29 @@ const spotsOf = (g, taken) => ({ max: g.max_players, taken, left: g.max_players 
 // Waiting bookings ({ member_id, waiting_since }) in order: first to ask, first in
 const waitingOrder = (list) => list.slice().sort((a, b) => new Date(a.waiting_since) - new Date(b.waiting_since) || a.member_id - b.member_id);
 
-// Places by points, best first, sharing a place on equal points (two on 38 are both 1st, the next is 3rd).
-// Only members are placed: guests can have points but don't win or appear on the leaderboard.
-// override(r) is a place an organiser set for members level on points (after a countback). Those places count
-// only when every member in the level group has one and they fit (see tiePlacesOk); otherwise they share.
-// Each member also gets levelFrom and level: the place their level group starts at, and how many are in it.
-function placeByPoints(list, value, override = () => null) {
-  const members = list.filter((r) => !r.guest);
-  const groups = new Map();
+// Places by a value, best first, sharing a place when level (two on 38 are both 1st, the next is 3rd)
+function placeByPoints(list, value) {
+  for (const r of list) r.place = 1 + list.filter((x) => value(x) > value(r)).length;
+  return list;
+}
+// Places in one game. Once the round is closed, an organiser gives each member who played the position they finished
+// in (given(r), from bookings.place_override); players who tie can share one. A member without a position given is
+// placed by Stableford points, best first, equal points sharing the higher place. Only members are placed: guests
+// can have points but don't win or appear on the leaderboard. byPoints is the place by points alone, and placeSet
+// says an organiser gave the place.
+function placeInGame(list, given = () => null) {
+  const hasPts = (r) => r.points !== null && r.points !== undefined;
+  const scored = list.filter((r) => !r.guest && hasPts(r));
   for (const r of list) {
-    r.place = r.guest ? null : 1 + members.filter((x) => value(x) > value(r)).length;
-    r.levelFrom = r.place; r.level = r.guest ? 0 : members.filter((x) => value(x) === value(r)).length; r.placeSet = false;
-    if (!r.guest && r.level > 1) (groups.get(r.place) || groups.set(r.place, []).get(r.place)).push(r);
-  }
-  for (const [from, grp] of groups) {
-    const set = grp.map(override);
-    if (tiePlacesOk(from, set)) grp.forEach((r, i) => { r.place = set[i]; r.placeSet = true; });
+    r.byPoints = r.guest || !hasPts(r) ? null : 1 + scored.filter((x) => x.points > r.points).length;
+    const p = r.guest ? null : given(r);
+    r.placeSet = Number.isInteger(p);
+    r.place = r.placeSet ? p : r.byPoints;
   }
   return list;
 }
-// Places set by hand for a level group starting at place `from`: every one set, the first at `from`, then each
-// either the same as the one before (still level) or its own place, with no gaps: 1, 2, 2 and 1, 1, 3 are fine.
-function tiePlacesOk(from, places) {
-  if (!places.length || places.some((x) => !Number.isInteger(x))) return false;
-  const s = places.slice().sort((a, b) => a - b);
-  return s[0] === from && s.every((x, i) => i === 0 || x === s[i - 1] || x === from + i);
-}
+// Results in order: members by place (anyone not placed after them), then guests by points
+const byResult = (a, b) => (a.guest - b.guest) || ((a.place ?? 1e9) - (b.place ?? 1e9)) || ((b.points ?? -1) - (a.points ?? -1)) || a.name.localeCompare(b.name);
 
 // Upcoming games and those from the last 90 days; or, with ?year=2026, every game in that year (the year calendar)
 route("GET", "/games", async ({ me, url }) => {
@@ -909,13 +906,12 @@ route("GET", "/games/:id", async ({ me }, id) => {
       ...yes.map((r) => ({ name: r.name, cart: r.cart, guest: false, team: r.team, matchNo: r.match_no })),
       ...guests.map((x) => ({ name: x.name, cart: x.cart, guest: true, team: x.team, matchNo: x.match_no }))
     ],
-    // The final Stableford points, entered after the round is closed, best first; members level on points are in their
-    // places when an organiser has set them
-    results: placeByPoints([
-      ...yes.filter((r) => r.points !== null).map((r) => ({ key: "m" + r.id, name: r.name, points: r.points, guest: false, me: r.id === me.id, override: r.place_override })),
-      ...guests.filter((x) => x.points !== null).map((x) => ({ key: "g" + x.id, name: x.name, points: x.points, guest: true, me: false, override: null }))
-    ], (r) => r.points, (r) => r.override).sort((a, b) => b.points - a.points || (a.guest - b.guest) || (a.place - b.place) || a.name.localeCompare(b.name))
-      .map(({ override, ...r }) => r)
+    // The results, entered after the round is closed: members in the position an organiser gave them (else by their
+    // final Stableford points), then guests with their points
+    results: placeInGame([
+      ...yes.filter((r) => r.points !== null || r.place_override !== null).map((r) => ({ key: "m" + r.id, name: r.name, points: r.points, guest: false, me: r.id === me.id, given: r.place_override })),
+      ...guests.filter((x) => x.points !== null).map((x) => ({ key: "g" + x.id, name: x.name, points: x.points, guest: true, me: false, given: null }))
+    ], (r) => r.given).sort(byResult).map(({ given, ...r }) => r)
   };
   // The course, for the tees in the line-up
   if (g.course_id) {
@@ -932,7 +928,7 @@ route("GET", "/games/:id", async ({ me }, id) => {
       memberId: r.id, name: r.name, memberStatus: r.status, answer: r.answer || null, cart: !!r.cart, paid: !!r.paid, owesCents: owes(r),
       team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index, defaultTee: r.default_tee,
       points: r.points === undefined ? null : r.points, waitingPlace: waitPlace(r),
-      roundClosed: !!r.round_closed_at, sentPoints: r.card_points ?? null
+      roundClosed: !!r.round_closed_at, sentPoints: r.card_points ?? null, position: r.place_override ?? null
     }));
     out.guests = guests.map((x) => guestOut(x, g));
     const playing = [...yes, ...guests];
@@ -1196,12 +1192,12 @@ route("DELETE", "/games/:id/guests/:id", async ({ me }, id, guestId) => {
   return json({ ok: true });
 });
 
-// An organiser types in each player's Stableford points after the game, from the scoring app or the score cards.
-// points is { "m12": 36, "g3": 30 }: m for a member playing (said Yes), g for a guest in this game.
-// An empty value clears that player's points; players left out stay as they were.
-// places is { "m12": 1, "m13": 2 }: places for members level on points (after a countback). Every member in a level
-// group needs one, from the group's place on, with no gaps (see tiePlacesOk); an empty value clears it. Changing
-// points drops places that no longer fit. Results are entered once the round is closed.
+// An organiser enters the results once the round is closed for everyone (it's then a previous round).
+// points is { "m12": 36, "g3": 30 }: each player's Stableford points, m for a member playing (said Yes), g for a guest
+// in this game. An empty value clears that player's points; players left out stay as they were.
+// places is { "m12": 1, "m13": 2 }: the position each member who played finished in. When places are sent, every
+// member playing needs one, a whole number from 1 to the number of members playing; players who tie can share one.
+// Guests don't get a position. Positions stay when points change.
 route("PUT", "/games/:id/results", async ({ me, body }, id) => {
   need(me, "organiser");
   const g = await gameById(+id);
@@ -1218,31 +1214,21 @@ route("PUT", "/games/:id/results", async ({ me, body }, id) => {
     const p = st.get(key);
     if (!p) fail(400, "Points can only be entered for players in this game. Someone may have changed their answer: reload the page.");
     const n = vPoints(v);
-    if (n !== p.points) { p.points = n; p.place = null; p.changed = true; }
+    if (n !== p.points) { p.points = n; p.changed = true; }
   }
-  // Level groups: members on the same points, from their shared place
-  const levelGroups = () => {
-    const ms = [...st.values()].filter((p) => p.member && p.points !== null), by = new Map();
-    for (const p of ms) (by.get(p.points) || by.set(p.points, []).get(p.points)).push(p);
-    for (const p of [...st.values()].filter((x) => x.member && x.points === null)) if (p.place !== null) { p.place = null; p.changed = true; }
-    return [...by.values()].map((grp) => ({ from: 1 + ms.filter((x) => x.points > grp[0].points).length, grp }));
-  };
-  // Places that no longer fit after points changed are dropped
-  for (const { from, grp } of levelGroups()) {
-    if (grp.some((p) => p.place !== null) && (grp.length === 1 || !tiePlacesOk(from, grp.map((p) => p.place)))) grp.forEach((p) => { if (p.place !== null) { p.place = null; p.changed = true; } });
-  }
-  for (const [key, v] of Object.entries(places)) {
-    const p = st.get(key);
-    if (!p || !p.member) fail(400, "Places can only be set for members playing in this game.");
-    const n = v === null || v === "" ? null : Number(v);
-    if (n !== null && (!Number.isInteger(n) || n < 1 || n > 500)) fail(400, "Enter a place as a whole number.");
-    if (n !== p.place) { p.place = n; p.changed = true; }
-  }
-  for (const { from, grp } of levelGroups()) {
-    if (!grp.some((p) => p.place !== null)) continue;
-    if (grp.length === 1) fail(400, `${grp[0].name} isn’t level with anyone, so their place comes from their points.`);
-    if (!tiePlacesOk(from, grp.map((p) => p.place))) {
-      fail(400, `${listOf(grp.map((p) => p.name))} are level on ${grp[0].points} points: give each of them a place from ${from} to ${from + grp.length - 1}, starting at ${from}, or leave them all level.`);
+  if (Object.keys(places).length) {
+    const members = [...st.entries()].filter(([, p]) => p.member);
+    for (const key of Object.keys(places)) {
+      const p = st.get(key);
+      if (!p) fail(400, "Positions can only be given to members playing in this game. Someone may have changed their answer: reload the page.");
+      if (!p.member) fail(400, `${p.name} is a guest: guests don’t get a position.`);
+    }
+    const none = members.filter(([key]) => places[key] === undefined || places[key] === null || places[key] === "").map(([, p]) => p.name);
+    if (none.length) fail(400, `Give every member who played a position: ${listOf(none)} ${none.length === 1 ? "hasn’t" : "haven’t"} got one.`);
+    for (const [key, p] of members) {
+      const v = places[key], n = typeof v === "number" || (typeof v === "string" && /^\s*\d+\s*$/.test(v)) ? Number(v) : NaN;
+      if (!Number.isInteger(n) || n < 1 || n > members.length) fail(400, `${p.name}’s position needs to be a whole number from 1 to ${members.length}, the number of members who played.`);
+      if (n !== p.place) { p.place = n; p.changed = true; }
     }
   }
   for (const p of st.values()) {
@@ -1296,7 +1282,7 @@ route("POST", "/games/:id/rounds/:key/close", async ({ me, body }, id, key) => {
   if (p.closed) fail(400, `${p.name}’s round is already closed. Only an organiser or the admin can reopen it.`);
   const card = JSON.stringify(vCard(body.holes)), points = vCardPoints(body.points), final = !!g.round_closed_at;
   if (p.member && final) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points},
-    points = ${points}, place_override = NULL, updated_at = NOW() WHERE game_id = ${g.id} AND member_id = ${p.id}`;
+    points = ${points}, updated_at = NOW() WHERE game_id = ${g.id} AND member_id = ${p.id}`;
   else if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, updated_at = NOW()
     WHERE game_id = ${g.id} AND member_id = ${p.id}`;
   else if (final) await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, points = ${points}
@@ -1345,9 +1331,38 @@ route("POST", "/games/:id/reopen-round", async ({ me }, id) => {
   return json({ ok: true });
 });
 
+// Previous rounds for a year (?year=2026, this year if left out): games whose round an organiser has closed for
+// everyone, newest first, with the winners, how many members have a position yet, and your own place
+route("GET", "/rounds", async ({ me, url }) => {
+  need(me);
+  const today = nzToday();
+  const year = vYear(url.searchParams.get("year") || today.slice(0, 4));
+  const from = `${year}-01-01`, to = `${year}-12-31`;
+  const games = await db().sql`SELECT g.id, g.name, g.major, g.tour, g.course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.format,
+      g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.course_id, g.round_closed_at,
+      (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id) AS guest_count
+    FROM games g WHERE g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date
+    ORDER BY g.play_date DESC, g.tee_time DESC NULLS LAST, g.id DESC`;
+  const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, m.name FROM bookings b
+    JOIN members m ON m.id = b.member_id JOIN games g ON g.id = b.game_id
+    WHERE b.answer = 'yes' AND g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date`;
+  return json({
+    year: +year, today,
+    rounds: games.map((g) => {
+      const list = placeInGame(rows.filter((r) => r.game_id === g.id), (r) => r.place_override);
+      const top = list.filter((r) => r.place === 1), mine = list.find((r) => r.member_id === me.id);
+      return {
+        ...gameOut(g), members: list.length, guestCount: g.guest_count, given: list.filter((r) => r.placeSet).length,
+        winners: top.map((r) => r.name).sort((a, b) => a.localeCompare(b)), winningPoints: top.length === 1 ? top[0].points : null,
+        mine: mine ? { place: mine.place, points: mine.points } : null
+      };
+    })
+  });
+});
+
 // The club champs leaderboard for a year (?year=2026, this year if left out), and the winners of every game.
-// In each game, members are placed by Stableford points (equal points share the higher place) and earn that
-// place's points from the year's points table, from the Major column for a Major. A member's best 7 games count,
+// In each game, members are in the position an organiser gave them (else placed by Stableford points, equal points
+// sharing the higher place) and earn that place's points from the year's points table, from the Major column for a Major. A member's best 7 games count,
 // and their average is that total divided by 7. They qualify after playing 5 games.
 // Cancelled games, golf tour games and guests don't count.
 route("GET", "/leaderboard", async ({ me, url }) => {
@@ -1359,18 +1374,18 @@ route("GET", "/leaderboard", async ({ me, url }) => {
     WHERE play_date >= ${from}::date AND play_date <= ${to}::date AND status <> 'cancelled' ORDER BY play_date, tee_time, id`;
   const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, m.name FROM bookings b
     JOIN members m ON m.id = b.member_id JOIN games g ON g.id = b.game_id
-    WHERE b.answer = 'yes' AND b.points IS NOT NULL AND g.status <> 'cancelled'
+    WHERE b.answer = 'yes' AND (b.points IS NOT NULL OR b.place_override IS NOT NULL) AND g.status <> 'cancelled'
       AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date`;
   const table = await pointsTableFor(year);
   const byMember = new Map();
   const gamesOut = games.map((g) => {
-    const list = placeByPoints(rows.filter((r) => r.game_id === g.id), (r) => r.points, (r) => r.place_override);
+    const list = placeInGame(rows.filter((r) => r.game_id === g.id), (r) => r.place_override).filter((r) => r.place !== null);
     const top = list.filter((r) => r.place === 1);
     if (!g.tour) {
       for (const r of list) {
         const p = byMember.get(r.member_id) || { name: r.name, me: r.member_id === me.id, scores: [], majors: 0, wins: 0, stableford: 0 };
         p.scores.push(pointsForPlace(table, g.major, r.place));
-        p.stableford += r.points;
+        p.stableford += r.points ?? 0;
         if (g.major) p.majors++;
         if (r.place === 1) p.wins++;
         byMember.set(r.member_id, p);

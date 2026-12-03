@@ -450,9 +450,10 @@ await step("Only organisers enter points, from the day of the game, for players 
 });
 await step("Everyone sees the results with each member's club champs points; equal Stableford both get the higher place", async () => {
   const d = expect(await mem.get("/games/" + medalId), 200);
-  // The club's table: 1st 500, 2nd 300, 3rd 190. Fran and Olivia share 1st, so Mike is 3rd. The guest isn't placed.
+  // The club's table: 1st 500, 2nd 300, 3rd 190. Fran and Olivia share 1st, so Mike is 3rd. The guest isn't placed,
+  // and comes after the members.
   assert.deepEqual(d.results.map((r) => [r.name, r.points, r.place, r.champs]),
-    [["Gus", 41, null, null], ["Fran", 38, 1, 500], ["Olivia", 38, 1, 500], ["Mike", 36, 3, 190]]);
+    [["Fran", 38, 1, 500], ["Olivia", 38, 1, 500], ["Mike", 36, 3, 190], ["Gus", 41, null, null]]);
   assert.equal(d.results.find((r) => r.me).name, "Mike");
   const o = expect(await org.get("/games/" + medalId), 200);
   assert.equal(o.bookings.find((b) => b.memberId === memId).points, 36);
@@ -770,34 +771,56 @@ await step("Results wait until an organiser closes the round for everyone; the p
   let o = await roundGame(org);
   assert.equal(o.game.roundClosed, true);
   assert.deepEqual(o.bookings.filter((b) => b.answer === "yes").map((b) => [b.name, b.roundClosed, b.points]), [["Fran", true, null], ["Mike", true, 33], ["Olivia", true, null]]);
-  assert.deepEqual(o.results.map((r) => [r.name, r.points, r.place]), [["Gil", 35, null], ["Mike", 33, 1]]);
+  assert.deepEqual(o.results.map((r) => [r.name, r.points, r.place]), [["Mike", 33, 1], ["Gil", 35, null]]);
   // A round closed after that sends final points
   expect(await org.post(`/games/${roundId}/rounds/m${orgId}/reopen`), 200);
   assert.deepEqual(expect(await close(org, roundId, "m" + orgId, 36), 200), { ok: true, final: true });
   o = await roundGame(org);
-  assert.deepEqual(o.results.map((r) => [r.name, r.points, r.place]), [["Olivia", 36, 1], ["Gil", 35, null], ["Mike", 33, 2]]);
+  assert.deepEqual(o.results.map((r) => [r.name, r.points, r.place]), [["Olivia", 36, 1], ["Mike", 33, 2], ["Gil", 35, null]]);
 });
-await step("Players level on points share a place unless an organiser sets their places after a countback", async () => {
+await step("An organiser gives every member who played a position; players can share one, and guests get none", async () => {
   const put = (body) => org.put(`/games/${roundId}/results`, body);
   expect(await put({ points: { ["m" + adminId]: 36 } }), 200);
-  let r = (await roundGame(mem)).results.filter((x) => !x.guest);
-  assert.deepEqual(r.map((x) => [x.name, x.place, x.level, x.levelFrom, x.placeSet]), [["Fran", 1, 2, 1, false], ["Olivia", 1, 2, 1, false], ["Mike", 3, 1, 3, false]]);
-  const o = "m" + orgId, f = "m" + adminId;
-  for (const bad of [{ [o]: 1 }, { [o]: 1, [f]: 3 }, { [o]: 2, [f]: 2 }, { [o]: 2, [f]: 3 }, { [o]: 1.5, [f]: 2 }, { ["m" + memId]: 1 }, { ["g" + gilId]: 1 }]) {
+  // Before positions are given, places come from the points: Fran and Olivia are level on 36, so Mike is 3rd
+  let r = (await roundGame(mem)).results;
+  assert.deepEqual(r.map((x) => [x.name, x.points, x.place, x.placeSet]), [["Fran", 36, 1, false], ["Olivia", 36, 1, false], ["Mike", 33, 3, false], ["Gil", 35, null, false]]);
+  const o = "m" + orgId, f = "m" + adminId, m = "m" + memId;
+  for (const bad of [{ [o]: 1, [f]: 2 }, { [o]: 1, [f]: 2, [m]: "" }, { [o]: 1, [f]: 2, [m]: 4 }, { [o]: 0, [f]: 2, [m]: 3 }, { [o]: 1.5, [f]: 2, [m]: 3 },
+    { [o]: true, [f]: 2, [m]: 3 }, { [o]: "1st", [f]: 2, [m]: 3 }, { [o]: 1, [f]: 2, [m]: 3, ["g" + gilId]: 1 }, { [o]: 1, [f]: 2, [m]: 3, m99999: 1 }]) {
     expect(await put({ places: bad }), 400);
   }
-  expect(await mem.put(`/games/${roundId}/results`, { places: { [o]: 1, [f]: 2 } }), FORBIDDEN);
-  expect(await put({ places: { [o]: 1, [f]: "2" } }), 200);
-  r = (await roundGame(mem)).results.filter((x) => !x.guest);
-  assert.deepEqual(r.map((x) => [x.name, x.place, x.placeSet]), [["Olivia", 1, true], ["Fran", 2, true], ["Mike", 3, false]]);
+  expect(await mem.put(`/games/${roundId}/results`, { places: { [o]: 1, [f]: 2, [m]: 3 } }), FORBIDDEN);
+  // After a countback Olivia is 1st and Fran 2nd
+  expect(await put({ places: { [o]: 1, [f]: "2", [m]: 3 } }), 200);
+  r = (await roundGame(mem)).results;
+  assert.deepEqual(r.map((x) => [x.name, x.place, x.placeSet]), [["Olivia", 1, true], ["Fran", 2, true], ["Mike", 3, true], ["Gil", null, false]]);
+  assert.deepEqual((await roundGame(org)).bookings.filter((b) => b.answer === "yes").map((b) => [b.name, b.position]), [["Fran", 2], ["Mike", 3], ["Olivia", 1]]);
   assert.deepEqual(expect(await mem.get("/leaderboard"), 200).games.find((g) => g.id === roundId).winners, ["Olivia"]);
-  // Changing the points drops places that no longer fit
-  expect(await put({ points: { [f]: 37 } }), 200);
-  expect(await put({ points: { [f]: 36 } }), 200);
-  r = (await roundGame(mem)).results.filter((x) => !x.guest);
-  assert.deepEqual(r.map((x) => [x.name, x.place, x.placeSet]), [["Fran", 1, false], ["Olivia", 1, false], ["Mike", 3, false]]);
-  expect(await put({ places: { [o]: 1, [f]: 1 } }), 200); // both 1st, set by hand, is fine
-  expect(await put({ places: { [o]: "", [f]: "" } }), 200);
+  // Positions stay when the points change, and the organiser can put Mike first and the others level 2nd
+  expect(await put({ points: { [m]: 40 } }), 200);
+  assert.deepEqual((await roundGame(mem)).results.map((x) => [x.name, x.place]), [["Olivia", 1], ["Fran", 2], ["Mike", 3], ["Gil", null]]);
+  expect(await put({ places: { [o]: 2, [f]: 2, [m]: 1 } }), 200);
+  assert.deepEqual((await roundGame(mem)).results.map((x) => [x.name, x.place]), [["Mike", 1], ["Fran", 2], ["Olivia", 2], ["Gil", null]]);
+  expect(await put({ points: { [m]: 33 } }), 200);
+});
+await step("Previous rounds: games whose round is closed for everyone, newest first, with the winners and positions given", async () => {
+  expect(await stranger.get("/rounds"), 401);
+  expect(await mem.get("/rounds?year=abc"), 400);
+  const x = expect(await mem.get("/rounds"), 200).rounds.find((g) => g.id === roundId);
+  assert.deepEqual([x.roundClosed, x.members, x.guestCount, x.given, x.winners, x.mine], [true, 3, 1, 3, ["Mike"], { place: 1, points: 33 }]);
+  assert.ok(!expect(await mem.get("/rounds"), 200).rounds.some((g) => g.id === soonId), "a game still to be played isn't a previous round");
+  // A game from the start of the year, and one closed and then cancelled
+  const year = nzDate(0).slice(0, 4);
+  const earlyId = expect(await org.post("/games", { playDate: `${year}-01-01`, format: "stableford" }), 200).game.id;
+  const cxId = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford" }), 200).game.id;
+  for (const id of [earlyId, cxId]) expect(await org.post(`/games/${id}/close-round`), 200);
+  expect(await org.patch("/games/" + cxId, { status: "cancelled" }), 200);
+  const y = expect(await org.get("/rounds?year=" + year), 200).rounds;
+  assert.ok(y.some((g) => g.id === earlyId) && !y.some((g) => g.id === cxId), "a cancelled game isn't a previous round");
+  assert.deepEqual(y.map((g) => g.playDate), y.map((g) => g.playDate).sort().reverse(), "newest first");
+  assert.deepEqual([y.find((g) => g.id === earlyId).winners, y.find((g) => g.id === earlyId).members], [[], 0], "nobody played");
+  assert.ok(!expect(await org.get("/rounds?year=" + (+year - 1)), 200).rounds.some((g) => g.id === earlyId), "only the year asked for");
+  for (const id of [earlyId, cxId]) expect(await org.del("/games/" + id), 200);
 });
 await step("Reopening the round stops results changing; saying No clears a player's round", async () => {
   expect(await mem.post(`/games/${roundId}/reopen-round`), FORBIDDEN);
@@ -806,6 +829,7 @@ await step("Reopening the round stops results changing; saying No clears a playe
   expect(await org.put(`/games/${roundId}/results`, { points: { ["m" + memId]: 30 } }), 400);
   let o = await roundGame(org);
   assert.deepEqual([o.game.roundClosed, o.results.length], [false, 4], "results so far stay");
+  assert.ok(!expect(await mem.get("/rounds"), 200).rounds.some((g) => g.id === roundId), "an active round isn't a previous round");
   expect(await mem.put(`/games/${roundId}/booking`, { answer: "no" }), 200);
   expect(await mem.put(`/games/${roundId}/booking`, { answer: "yes" }), 200);
   assert.deepEqual([(await roundGame(mem)).mine.roundClosed, (await roundGame(mem)).mine.sentPoints], [false, null]);
