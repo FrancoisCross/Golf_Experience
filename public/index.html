@@ -33,7 +33,7 @@
 }
 *, *::before, *::after { box-sizing: inherit; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Barlow", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.45; }
-h1, h2, h3, .num, .section-h { font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; }
+h1, h2, h3, .section-h { font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; }
 a { color: inherit; }
 
 /* The banner, with the tabs at its foot (a bar at the bottom of the screen on phones) */
@@ -276,7 +276,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .card18 input { width: 2.4em; padding: 5px 0; text-align: center; }
 .lb.tees td { vertical-align: middle; }
 .lb .c { text-align: center; }
-.lb.tees input[type="text"], .lb.tees input:not([type]) { width: 5.2em; padding: 6px; }
+.lb.tees input:not([type]) { width: 5.2em; padding: 6px; }
 .lb.tees input.tname { width: 9em; }
 .lb.tees input[type="radio"] { width: 20px; height: 20px; }
 /* Round and results: each player's round, then their points and positions */
@@ -292,7 +292,6 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .cfm-box { background: var(--surface); color: var(--ink); border-radius: 16px; padding: 18px; max-width: 420px; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
 .cfm-box p { margin: 0 0 16px; font-size: 1.05rem; }
 .cfm-btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -394,14 +393,19 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   const isAdmin = () => !!(status && status.me && status.me.role === "admin");
   const canManage = (m) => isAdmin() || (isOrg() && m.role === "member");
 
+  // Each screen asked for gets a number. A screen's information that arrives after another screen was asked for
+  // is dropped (the error has stale set), so a slow answer never draws over the screen the person moved to.
+  let navSeq = 0;
   async function api(method, path, body) {
     const opts = { method, credentials: "same-origin", headers: {} };
     if (method !== "GET") { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body || {}); }
+    const seq = navSeq;
     let res;
     try { res = await fetch("/api" + path, opts); }
     catch (e) { throw new Error("Can’t reach the club server. Check your internet connection and try again."); }
     let data = {};
     try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (method === "GET" && seq !== navSeq) throw Object.assign(new Error("A newer screen was asked for."), { stale: true });
     if (!res.ok) {
       const err = new Error(data.error || (res.status === 404 ? "The club server isn’t running here. Open the app from its Netlify address." : "Something went wrong. Please try again."));
       err.status = res.status;
@@ -411,12 +415,48 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   }
 
   function flash(msg, kind) { pendingFlash = { msg, kind: kind || "ok" }; }
+  // What's been typed in forms marked data-keep, so redrawing the screen after another action doesn't lose it.
+  // A form that was just sent (data-sent) starts afresh.
+  function readDrafts() {
+    const drafts = {};
+    for (const form of view.querySelectorAll("form[data-keep]")) {
+      if (form.dataset.sent) continue;
+      const vals = {};
+      for (const el of form.elements) {
+        if (!el.name) continue;
+        if (el.type === "checkbox") { if (el.checked !== el.defaultChecked) vals[el.name] = el.checked; }
+        else if (el.tagName === "SELECT") {
+          const first = [...el.options].find((o) => o.defaultSelected) || el.options[0];
+          if (first && el.value !== first.value) vals[el.name] = el.value;
+        }
+        else if (el.value !== el.defaultValue) vals[el.name] = el.value;
+      }
+      const box = form.closest("details");
+      drafts[form.id] = { vals, open: box ? box.open : null, touched: [...form.querySelectorAll("[data-touched]")].map((el) => el.name) };
+    }
+    return drafts;
+  }
+  function restoreDrafts(drafts) {
+    for (const [id, d] of Object.entries(drafts)) {
+      const form = document.getElementById(id);
+      if (!form) continue;
+      for (const [name, v] of Object.entries(d.vals)) {
+        const el = form.elements[name];
+        if (el && el.name) { if (el.type === "checkbox") el.checked = v; else el.value = v; }
+      }
+      for (const name of d.touched) if (form.elements[name]) form.elements[name].dataset.touched = "1";
+      const box = form.closest("details");
+      if (box && d.open !== null) box.open = d.open;
+    }
+  }
   function render(html, tab) {
     const f = document.getElementById("flash");
     f.innerHTML = pendingFlash ? `<p class="flash ${pendingFlash.kind}">${esc(pendingFlash.msg)}</p>` : "";
     pendingFlash = null;
-    view.onclick = null; view.onchange = null;
+    const drafts = keepScroll ? readDrafts() : {};
+    view.onclick = null; view.onchange = null; view.oninput = null;
     view.innerHTML = html;
+    restoreDrafts(drafts);
     ["games", "rounds", "leaderboard", "members", "me"].forEach((t) => document.getElementById("tab-" + t).setAttribute("aria-current", t === tab ? "page" : "false"));
     if (!keepScroll) window.scrollTo(0, 0);
     keepScroll = false;
@@ -426,7 +466,10 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   // Runs an action from a button, then redraws the screen with a message
   async function act(fn, okMsg) {
     try { await fn(); if (okMsg) flash(okMsg); }
-    catch (e) { if (e.status === 401) status = null; else flash(e.message, "err"); }
+    catch (e) {
+      if (e.stale) return; // another screen is on its way
+      if (e.status === 401) { status = null; flash("Please sign in again.", "err"); } else flash(e.message, "err");
+    }
     return refresh();
   }
 
@@ -466,8 +509,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       e.preventDefault();
       const btn = form.querySelector('button[type="submit"]'), err = form.querySelector(".form-err");
       err.hidden = true; btn.disabled = true;
+      form.dataset.sent = "1";
       try { await fn(values(form), form); }
-      catch (x) { err.textContent = x.message; err.hidden = false; }
+      catch (x) { delete form.dataset.sent; if (!x.stale) { err.textContent = x.message; err.hidden = false; } }
       finally { btn.disabled = false; }
     });
   }
@@ -536,6 +580,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 
   async function router() {
     const h = location.hash.slice(1);
+    navSeq++;
     try {
       if (h.startsWith("invite=")) return await showInvite(h.slice(7));
       if (h.startsWith("link=")) return await useLink(h.slice(5));
@@ -568,6 +613,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       if (h === "me") return showMe();
       return await showGames();
     } catch (e) {
+      if (e.stale) return; // another screen is on its way
       if (e.status === 401 && status && status.me) { status = null; flash("Please sign in again.", "err"); return router(); }
       render(`<section class="panel"><h2>Something went wrong</h2><p>${esc(e.message)}</p><button type="button" class="btn" id="retry">Try again</button></section>`);
       document.getElementById("retry").onclick = () => { status = null; router(); };
@@ -692,11 +738,21 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 
   /* ---------- Events (games; the address is still #games) ---------- */
   const formatName = (g) => FORMAT_NAME[g.format] || g.format;
+  const gameTitle = (g) => g.name || formatName(g);
   const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "");
   const listText = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+  // "1 guest", "3 guests"
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
   const fmtPts = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
   // A place, with "=" when it's shared: "=1" for two players on the same points
   const placeText = (r, list) => (r.place === null ? "–" : (list.filter((x) => x.place === r.place).length > 1 ? "=" : "") + r.place);
+  const placeSuffix = (n) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+  // "Winner: Sam, 34 points", or "Winners: Fran and Olivia, 36 points each" (points only when they all have the same)
+  const winnersText = (winners, points) => `${winners.length > 1 ? "Winners" : "Winner"}: ${listText(winners)}` +
+    (points === null || points === undefined ? "" : `, ${points} points${winners.length > 1 ? " each" : ""}`);
+  // An event in a list, by its day: part is "weekday" or "month" for the small word under the date. more is HTML.
+  const dayRow = (g, part, more, cls) => `<a class="yrow${cls || ""}" href="#game=${g.id}"><span class="yday"><b>${dateOf(g.playDate).getDate()}</b>` +
+    `<small>${dateOf(g.playDate).toLocaleDateString("en-NZ", { [part]: "short" })}</small></span><span class="ymain"><b>${esc(gameTitle(g))}${kindTag(g)}</b>${more}</span></a>`;
   // Buttons for the year before and after, and back to this year
   function yearNav(route, y, thisYear) {
     return (y > 2000 ? `<a class="btn" href="#${route}=${y - 1}" aria-label="Previous year, ${y - 1}">‹ ${y - 1}</a>` : "") +
@@ -724,31 +780,39 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     return `<button type="button" data-ans="yes" aria-pressed="${answer === "yes"}">${answer !== "yes" && toWaitingList ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
   }
   // A member's own answer. When the game is full, a Yes puts them on the waiting list, and the message says so.
-  function answerGame(gameId, answer, cart) {
-    return act(async () => {
-      const r = await api("PUT", `/games/${gameId}/booking`, { answer, cart });
-      flash(r.answer === "wait" ? `The game is full, so you’re on the waiting list: number ${r.waitingPlace}. If a spot comes up, an organiser can move you in.`
+  // Saying No on the day, after saying Yes, takes them out of the line-up: they're asked first.
+  function answerGame(g, today, answer) {
+    const was = g.mine ? g.mine.answer : null, cart = answer === "yes" && !!(g.mine && g.mine.cart);
+    const send = () => act(async () => {
+      const r = await api("PUT", `/games/${g.id}/booking`, { answer, cart });
+      flash(r.answer === "wait" ? `You’re on the waiting list: number ${r.waitingPlace}. If a spot comes up, an organiser can move you in.`
         : answer === "yes" ? "You’re booked in." : "Thanks, we’ve noted you’re not playing.");
     });
+    if (answer === "no" && was === "yes" && g.playDate === today) {
+      return ask("Say you’re not playing? It’s the day of the event, so you’ll come out of the line-up, and the scoring app won’t have you in your group.", "Not playing", send);
+    }
+    return send();
   }
+  // Answers can't change once your own round is closed, or the round is closed for everyone
+  const answerLocked = (g) => !!(g.roundClosed || (g.mine && g.mine.roundClosed));
   function gameCard(g, today) {
     const d = dateOf(g.playDate), past = g.playDate < today, pill = gamePill(g, today);
     const line2 = [g.name ? formatName(g) : "", fmtTime(g.teeTime), g.course, priceText(g)].filter(Boolean).join(" · ");
-    const line3 = `${playingText(g)} playing` + (g.guestCount ? ` (${g.guestCount} ${g.guestCount === 1 ? "guest" : "guests"})` : "") + (g.cartCount ? `, ${g.cartCount} ${g.cartCount === 1 ? "cart" : "carts"}` : "") +
+    const line3 = `${playingText(g)} playing` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "") + (g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "") +
       (g.waitCount ? `, ${g.waitCount} waiting` : "") + (g.status === "closed" && !past ? ", bookings closed" : "");
     return `<a class="gcard${past ? " past" : ""}${g.status === "cancelled" ? " cancelled" : ""}" href="#game=${g.id}">
       <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
-      <div class="gmain"><b>${esc(g.name || formatName(g))}${kindTag(g)}</b><small>${esc(line2)}</small><small>${esc(line3)}</small></div>
+      <div class="gmain"><b>${esc(gameTitle(g))}${kindTag(g)}</b><small>${esc(line2)}</small><small>${esc(line3)}</small></div>
       <div class="gme">${pill}</div></a>`;
   }
 
   // The next event, in a big card at the top of the events list, with Yes and No buttons while bookings are open
   function nextCard(g, today) {
-    const d = dateOf(g.playDate), mine = g.mine ? g.mine.answer : null, title = g.name || formatName(g);
-    const fact = (label, value) => (value ? `<div><small>${label}</small><b>${esc(value)}</b></div>` : "");
+    const d = dateOf(g.playDate), mine = g.mine ? g.mine.answer : null, title = gameTitle(g);
+    const fact =(label, value) => (value ? `<div><small>${label}</small><b>${esc(value)}</b></div>` : "");
     const when = `${d.toLocaleDateString("en-NZ", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-NZ", { month: "short" })}`;
     const more = [g.name ? formatName(g) : "", g.course, priceText(g)].filter(Boolean).join(" · ");
-    const answer = g.status === "open"
+    const answer = g.status === "open" && !answerLocked(g)
       ? `<div><p class="ask-h">Are you playing?</p><div class="seg" role="group" aria-label="Are you playing in ${esc(title)}?">
           ${yesButton(mine, joinsWaiting(g))}
           <button type="button" data-ans="no" aria-pressed="${mine === "no"}">No, not this time</button></div></div>`
@@ -779,9 +843,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       '<p class="hint">Once an organiser closes an event’s round, it moves to <a href="#rounds">Previous rounds</a>. Every event is in the <a href="#year">year calendar</a>.</p>', "games");
     if (next) view.onclick = (e) => {
       const ans = e.target.closest("[data-ans]");
-      if (!ans) return;
-      const answer = ans.dataset.ans;
-      return answerGame(next.id, answer, answer === "yes" && !!(next.mine && next.mine.cart));
+      if (ans) return answerGame(next, today, ans.dataset.ans);
     };
   }
 
@@ -791,15 +853,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     backTo = "rounds=" + y;
     const thisYear = +d.today.slice(0, 4), org = isOrg();
     const row = (g) => {
-      const dt = dateOf(g.playDate);
-      const result = g.winners.length ? `${g.winners.length > 1 ? "Winners" : "Winner"}: ${listText(g.winners)}${g.winningPoints === null ? "" : `, ${g.winningPoints} points`}`
-        : g.members ? "No results yet" : "No members played";
-      const facts = [g.name ? formatName(g) : "", g.course, `${g.members + g.guestCount} played` + (g.guestCount ? ` (${g.guestCount} ${g.guestCount === 1 ? "guest" : "guests"})` : "")].filter(Boolean).join(" · ");
+      const result = g.winners.length ? winnersText(g.winners, g.winningPoints) : g.members ? "No results yet" : "No members played";
+      const facts = [g.name ? formatName(g) : "", g.course, `${g.members + g.guestCount} played` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "")].filter(Boolean).join(" · ");
       // Organisers see whether every member has a position yet; members see their own place
       const pill = org && g.members ? (g.given < g.members ? `<span class="pill ask">Positions to give: ${g.given} of ${g.members} done</span>` : '<span class="pill yes">Positions given</span>')
         : g.mine && g.mine.place ? `<span class="pill yes">You were ${g.mine.place}${placeSuffix(g.mine.place)}</span>` : g.mine ? '<span class="pill">You played</span>' : "";
-      return `<a class="yrow" href="#game=${g.id}"><span class="yday"><b>${dt.getDate()}</b><small>${dt.toLocaleDateString("en-NZ", { month: "short" })}</small></span>
-        <span class="ymain"><b>${esc(g.name || formatName(g))}${kindTag(g)}</b><small>${esc(facts)}</small><small>${esc(result)}</small>${pill}</span></a>`;
+      return dayRow(g, "month", `<small>${esc(facts)}</small><small>${esc(result)}</small>${pill}`);
     };
     render(`<div class="head-row"><h2 class="section-h">Previous rounds, ${y}</h2><div class="actions">${yearNav("rounds", y, thisYear)}</div></div>
       <p class="hint" style="margin-top:0">An event moves here when an organiser closes its round for everyone. ${org
@@ -810,11 +869,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 
   /* ---------- Year calendar: every event in a year, month by month ---------- */
   function yearRow(g, today) {
-    const d = dateOf(g.playDate), past = g.playDate < today, playing = g.yesCount + g.guestCount;
+    const past = g.playDate < today, playing = g.yesCount + g.guestCount;
     const facts = [g.name ? formatName(g) : "", fmtTime(g.teeTime), g.course, g.status !== "cancelled" && (playing || g.maxPlayers) ? `${playingText(g)} playing` : ""].filter(Boolean).join(" · ");
-    return `<a class="yrow${past ? " past" : ""}${g.status === "cancelled" ? " cancelled" : ""}" href="#game=${g.id}">
-      <span class="yday"><b>${d.getDate()}</b><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small></span>
-      <span class="ymain"><b>${esc(g.name || formatName(g))}${kindTag(g)}</b><small>${esc(facts)}</small>${gamePill(g, today)}</span></a>`;
+    return dayRow(g, "weekday", `<small>${esc(facts)}</small>${gamePill(g, today)}`, (past ? " past" : "") + (g.status === "cancelled" ? " cancelled" : ""));
   }
 
   async function showYear(y) {
@@ -823,14 +880,14 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const thisYear = +today.slice(0, 4), thisMonth = today.slice(0, 7);
     const live = games.filter((g) => g.status !== "cancelled"), played = live.filter((g) => g.playDate < today).length;
     const cancelled = games.length - live.length, coming = live.length - played;
-    const summary = games.length ? [`${live.length} ${live.length === 1 ? "event" : "events"}`, played ? `${played} played` : "", coming ? `${coming} coming up` : "",
+    const summary = games.length ? [plural(live.length, "event"), played ? `${played} played` : "", coming ? `${coming} coming up` : "",
       cancelled ? `${cancelled} cancelled` : ""].filter(Boolean).join(" · ") : `No events in ${y} yet.` + (isOrg() ? " Press New event to add one." : "");
     let months = "";
     for (let i = 0; i < 12; i++) {
       const key = `${y}-${String(i + 1).padStart(2, "0")}`, list = games.filter((g) => g.playDate.startsWith(key));
       const when = key < thisMonth ? " past" : key === thisMonth ? " now" : "";
       months += `<section class="month${when}"><h3>${new Date(y, i, 15).toLocaleDateString("en-NZ", { month: "long" })}` +
-        `${list.length ? `<span class="count">${list.length} ${list.length === 1 ? "event" : "events"}</span>` : ""}</h3>` +
+        `${list.length ? `<span class="count">${plural(list.length, "event")}</span>` : ""}</h3>` +
         (list.length ? list.map((g) => yearRow(g, today)).join("") : '<p class="empty">No events</p>') + "</section>";
     }
     const nav = yearNav("year", y, thisYear);
@@ -866,20 +923,19 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const table = (q.length ? `<ol class="podium" aria-label="Top of the ${y} leaderboard, by average">${top.map(step).join("")}</ol>`
       : `<section class="panel"><p class="empty">Nobody has qualified for ${y} yet: members need ${d.minGames} games.${d.players.length ? "" : isOrg() ? " After each event, close the round on its page and give the members their positions." : " Points appear once an organiser enters the results after each event."}</p></section>`) + everyone;
     const games = d.games.map((g) => {
-      const dt = dateOf(g.playDate);
-      const result = (g.winners.length ? `${g.winners.length > 1 ? "Winners" : "Winner"}: ${listText(g.winners)}${g.winners.length === 1 && g.winningPoints !== null ? `, ${g.winningPoints} points` : ""}`
-        : g.playDate > d.today ? "Coming up" : "No points entered yet") + (g.tour ? " · doesn’t count for the club champs" : "");
-      return `<a class="yrow" href="#game=${g.id}"><span class="yday"><b>${dt.getDate()}</b><small>${dt.toLocaleDateString("en-NZ", { month: "short" })}</small></span>
-        <span class="ymain"><b>${esc(g.name || formatName(g))}${kindTag(g)}</b><small>${esc(result)}</small></span></a>`;
+      const result = (g.winners.length ? winnersText(g.winners, g.winningPoints)
+        : g.playDate > d.today ? "Coming up" : !g.roundClosed ? "Results once the round is closed" : "No positions given yet") + (g.tour ? " · doesn’t count for the club champs" : "");
+      return dayRow(g, "month", `<small>${esc(result)}</small>`);
     }).join("");
     render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("leaderboard", y, thisYear)}<a class="btn" href="#points=${y}">Points table</a></div></div>
-      <p class="hint" style="margin-top:0">Club champs: in each game, members earn the points for the position an organiser gives them from the
-        <a href="#points=${y}">points table</a> (Majors use the Major column). Until positions are given, places come from Stableford points, and players on the same points both get the higher place.
+      <p class="hint" style="margin-top:0">Club champs: an event counts once an organiser has closed its round (it’s then under <a href="#rounds=${y}">Previous rounds</a>).
+        Members earn the points for the position an organiser gives them, from the <a href="#points=${y}">points table</a> (Majors use the Major column).
+        Until positions are given, places come from Stableford points, and players on the same points both get the higher place.
         Each member’s best ${d.bestOf} games count, and their average is that total divided by ${d.bestOf}. Members qualify after ${d.minGames} games.
         Golf tour games and guests don’t count.</p>
       ${table}
-      <h2 class="section-h" style="margin-top:22px">Game winners</h2>
-      <section class="panel">${games || `<p class="empty">No games in ${y}.</p>`}</section>`, "leaderboard");
+      <h2 class="section-h" style="margin-top:22px">Event winners</h2>
+      <section class="panel">${games || `<p class="empty">No events in ${y}.</p>`}</section>`, "leaderboard");
   }
 
   /* ---------- Points table: what each finishing place earns ---------- */
@@ -929,17 +985,19 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   function organiserPanel(d) {
     const g = d.game;
     const statusBtns = g.status === "open"
-      ? '<button type="button" class="btn" data-act="close">Close bookings</button><button type="button" class="btn" data-act="cancel">Cancel game</button>'
+      ? '<button type="button" class="btn" data-act="close">Close bookings</button><button type="button" class="btn" data-act="cancel">Cancel event</button>'
       : g.status === "closed"
-        ? '<button type="button" class="btn" data-act="reopen">Reopen bookings</button><button type="button" class="btn" data-act="cancel">Cancel game</button>'
+        ? '<button type="button" class="btn" data-act="reopen">Reopen bookings</button><button type="button" class="btn" data-act="cancel">Cancel event</button>'
         : '<button type="button" class="btn" data-act="reopen">Un-cancel and reopen</button>';
+    // Emails ask members to book, so not for an event that's cancelled or already played
+    const canEmail = status.emailEnabled && g.status !== "cancelled" && g.playDate >= d.today;
     return `<section class="panel"><h3>Organiser</h3>
       <div class="actions"><a class="btn" href="#editgame=${g.id}">Edit event</a>${statusBtns}<button type="button" class="btn danger" data-act="delete">Delete</button></div>
       <h3 style="margin-top:16px">Tell members</h3>
       <div class="actions"><a class="btn btn-primary" href="${esc(waUrl("", shareText(g)))}" target="_blank" rel="noopener">Share on WhatsApp</a>
         <button type="button" class="btn" data-act="copy">Copy link</button>
-        ${status.emailEnabled ? '<button type="button" class="btn" data-act="email">Email all members</button>' : ""}</div>
-      ${status.emailEnabled ? "" : '<p class="hint">Email isn’t set up yet, so share the game in the WhatsApp group.</p>'}</section>`;
+        ${canEmail ? '<button type="button" class="btn" data-act="email">Email all members</button>' : ""}</div>
+      ${status.emailEnabled ? "" : '<p class="hint">Email isn’t set up yet, so share the event in the WhatsApp group.</p>'}</section>`;
   }
 
   function bookingsPanel(d) {
@@ -1017,18 +1075,23 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       (rest.length ? `<p class="hint">Not in a match yet: ${rest.map((p) => esc(p.name)).join(", ")}</p>` : "");
   }
 
+  // Everyone playing in a game, for organisers: members who said Yes, then guests. key is "m12" for member 12, "g3" for guest 3.
+  const playingIn = (d) => [
+    ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, tee: r.tee,
+      defaultTee: r.defaultTee, handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position })),
+    ...d.guests.map((x) => ({ key: "g" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, tee: x.tee,
+      handicapIndex: x.handicapIndex, cart: x.cart, points: x.points, closed: x.roundClosed, sent: x.sentPoints, position: null }))
+  ];
+
   let editGuest = null;       // the guest being edited on the game page
   let guestFormOpen = false;  // keep "Add a guest" open after adding one
+  let shownGame = null;       // the game those two belong to
   function lineupPanel(d) {
     const g = d.game;
     // Tees from the game's course, or Wainui's tees for a course that isn't on the list
     const tees = d.course ? d.course.tees.map((t) => [t.id, t.name]) : TEES, teeName = Object.fromEntries(tees);
     const usualName = d.course ? teeName[d.course.usualTee] : "";
-    const players = [
-      ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m:" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo,
-        tee: r.tee, defaultTee: r.defaultTee, handicapIndex: r.handicapIndex, cart: r.cart })),
-      ...d.guests.map((x) => ({ key: "g:" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, tee: x.tee, handicapIndex: x.handicapIndex, cart: x.cart }))
-    ];
+    const players = playingIn(d);
     // Offer one more match than is used, and enough for everyone in fours
     const used = players.reduce((m, p) => Math.max(m, p.matchNo || 0), 0);
     const maxM = Math.min(MAX_MATCHES, Math.max(used + 1, Math.ceil(players.length / 4), 1));
@@ -1043,7 +1106,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       tees.map(([v, l]) => `<option value="${esc(v)}"${p.tee === v ? " selected" : ""}>${esc(l)}</option>`).join("");
     const row = (p) => {
       if (p.guest && editGuest === p.id) {
-        return `<div class="lp" data-team="${p.team}"><form class="form" id="gEdit">
+        return `<div class="lp" data-team="${p.team}"><form class="form" id="gEdit" data-keep>
           <div class="row2">${input("Guest’s name", "name", p.name, 'required maxlength="80" autocomplete="off"')}${input("Handicap Index", "handicapIndex", p.handicapIndex, 'inputmode="decimal" maxlength="6" autocomplete="off"', "For example 12.4, or +2.1")}</div>
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save guest</button><button type="button" class="btn" data-gcancel="1">Cancel</button></div></form></div>`;
       }
@@ -1069,9 +1132,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         (up || down ? `<span class="mmove">${up}${down}</span>` : "") + "</div>" + mt.blue.concat(mt.red).map(row).join("");
     });
     html += `<details class="addbox" style="margin-top:16px"${guestFormOpen || !players.length ? " open" : ""}><summary>Add a guest</summary>
-        <form class="form" id="guestForm">
+        <form class="form" id="guestForm" data-keep>
           <div class="row2">${input("Guest’s name", "name", "", 'required maxlength="80" autocomplete="off"')}${input("Handicap Index", "handicapIndex", "", 'inputmode="decimal" maxlength="6" autocomplete="off"', "Optional. For example 12.4, or +2.1")}</div>
-          <div class="row2">${d.course ? select("Tee", "tee", [["", `Course’s usual tee (${usualName})`]].concat(tees), "") : select("Tee", "tee", TEES, "59")}<label class="check"><input type="checkbox" name="cart"> Wants a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label></div>
+          <div class="row2">${d.course ? select("Tee", "tee", [["", `Course’s usual tee (${usualName})`]].concat(tees), "") : select("Tee", "tee", [["", "Tee not set"]].concat(TEES), "59")}<label class="check"><input type="checkbox" name="cart"> Wants a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label></div>
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add guest</button></div>
         </form>
         <p class="hint">A guest is added to this game only. They owe the same as a member, shown under Bookings and money.</p></details>
@@ -1085,8 +1148,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   function resultsTable(d) {
     const res = d.results, win = res.filter((r) => r.place === 1), champs = !d.game.tour;
     if (!res.length) return "";
-    const winPts = win.length && win.every((r) => r.points !== null && r.points === win[0].points) ? `, ${win[0].points} points${win.length > 1 ? " each" : ""}` : "";
-    return (win.length ? `<p class="winner">${win.length > 1 ? "Winners" : "Winner"}: ${esc(listText(win.map((r) => r.name)))}${winPts}</p>` : "") +
+    const winPts = win.length && win.every((r) => r.points === win[0].points) ? win[0].points : null;
+    return (win.length ? `<p class="winner">${esc(winnersText(win.map((r) => r.name), winPts))}</p>` : "") +
       `<div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Stableford</th>${champs ? '<th class="n">Club champs</th>' : ""}</tr></thead><tbody>` +
       res.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, res)}</td>
         <td>${esc(r.name)}${r.guest ? ' <span class="pill">Guest</span>' : ""}</td><td class="n"><b>${r.points === null ? "–" : r.points}</b></td>
@@ -1100,18 +1163,16 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   function resultsPanel(d, canEnter) {
     const g = d.game;
     if (!canEnter) return `<section class="panel" id="results"><h3>Results</h3>${resultsTable(d)}</section>`;
-    const players = [
-      ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, points: r.points, guest: false, closed: r.roundClosed, sent: r.sentPoints, position: r.position })),
-      ...d.guests.map((x) => ({ key: "g" + x.id, name: x.name, points: x.points, guest: true, closed: x.roundClosed, sent: x.sentPoints, position: null }))
-    ];
+    const players = playingIn(d);
+    const reopenBtn = '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="reopenround">Make the round active again</button></div>';
     let html = `<section class="panel" id="results"><h3>Round and results</h3>`;
-    if (!players.length) return html + '<p class="empty">Nobody played in this game. Members appear here when their answer is Yes.</p></section>';
+    if (!players.length) return html + '<p class="empty">Nobody played in this event. Members appear here when their answer is Yes.</p>' + (g.roundClosed ? reopenBtn : "") + "</section>";
     const guestTag = (p) => (p.guest ? ' <span class="pill">Guest</span>' : "");
     if (!g.roundClosed) {
       const done = players.filter((p) => p.closed).length;
       html += `<p class="hint" style="margin-top:0">Players close their own round in the scoring app once all 18 holes have a score, and their Stableford points come here.
           Only you (organisers and the admin) can reopen a closed round. When everyone’s in, close the round for everyone: the event moves to Previous rounds, where you give each member their position.</p>
-        <p class="owe">${done} of ${players.length} ${players.length === 1 ? "round" : "rounds"} closed</p>
+        <p class="owe">${done} of ${plural(players.length, "round")} closed</p>
         <ul class="rstat">${players.map((p) => `<li><span><b>${esc(p.name)}</b>${guestTag(p)}</span>` + (p.closed
           ? `<span class="done">Round closed${p.sent === null ? "" : ` · ${p.sent} points sent`}</span><button type="button" class="btn" data-ropen="${p.key}" data-name="${esc(p.name)}">Reopen</button>`
           : "<small>Still playing</small>") + "</li>").join("")}</ul>
@@ -1119,14 +1180,15 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       if (d.results.length) html += `<h3 class="sub-h">Results so far</h3>${resultsTable(d)}<p class="hint">Close the round again to change them.</p>`;
       return html + "</section>";
     }
-    // Previous round: each member's position (the one given, else their place by points) and everyone's points
+    // Previous round: each member's position (the one given; until any is given, their place by points) and everyone's
+    // points. A position given (saved, or chosen here) stays put; the others follow the points as they're typed.
     const members = players.filter((p) => !p.guest), guests = players.filter((p) => p.guest), n = members.length;
-    const given = members.filter((p) => p.position !== null && p.position !== undefined).length;
-    const byKey = Object.fromEntries(d.results.map((r) => [r.key, r]));
-    const posOf = (p) => (p.position !== null && p.position !== undefined ? p.position : byKey[p.key] ? byKey[p.key].place : null);
+    const given = members.filter((p) => p.position !== null).length;
+    const byPoints = placesFrom(members.map((x) => x.points));
+    const posOf = (p) => (p.position !== null ? p.position : byPoints[members.indexOf(p)]);
     const sentNote = (p) => (p.sent !== null && p.sent !== p.points ? `<small>Phone sent ${p.sent}</small>` : "");
-    const ptsCell = (p) => `<input name="pts_${p.key}" value="${p.points === null || p.points === undefined ? "" : p.points}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Stableford points for ${esc(p.name)}">`;
-    const posCell = (p) => `<select name="pos_${p.key}" aria-label="Position for ${esc(p.name)}"><option value="">–</option>` +
+    const ptsCell = (p) => `<input name="pts_${p.key}" value="${p.points === null ? "" : p.points}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Stableford points for ${esc(p.name)}">`;
+    const posCell = (p) => `<select name="pos_${p.key}"${p.position !== null ? " data-touched" : ""} aria-label="Position for ${esc(p.name)}"><option value="">–</option>` +
       Array.from({ length: n }, (_, i) => i + 1).map((k) => `<option value="${k}"${posOf(p) === k ? " selected" : ""}>${k}${placeSuffix(k)}</option>`).join("") + "</select>";
     const todo = n > 0 && given < n;
     html += `<p class="hint" style="margin-top:0">The round is closed, so this is a <a href="#rounds">previous round</a>. ` +
@@ -1135,27 +1197,55 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         : "Every member who played has their position, and it earns their club champs points.") + "</p>";
     if (!todo) html += resultsTable(d);
     html += `<details class="addbox" style="margin-top:12px"${todo ? " open" : ""}><summary>${todo ? "Give the positions" : "Change the positions or points"}</summary>
-      <form class="form" id="resForm"><p class="hint" style="margin:0">The positions start from the Stableford points (players on the same points share the higher place): change them after a countback, or for any other reason. Players who tie can share a position.
+      <form class="form" id="resForm" data-keep><p class="hint" style="margin:0">The positions start from the Stableford points (players on the same points share the higher place), and follow the points as you type them.
+        Change any position after a countback, or for any other reason: a position you choose stays put. Players who tie can share a position.
         The points the phones sent are filled in; type the points for anyone else from their score card. Guests have points but no position.</p>
         <div class="scroll"><table class="lb resform"><thead><tr><th>Player</th><th class="n">Points</th><th>Position</th></tr></thead><tbody>` +
         members.map((p) => `<tr><td><b>${esc(p.name)}</b>${sentNote(p)}</td><td class="n">${ptsCell(p)}</td><td>${posCell(p)}</td></tr>`).join("") +
         guests.map((p) => `<tr><td><b>${esc(p.name)}</b> <span class="pill">Guest</span>${sentNote(p)}</td><td class="n">${ptsCell(p)}</td><td class="no">No position</td></tr>`).join("") +
-        `</tbody></table></div>
+        `</tbody></table></div><p class="hint" id="posNote" hidden></p>
         ${errP}<div class="actions">${n ? '<button type="button" class="btn" id="fillPos">Positions from the points</button>' : ""}<button class="btn btn-primary" type="submit">Save results</button></div></form></details>
-      <div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="reopenround">Make the round active again</button></div>`;
+      ${reopenBtn}`;
     return html + "</section>";
   }
-  const placeSuffix = (n) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+  // Places from points, best first, equal points sharing the higher place; null for no points
+  const placesFrom = (pts) => pts.map((p) => (p === null ? null : 1 + pts.filter((x) => x !== null && x > p).length));
+  // The results form's positions: those not chosen by hand follow the points typed (all of them with all = true),
+  // and a note says when a player with more points has a lower position
+  function syncPositions(form, all) {
+    const sels = [...form.querySelectorAll('select[name^="pos_"]')];
+    const pts = sels.map((s) => { const t = form.elements["pts_" + s.name.slice(4)].value.trim(); return /^\d{1,2}$/.test(t) ? +t : null; });
+    const places = placesFrom(pts);
+    sels.forEach((s, i) => {
+      if (all) delete s.dataset.touched;
+      if (!s.dataset.touched) s.value = places[i] === null ? "" : String(places[i]);
+    });
+    const pos = sels.map((s) => (s.value ? +s.value : null));
+    const out = [];
+    sels.forEach((s, i) => sels.forEach((t, j) => {
+      if (pts[i] !== null && pts[j] !== null && pos[i] !== null && pos[j] !== null && pts[i] > pts[j] && pos[i] > pos[j]) {
+        out.push(`${s.closest("tr").querySelector("b").textContent} has more points than ${t.closest("tr").querySelector("b").textContent} but a lower position`);
+      }
+    }));
+    const note = document.getElementById("posNote");
+    note.hidden = !out.length;
+    note.textContent = out.length ? `Check: ${out.slice(0, 3).join("; ")}${out.length > 3 ? `, and ${out.length - 3} more` : ""}. That’s fine if it’s what you meant; otherwise press Positions from the points.` : "";
+  }
 
   async function showGame(id) {
     const d = await api("GET", "/games/" + id);
-    // A previous round (closed for everyone) takes no more answers, and isn't started in the scoring app
-    const g = d.game, mine = d.mine, past = g.playDate < d.today, done = past || g.roundClosed, open = g.status === "open" && !done, sp = d.spots;
+    if (shownGame !== id) { editGuest = null; guestFormOpen = false; shownGame = id; }
+    courseFrom = id;
+    // A previous round (closed for everyone) takes no more answers, and isn't started in the scoring app. Nor does
+    // your own answer change once your round is closed.
+    const g = d.game, mine = d.mine, past = g.playDate < d.today, done = past || g.roundClosed;
+    const open = g.status === "open" && !done && !answerLocked({ ...g, mine }), sp = d.spots;
     const where = (g.teeTime ? fmtTime(g.teeTime) + " at " : "") + g.course;
     // A new Yes goes on the waiting list when the game is full, or others are already waiting
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("rounds") ? "Previous rounds" : "All events";
+    const tab = back.startsWith("leaderboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds" : "games";
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="panel">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
         : `<h2>${esc(longDate(g.playDate))}${kindTag(g)}</h2><p class="big">${esc(where)}</p>`}
@@ -1165,7 +1255,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
         ${g.major ? `<p class="hint">A Major: places earn points from the Major column of the points table.</p>` : ""}
         ${g.tour ? `<p class="hint">Golf tour: this game doesn’t count for the club champs.</p>` : ""}
-        ${g.status === "cancelled" ? '<p class="warnbox">This game has been cancelled.</p>' : g.status === "closed" && !past ? '<p class="warnbox">Bookings are closed.</p>' : ""}
+        ${g.status === "cancelled" ? '<p class="warnbox">This event has been cancelled.</p>' : g.status === "closed" && !past ? '<p class="warnbox">Bookings are closed.</p>' : ""}
       </section>`;
     // Results (after your own booking): everyone sees them once points are in; organisers type them in from the day of the game
     const canEnter = !!d.bookings && g.status !== "cancelled" && g.playDate <= d.today;
@@ -1187,12 +1277,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       } else {
         html += `<p>${mine ? (mine.answer === "yes" ? "You’re playing" + (mine.cart ? ", with a cart." : ".")
             : mine.answer === "wait" ? `You’re number ${mine.waitingPlace} on the waiting list.` : "You said you’re not playing.") : "You didn’t answer."}` +
-          `${done ? "" : " Ask an organiser if you need to change it."}</p>`;
+          `${done || (mine && mine.roundClosed) ? "" : " Ask an organiser if you need to change it."}</p>`;
       }
       if (mine && mine.answer === "yes" && mine.owesCents) html += `<p class="owe">${mine.paid ? `Paid ${money(mine.owesCents)}. Thanks!` : `You owe ${money(mine.owesCents)}, paid to the organiser.`}</p>`;
       if (mine && mine.answer === "yes") {
         if (isPlaced(mine)) html += `<p class="owe">You’re in Match ${mine.matchNo} for ${teamSpan(mine.team)}.</p>`;
-        if (mine.roundClosed) html += `<p class="owe">Your round is closed${mine.sentPoints === null ? "" : `, with ${mine.sentPoints} Stableford points sent`}. Only an organiser can reopen it.</p>`;
+        if (mine.roundClosed) html += `<p class="owe">Your round is closed${mine.sentPoints === null ? "" : `, with ${mine.sentPoints} Stableford points sent`}. Only an organiser can reopen it, or change your answer.</p>`;
         // Two ways into the scoring app: straight to the scores, or the groups first (not for a previous round)
         if (!g.roundClosed) html += `<div class="actions" style="margin-top:12px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>` +
           (d.bookings ? '<button type="button" class="btn" data-act="tolineup">Set up the groups</button>' : `<a class="btn" href="scoring.html?game=${g.id}">See the players</a>`) + "</div>";
@@ -1202,13 +1292,14 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     if (canEnter || d.results.length) html += resultsPanel(d, canEnter);
     if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + lineupPanel(d) + bookingsPanel(d);
     else html += `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>`;
-    render(html, g.roundClosed ? "rounds" : "games");
+    render(html, tab);
     if (d.bookings) {
       wire("guestForm", async (v) => {
         await api("POST", `/games/${id}/guests`, v);
         flash(`${v.name} added as a guest.`); guestFormOpen = true; refresh();
       });
-      if (document.getElementById("resForm")) {
+      const resForm = document.getElementById("resForm");
+      if (resForm) {
         wire("resForm", async (v) => {
           const points = {}, places = {};
           for (const [k, val] of Object.entries(v)) {
@@ -1218,16 +1309,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
           await api("PUT", `/games/${id}/results`, { points, places });
           flash("Results saved."); refresh();
         });
-        // Positions from the points typed in: best first, equal points sharing the higher place
+        // Positions not chosen by hand follow the points; "Positions from the points" sets them all from the points again
+        resForm.addEventListener("input", (e) => { if (e.target.name && e.target.name.startsWith("pts_")) syncPositions(resForm); });
+        resForm.addEventListener("change", (e) => { if (e.target.name && e.target.name.startsWith("pos_")) { e.target.dataset.touched = "1"; syncPositions(resForm); } });
         const fill = document.getElementById("fillPos");
-        if (fill) fill.onclick = () => {
-          const f = document.getElementById("resForm");
-          const rows = [...f.querySelectorAll('select[name^="pos_"]')].map((sel) => {
-            const t = f.elements["pts_" + sel.name.slice(4)].value.trim();
-            return { sel, pts: /^\d{1,2}$/.test(t) ? +t : null };
-          });
-          rows.forEach((r) => { r.sel.value = r.pts === null ? "" : String(1 + rows.filter((x) => x.pts !== null && x.pts > r.pts).length); });
-        };
+        if (fill) fill.onclick = () => syncPositions(resForm, true);
+        syncPositions(resForm);
       }
       if (document.getElementById("gEdit")) wire("gEdit", async (v) => {
         await api("PATCH", `/games/${id}/guests/${editGuest}`, v);
@@ -1237,10 +1324,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 
     view.onclick = (e) => {
       const ans = e.target.closest("[data-ans]");
-      if (ans) {
-        const answer = ans.dataset.ans;
-        return answerGame(id, answer, answer === "yes" && !!(mine && mine.cart));
-      }
+      if (ans) return answerGame({ ...g, mine }, d.today, ans.dataset.ans);
       const mi = e.target.closest("[data-movein]");
       if (mi) return act(() => api("PUT", `/games/${id}/bookings/${mi.dataset.movein}`, { answer: "yes" }), `${mi.dataset.name} is now playing. Let them know.`);
       const sw = e.target.closest("[data-swap]");
@@ -1255,7 +1339,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       if (ge) { editGuest = +ge.dataset.gedit; return refresh(); }
       if (e.target.closest("[data-gcancel]")) { editGuest = null; return refresh(); }
       const gd = e.target.closest("[data-gdel]");
-      if (gd) return ask(`Remove ${gd.dataset.name} from this game?`, "Remove guest", () => act(() => api("DELETE", `/games/${id}/guests/${gd.dataset.gdel}`), "Guest removed."));
+      if (gd) return ask(`Remove ${gd.dataset.name} from this event?`, "Remove guest", () => act(() => api("DELETE", `/games/${id}/guests/${gd.dataset.gdel}`), "Guest removed."));
       const b = e.target.closest("[data-act]");
       if (!b) return;
       const a = b.dataset.act;
@@ -1264,20 +1348,19 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       else if (a === "draw") {
         const draw = () => act(async () => {
           const r = await api("POST", `/games/${id}/draw`, { perSide: drawSide(g.format) });
-          flash(`Drawn: ${r.players} players in ${r.matches} ${r.matches === 1 ? "match" : "matches"}. Move anyone you need to.`);
+          flash(`Drawn: ${r.players} players in ${plural(r.matches, "match", "matches")}. Move anyone you need to.`);
         });
-        const placed = d.bookings.some((r) => r.answer === "yes" && r.team) || d.guests.some((x) => x.team);
-        if (placed) ask("Draw the groups again? Everyone’s match and team will be replaced by a new random draw.", "Draw again", draw);
+        if (playingIn(d).some((p) => p.team)) ask("Draw the groups again? Everyone’s match and team will be replaced by a new random draw.", "Draw again", draw);
         else draw();
       }
       else if (a === "closeround") {
-        const open = d.bookings.filter((r) => r.answer === "yes" && !r.roundClosed).length + d.guests.filter((x) => !x.roundClosed).length;
+        const open = playingIn(d).filter((p) => !p.closed).length;
         ask((open ? `${open} ${open === 1 ? "player hasn’t" : "players haven’t"} closed their round yet. ` : "") +
           "Close the round for everyone? Every round closes, and the points the phones sent become the results, ready for you to check and change.", "Close the round",
           () => act(() => api("POST", `/games/${id}/close-round`), "Round closed: it’s now under Previous rounds. Give each member their position below."));
       }
       else if (a === "reopenround") ask("Make the round active again? The event moves back to Events. The results stay, but they can’t be changed until the round is closed again. Players’ own rounds stay closed: reopen them one by one if needed.",
-        "Make it active", () => act(() => api("POST", `/games/${id}/reopen-round`), "The round is active again, and the event is back under Events."));
+        "Make it active", () => act(() => api("POST", `/games/${id}/reopen-round`), "The round is active again."));
       else if (a === "close") act(() => api("PATCH", "/games/" + id, { status: "closed" }), "Bookings closed. Members can no longer change their answer.");
       else if (a === "reopen") act(() => api("PATCH", "/games/" + id, { status: "open" }), "Bookings are open again.");
       else if (a === "cancel") ask("Cancel this event? Members will see it as cancelled. You can reopen it later.", "Cancel event",
@@ -1287,21 +1370,32 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       });
       else if (a === "email") ask("Email every member who has set up their account about this event?", "Send emails", () => act(async () => {
         const r = await api("POST", `/games/${id}/email`);
-        flash(`Emailed ${r.sent} ${r.sent === 1 ? "member" : "members"}.`);
+        flash(`Emailed ${plural(r.sent, "member")}.`);
       }));
     };
     view.onchange = (e) => {
       const t = e.target;
       if (t.id === "myCart") return act(() => api("PUT", `/games/${id}/booking`, { answer: "yes", cart: t.checked }), t.checked ? "Cart booked." : "Cart removed.");
-      if (t.dataset.m) return act(() => api("PUT", `/games/${id}/bookings/${t.dataset.m}`, { answer: t.value || null }));
+      if (t.dataset.m) {
+        const r = d.bookings.find((x) => x.memberId === +t.dataset.m), answer = t.value;
+        const change = () => act(() => api("PUT", `/games/${id}/bookings/${r.memberId}`, { answer: answer || null }));
+        // Taking someone out of the game clears their round and results: ask first when they have any
+        if (r.answer === "yes" && answer !== "yes" && (r.roundClosed || r.points !== null || r.position !== null)) {
+          t.value = "yes";
+          const what = [r.roundClosed ? "a closed round with its card" : "", r.points !== null ? "points" : "", r.position !== null ? "a position" : ""].filter(Boolean);
+          return ask(`${r.name} has ${listText(what)} for this event. Changing their answer takes them out of the line-up and clears all of that. Change it?`,
+            "Change answer", change);
+        }
+        return change();
+      }
       if (t.dataset.cart) return act(() => api("PUT", `/games/${id}/bookings/${t.dataset.cart}`, { cart: t.checked }));
       if (t.dataset.paid) return act(() => api("PUT", `/games/${id}/bookings/${t.dataset.paid}`, { paid: t.checked }));
       if (t.dataset.gcart) return act(() => api("PATCH", `/games/${id}/guests/${t.dataset.gcart}`, { cart: t.checked }));
       if (t.dataset.gpaid) return act(() => api("PATCH", `/games/${id}/guests/${t.dataset.gpaid}`, { paid: t.checked }));
-      // A player in the line-up: "m:12" is member 12, "g:3" is guest 3
+      // A player in the line-up: "m12" is member 12, "g3" is guest 3
       const who = t.dataset.place || t.dataset.tee;
       if (who) {
-        const [kind, pid] = who.split(":");
+        const kind = who[0], pid = who.slice(1);
         let body;
         if (t.dataset.place) { const [m, team] = t.value ? t.value.split("-") : ["0", ""]; body = { team, matchNo: +m }; }
         else body = { tee: t.value };
@@ -1348,8 +1442,10 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 
   /* ---------- Courses: each course's card, for the scoring app ---------- */
   const rated = (t) => t.cr !== null && t.slope !== null;
+  let courseFrom = null; // the event whose page was shown last: a course opened from it goes back to it
   async function showCourses() {
     const { courses } = await api("GET", "/courses");
+    courseFrom = null;
     const row = (c) => {
       const unrated = c.tees.filter((t) => !rated(t)).length;
       const facts = [`${c.tees.length} ${c.tees.length === 1 ? "tee" : "tees"}`, unrated ? `${unrated} without a rating` : "", c.games ? `${c.games} ${c.games === 1 ? "game" : "games"}` : ""].filter(Boolean).join(" · ");
@@ -1387,7 +1483,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const tees = `<div class="scroll"><table class="lb"><thead><tr><th>Tee</th><th class="n">Par</th><th class="n">Length (m)</th><th class="n">Course rating</th><th class="n">Slope</th></tr></thead><tbody>` +
       c.tees.map((t) => `<tr><td><b>${esc(t.name)}</b>${t.id === c.usualTee ? "<small>Usual tee</small>" : ""}${rated(t) ? "" : "<small>No rating: the scoring app can’t work out a course handicap from this tee</small>"}</td>
         <td class="n">${num(t.par)}</td><td class="n">${num(t.length)}</td><td class="n">${num(t.cr, 1)}</td><td class="n">${num(t.slope)}</td></tr>`).join("") + "</tbody></table></div>";
-    render(`<a class="back" href="#courses">‹ Courses</a>
+    render(`${courseFrom ? `<a class="back" href="#game=${courseFrom}">‹ Back to the event</a>` : '<a class="back" href="#courses">‹ Courses</a>'}
       <div class="head-row"><h2 class="section-h">${esc(c.name)}</h2>${isAdmin() ? `<div class="actions"><a class="btn btn-primary" href="#editcourse=${c.id}">Change the course</a></div>` : ""}</div>
       <section class="panel"><h3>Card</h3>${cardHtml(c, false)}
         ${c.siWomen ? '<p class="hint">The scoring app uses the stroke index. The women’s stroke index is kept for reference.</p>' : ""}</section>
@@ -1481,7 +1577,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         <p>One link for the whole club. Share it by WhatsApp or email, and people add themselves with their own details.</p>
         <button type="button" class="btn btn-primary" data-join="make">Make a join link</button></section>`;
     }
-    const msg = `Kia ora! Join the AGA golf app to see our games and book your place. Open this link and enter your details: ${link}`;
+    const msg = `Kia ora! Join the AGA golf app to see our events and book your place. Open this link and enter your details: ${link}`;
     return `<section class="panel linkbox"><h3>Club join link</h3>
       <p>Share this link by WhatsApp or email. Anyone who opens it can add themselves as a member with their own details.</p>
       <input readonly value="${esc(link)}" aria-label="The join link">

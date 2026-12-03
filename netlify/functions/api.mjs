@@ -683,7 +683,10 @@ function courseFields(b) {
   if (b.tees.length > 15) fail(400, "A course can have up to 15 tees.");
   // Tees keep their ids; new tees get one from their name
   const used = new Set(), names = new Set();
-  for (const t of b.tees) if (t && typeof t.id === "string" && TEE_ID.test(t.id) && !used.has(t.id)) used.add(t.id); else if (t) t.id = "";
+  for (const t of b.tees) {
+    if (!t || typeof t !== "object") continue; // refused below
+    if (typeof t.id === "string" && TEE_ID.test(t.id) && !used.has(t.id)) used.add(t.id); else t.id = "";
+  }
   const tees = b.tees.map((t, i) => {
     if (!t || typeof t !== "object") fail(400, `Tee ${i + 1} needs a name.`);
     const tname = str(t.name, 30, "Tee name");
@@ -756,7 +759,7 @@ function gameOut(g) {
   return {
     id: g.id, name: g.name, major: g.major, tour: g.tour, course: g.course, playDate: g.play_date, teeTime: g.tee_time, format: g.format,
     priceGameCents: g.price_game_cents, priceCartCents: g.price_cart_cents, notes: g.notes, status: g.status,
-    maxPlayers: g.max_players === undefined ? null : g.max_players, courseId: g.course_id ?? null, roundClosed: !!g.round_closed_at
+    maxPlayers: g.max_players, courseId: g.course_id ?? null, roundClosed: !!g.round_closed_at
   };
 }
 async function gameById(id) {
@@ -822,20 +825,34 @@ function placeByPoints(list, value) {
   return list;
 }
 // Places in one game. Once the round is closed, an organiser gives each member who played the position they finished
-// in (given(r), from bookings.place_override); players who tie can share one. A member without a position given is
-// placed by Stableford points, best first, equal points sharing the higher place. Only members are placed: guests
-// can have points but don't win or appear on the leaderboard. byPoints is the place by points alone, and placeSet
-// says an organiser gave the place.
-function placeInGame(list, given = () => null) {
+// in (given(r), from bookings.place_override); players who tie can share one. Until any position is given, members
+// are placed by Stableford points, best first, equal points sharing the higher place; once some are given, a member
+// without one has no place until they get one. Only members are placed: guests can have points but don't win or
+// appear on the leaderboard. byPoints is the place by points alone, and placeSet says an organiser gave the place.
+function placeInGame(list, given) {
   const hasPts = (r) => r.points !== null && r.points !== undefined;
   const scored = list.filter((r) => !r.guest && hasPts(r));
   for (const r of list) {
     r.byPoints = r.guest || !hasPts(r) ? null : 1 + scored.filter((x) => x.points > r.points).length;
     const p = r.guest ? null : given(r);
     r.placeSet = Number.isInteger(p);
-    r.place = r.placeSet ? p : r.byPoints;
   }
+  const anyGiven = list.some((r) => r.placeSet);
+  for (const r of list) r.place = r.placeSet ? given(r) : anyGiven ? null : r.byPoints;
   return list;
+}
+// The winners of a game (the members in 1st place, by name), with their points when they all have the same
+function winnersOf(list) {
+  const top = list.filter((r) => r.place === 1);
+  return {
+    winners: top.map((r) => r.name).sort((a, b) => a.localeCompare(b)),
+    winningPoints: top.length && top.every((r) => r.points === top[0].points) ? top[0].points : null
+  };
+}
+// The year asked for (?year=2026), else this year, with its first and last days
+function yearRange(url, today) {
+  const year = vYear(url.searchParams.get("year") || today.slice(0, 4));
+  return { year: +year, from: `${year}-01-01`, to: `${year}-12-31` };
 }
 // Results in order: members by place (anyone not placed after them), then guests by points
 const byResult = (a, b) => (a.guest - b.guest) || ((a.place ?? 1e9) - (b.place ?? 1e9)) || ((b.points ?? -1) - (a.points ?? -1)) || a.name.localeCompare(b.name);
@@ -855,7 +872,7 @@ route("GET", "/games", async ({ me, url }) => {
       (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id) AS guest_count,
       (SELECT COUNT(*)::int FROM bookings b WHERE b.game_id = g.id AND b.answer = 'yes' AND b.cart)
         + (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id AND x.cart) AS cart_count,
-      mine.answer AS my_answer, mine.cart AS my_cart, mine.paid AS my_paid
+      mine.answer AS my_answer, mine.cart AS my_cart, mine.paid AS my_paid, mine.round_closed_at AS my_round_closed
     FROM games g LEFT JOIN bookings mine ON mine.game_id = g.id AND mine.member_id = ${me.id}
     WHERE g.play_date >= ${from}::date AND g.play_date <= ${to}::date
     ORDER BY g.play_date, g.tee_time, g.id`;
@@ -863,7 +880,7 @@ route("GET", "/games", async ({ me, url }) => {
     today,
     games: rows.map((g) => ({
       ...gameOut(g), yesCount: g.yes_count, guestCount: g.guest_count, cartCount: g.cart_count, waitCount: g.wait_count,
-      mine: g.my_answer ? { answer: g.my_answer, cart: g.my_cart, paid: g.my_paid } : null
+      mine: g.my_answer ? { answer: g.my_answer, cart: g.my_cart, paid: g.my_paid, roundClosed: !!g.my_round_closed } : null
     }))
   });
 });
@@ -918,16 +935,16 @@ route("GET", "/games/:id", async ({ me }, id) => {
     const t = await teesFor(g);
     if (t.course) out.course = { id: t.course.id, name: t.course.name, tees: t.course.tees.map((x) => ({ id: x.id, name: x.name })), usualTee: t.course.usual_tee };
   }
-  // What each member's place earns towards the club champs (none for golf tour games or guests)
+  // What each member's place earns towards the club champs (none for golf tour games, cancelled games or guests)
   if (out.results.length) {
-    const table = g.tour ? null : await pointsTableFor(g.play_date.slice(0, 4));
+    const table = g.tour || g.status === "cancelled" ? null : await pointsTableFor(g.play_date.slice(0, 4));
     for (const r of out.results) r.champs = table && r.place ? pointsForPlace(table, g.major, r.place) / 100 : null;
   }
   if (me.role !== "member") {
     out.bookings = rows.map((r) => ({
       memberId: r.id, name: r.name, memberStatus: r.status, answer: r.answer || null, cart: !!r.cart, paid: !!r.paid, owesCents: owes(r),
       team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index, defaultTee: r.default_tee,
-      points: r.points === undefined ? null : r.points, waitingPlace: waitPlace(r),
+      points: r.points, waitingPlace: waitPlace(r),
       roundClosed: !!r.round_closed_at, sentPoints: r.card_points ?? null, position: r.place_override ?? null
     }));
     out.guests = guests.map((x) => guestOut(x, g));
@@ -1000,14 +1017,18 @@ route("DELETE", "/games/:id", async ({ me }, id) => {
 // When the game is full (its number of players is reached), a Yes puts them on the waiting list instead
 // (answer "wait"). Someone waiting who says Yes again gets in when a spot is free and nobody is ahead of them;
 // otherwise they keep their place on the list. The answer says which: { answer: "yes" } or { answer: "wait", waitingPlace }.
+// Once their own round is closed they can't stop playing, and once the round is closed for everyone nothing changes:
+// an organiser can still change it for them.
 route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   need(me);
   const g = await gameById(+id);
-  if (g.status === "cancelled") fail(400, "This game has been cancelled.");
-  if (g.status !== "open") fail(400, "Bookings for this game are closed. Ask an organiser if you need to change yours.");
-  if (g.play_date < nzToday()) fail(400, "This game has already been played.");
+  if (g.status === "cancelled") fail(400, "This event has been cancelled.");
+  if (g.status !== "open") fail(400, "Bookings for this event are closed. Ask an organiser if you need to change yours.");
+  if (g.play_date < nzToday()) fail(400, "This event has already been played.");
+  if (g.round_closed_at) fail(400, "The round has been closed, so answers can’t change now. Ask an organiser if yours needs to.");
   let answer = vAnswer(body.answer);
-  const cur = (await db().sql`SELECT answer FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id}`)[0];
+  const cur = (await db().sql`SELECT answer, round_closed_at FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id}`)[0];
+  if (cur && cur.round_closed_at && answer !== "yes") fail(400, "Your round is closed, so you’re down as playing. Ask an organiser if that needs to change.");
   const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'`);
   if (answer === "yes" && g.max_players !== null && !(cur && cur.answer === "yes")) {
     const n = (await db().sql`SELECT
@@ -1023,15 +1044,8 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
     VALUES (${g.id}, ${me.id}, ${answer}, ${cart}, ${since}, ${me.id})
     ON CONFLICT (game_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, cart = EXCLUDED.cart,
       waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(bookings.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
-      team = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.team ELSE '' END,
-      match_no = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.match_no ELSE 0 END,
-      points = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.points ELSE NULL END,
-      round_closed_at = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_at ELSE NULL END,
-      round_closed_by = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_by ELSE NULL END,
-      card = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card ELSE NULL END,
-      card_points = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card_points ELSE NULL END,
-      place_override = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.place_override ELSE NULL END,
       updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+  await clearIfNotPlaying(g.id, me.id);
   if (answer !== "wait") return json({ ok: true, answer });
   return json({ ok: true, answer, waitingPlace: (await waitingNow()).findIndex((r) => r.member_id === me.id) + 1 });
 });
@@ -1060,21 +1074,20 @@ route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
     if (place.team && body.team !== undefined) fail(400, `${m.name} isn’t playing, so they can’t go in a match. Change their answer to Yes first.`);
     place = { team: "", matchNo: 0 };
   }
-  const points = yes && cur ? cur.points : null;
   const since = answer === "wait" ? new Date().toISOString() : null;
-  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, tee, points, waiting_since, updated_by)
-    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${tee}, ${points}, ${since}, ${me.id})
+  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, tee, waiting_since, updated_by)
+    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${tee}, ${since}, ${me.id})
     ON CONFLICT (game_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, cart = EXCLUDED.cart, paid = EXCLUDED.paid,
-      team = EXCLUDED.team, match_no = EXCLUDED.match_no, tee = EXCLUDED.tee, points = EXCLUDED.points,
+      team = EXCLUDED.team, match_no = EXCLUDED.match_no, tee = EXCLUDED.tee,
       waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(bookings.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
-      round_closed_at = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_at ELSE NULL END,
-      round_closed_by = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.round_closed_by ELSE NULL END,
-      card = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card ELSE NULL END,
-      card_points = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.card_points ELSE NULL END,
-      place_override = CASE WHEN EXCLUDED.answer = 'yes' THEN bookings.place_override ELSE NULL END,
       updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+  await clearIfNotPlaying(g.id, m.id);
   return json({ ok: true });
 });
+// A member who isn't playing (any answer but Yes) has no place in the line-up, no round and no results
+const clearIfNotPlaying = (gameId, memberId) => db().sql`UPDATE bookings SET team = '', match_no = 0, points = NULL, round_closed_at = NULL,
+  round_closed_by = NULL, card = NULL, card_points = NULL, place_override = NULL
+  WHERE game_id = ${gameId} AND member_id = ${memberId} AND answer <> 'yes'`;
 
 // The random draw. Puts players into groups (matches) at random, perSide on each team: 2 a side is a four-ball.
 // Groups are as even as possible, the bigger ones first: 10 players in four-balls are a four-ball and two three-balls.
@@ -1281,13 +1294,10 @@ route("POST", "/games/:id/rounds/:key/close", async ({ me, body }, id, key) => {
   const p = await playerByKey(g, key);
   if (p.closed) fail(400, `${p.name}’s round is already closed. Only an organiser or the admin can reopen it.`);
   const card = JSON.stringify(vCard(body.holes)), points = vCardPoints(body.points), final = !!g.round_closed_at;
-  if (p.member && final) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points},
-    points = ${points}, updated_at = NOW() WHERE game_id = ${g.id} AND member_id = ${p.id}`;
-  else if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, updated_at = NOW()
-    WHERE game_id = ${g.id} AND member_id = ${p.id}`;
-  else if (final) await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, points = ${points}
-    WHERE game_id = ${g.id} AND id = ${p.id}`;
-  else await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points} WHERE game_id = ${g.id} AND id = ${p.id}`;
+  if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points},
+    points = CASE WHEN ${final}::boolean THEN ${points}::int ELSE points END, updated_at = NOW() WHERE game_id = ${g.id} AND member_id = ${p.id}`;
+  else await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points},
+    points = CASE WHEN ${final}::boolean THEN ${points}::int ELSE points END WHERE game_id = ${g.id} AND id = ${p.id}`;
   return json({ ok: true, final });
 });
 
@@ -1336,24 +1346,22 @@ route("POST", "/games/:id/reopen-round", async ({ me }, id) => {
 route("GET", "/rounds", async ({ me, url }) => {
   need(me);
   const today = nzToday();
-  const year = vYear(url.searchParams.get("year") || today.slice(0, 4));
-  const from = `${year}-01-01`, to = `${year}-12-31`;
+  const { year, from, to } = yearRange(url, today);
   const games = await db().sql`SELECT g.id, g.name, g.major, g.tour, g.course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.format,
       g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.course_id, g.round_closed_at,
       (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id) AS guest_count
     FROM games g WHERE g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date
-    ORDER BY g.play_date DESC, g.tee_time DESC NULLS LAST, g.id DESC`;
+    ORDER BY g.play_date DESC, g.tee_time DESC, g.id DESC`;
   const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, m.name FROM bookings b
     JOIN members m ON m.id = b.member_id JOIN games g ON g.id = b.game_id
     WHERE b.answer = 'yes' AND g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date`;
   return json({
-    year: +year, today,
+    year, today,
     rounds: games.map((g) => {
       const list = placeInGame(rows.filter((r) => r.game_id === g.id), (r) => r.place_override);
-      const top = list.filter((r) => r.place === 1), mine = list.find((r) => r.member_id === me.id);
+      const mine = list.find((r) => r.member_id === me.id);
       return {
-        ...gameOut(g), members: list.length, guestCount: g.guest_count, given: list.filter((r) => r.placeSet).length,
-        winners: top.map((r) => r.name).sort((a, b) => a.localeCompare(b)), winningPoints: top.length === 1 ? top[0].points : null,
+        ...gameOut(g), members: list.length, guestCount: g.guest_count, given: list.filter((r) => r.placeSet).length, ...winnersOf(list),
         mine: mine ? { place: mine.place, points: mine.points } : null
       };
     })
@@ -1361,26 +1369,25 @@ route("GET", "/rounds", async ({ me, url }) => {
 });
 
 // The club champs leaderboard for a year (?year=2026, this year if left out), and the winners of every game.
-// In each game, members are in the position an organiser gave them (else placed by Stableford points, equal points
-// sharing the higher place) and earn that place's points from the year's points table, from the Major column for a Major. A member's best 7 games count,
-// and their average is that total divided by 7. They qualify after playing 5 games.
+// Only previous rounds count: games whose round an organiser has closed for everyone. In each, members are in the
+// position an organiser gave them (until any is given, placed by Stableford points, equal points sharing the higher
+// place) and earn that place's points from the year's points table, from the Major column for a Major. A member's
+// best 7 games count, and their average is that total divided by 7. They qualify after playing 5 games.
 // Cancelled games, golf tour games and guests don't count.
 route("GET", "/leaderboard", async ({ me, url }) => {
   need(me);
   const today = nzToday();
-  const year = vYear(url.searchParams.get("year") || today.slice(0, 4));
-  const from = `${year}-01-01`, to = `${year}-12-31`;
-  const games = await db().sql`SELECT id, name, major, tour, format, to_char(play_date, 'YYYY-MM-DD') AS play_date FROM games
+  const { year, from, to } = yearRange(url, today);
+  const games = await db().sql`SELECT id, name, major, tour, format, to_char(play_date, 'YYYY-MM-DD') AS play_date, round_closed_at FROM games
     WHERE play_date >= ${from}::date AND play_date <= ${to}::date AND status <> 'cancelled' ORDER BY play_date, tee_time, id`;
   const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, m.name FROM bookings b
     JOIN members m ON m.id = b.member_id JOIN games g ON g.id = b.game_id
-    WHERE b.answer = 'yes' AND (b.points IS NOT NULL OR b.place_override IS NOT NULL) AND g.status <> 'cancelled'
+    WHERE b.answer = 'yes' AND (b.points IS NOT NULL OR b.place_override IS NOT NULL) AND g.status <> 'cancelled' AND g.round_closed_at IS NOT NULL
       AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date`;
   const table = await pointsTableFor(year);
   const byMember = new Map();
   const gamesOut = games.map((g) => {
     const list = placeInGame(rows.filter((r) => r.game_id === g.id), (r) => r.place_override).filter((r) => r.place !== null);
-    const top = list.filter((r) => r.place === 1);
     if (!g.tour) {
       for (const r of list) {
         const p = byMember.get(r.member_id) || { name: r.name, me: r.member_id === me.id, scores: [], majors: 0, wins: 0, stableford: 0 };
@@ -1392,8 +1399,8 @@ route("GET", "/leaderboard", async ({ me, url }) => {
       }
     }
     return {
-      id: g.id, name: g.name, major: g.major, tour: g.tour, format: g.format, playDate: g.play_date, entered: list.length,
-      winners: top.map((r) => r.name).sort((a, b) => a.localeCompare(b)), winningPoints: top.length ? top[0].points : null
+      id: g.id, name: g.name, major: g.major, tour: g.tour, format: g.format, playDate: g.play_date, roundClosed: !!g.round_closed_at,
+      entered: list.length, ...winnersOf(list)
     };
   });
   // Best 7 games, in hundredths; the average is that total divided by 7, to two decimal places
@@ -1407,7 +1414,7 @@ route("GET", "/leaderboard", async ({ me, url }) => {
   const qualified = placeByPoints(all.filter((p) => p.qualified), (p) => p.hundredths).sort(byTotal);
   const notYet = all.filter((p) => !p.qualified).map((p) => ({ ...p, place: null })).sort(byTotal);
   return json({
-    year: +year, today, tableFrom: table.fromYear, minGames: CHAMPS_MIN_GAMES, bestOf: CHAMPS_BEST_OF,
+    year, today, tableFrom: table.fromYear, minGames: CHAMPS_MIN_GAMES, bestOf: CHAMPS_BEST_OF,
     players: [...qualified, ...notYet].map(({ hundredths, ...p }) => p), games: gamesOut
   });
 });
@@ -1428,10 +1435,13 @@ route("PUT", "/points-table/:id", async ({ me, body }, year) => {
   const places = body.places;
   if (!Array.isArray(places) || places.length < 1 || places.length > 200) fail(400, "The points table needs from 1 to 200 places.");
   const rows = places.map((x, i) => ({ place: i + 1, regular: vTablePoints(x && x.regular, i + 1), major: vTablePoints(x && x.major, i + 1) }));
-  await db().sql`DELETE FROM points_table WHERE year = ${+year}`;
-  await db().sql`INSERT INTO points_table (year, place, regular, major, updated_by)
-    SELECT ${+year}, (e->>'place')::int, (e->>'regular')::int, (e->>'major')::int, ${me.id}
-    FROM jsonb_array_elements(${JSON.stringify(rows)}::jsonb) AS e`;
+  // One statement, so the table is saved whole or not at all: each place is added or changed, and places after the last go
+  await db().sql`WITH up AS (INSERT INTO points_table (year, place, regular, major, updated_by)
+      SELECT ${+year}, (e->>'place')::int, (e->>'regular')::int, (e->>'major')::int, ${me.id}
+      FROM jsonb_array_elements(${JSON.stringify(rows)}::jsonb) AS e
+      ON CONFLICT (year, place) DO UPDATE SET regular = EXCLUDED.regular, major = EXCLUDED.major, updated_by = EXCLUDED.updated_by
+      RETURNING 1)
+    DELETE FROM points_table WHERE year = ${+year} AND place > ${rows.length}::int`;
   return json({ ok: true });
 });
 
@@ -1440,6 +1450,8 @@ route("POST", "/games/:id/email", async (c, id) => {
   need(c.me, "organiser");
   if (!emailEnabled()) fail(400, "Email isn’t set up yet. Share the WhatsApp link instead.");
   const g = await gameById(+id);
+  if (g.status === "cancelled") fail(400, "This event has been cancelled, so there’s nothing to email about.");
+  if (g.play_date < nzToday()) fail(400, "This event has already been played, so there’s nothing to email about.");
   const members = await db().sql`SELECT name, email FROM members WHERE status = 'active'`;
   const prices = [g.price_game_cents ? `${dollars(g.price_game_cents)} a game` : "", g.price_cart_cents ? `${dollars(g.price_cart_cents)} for a cart` : ""].filter(Boolean).join(", ");
   const url = link(c, "game=" + g.id);
