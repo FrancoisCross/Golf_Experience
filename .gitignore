@@ -1,3 +1,5 @@
 node_modules/
 .netlify/
 .env
+# The club's member register: private, and this repository is public. Add members on the club page instead.
+docs/AGAMembers.xlsx

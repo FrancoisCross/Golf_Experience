@@ -336,3 +336,15 @@ Database: `netlify/database/migrations/0010_courses.sql` adds `courses` (the car
 | `GET /api/status` | anyone | Also `session`: `none`, `unknown` or `ok` |
 
 Database: `netlify/database/migrations/0012_password_reset.sql` lets the `tokens` table hold `reset` tokens.
+
+## Adding members from a spreadsheet (December 2026)
+
+- **Why not like the courses:** the courses were loaded in a migration, but the GitHub repository is public, and the club's member register (`docs/AGAMembers.xlsx`: names, emails, mobiles and Membership numbers, "only for AGA members") mustn't be published. It stays out of git (`.gitignore`) and goes in through the club page.
+- **Members > Add members from a spreadsheet** (organisers): choose an Excel file (.xlsx) or a CSV file. The page reads it itself (no file is sent to the server) and finds the first row of headings with a name (or first name and surname) and an email; it also reads mobile or phone, Membership # or Golf NZ number, and Handicap Index. The server checks every row and the page shows **New members** (ticked), **The same name as a member** (unticked: it may be them with another email), **Already members** and **To fix in the spreadsheet**, with the row and the reason. **Add N members** adds the ticked ones as Invited members, in one go, without sending anything. Choosing the same spreadsheet again later shows only who's new.
+- **Setting them up:** an organiser sends each one their invite link, as before, or shares the club join link: someone an organiser added who hasn't set up yet can join with the same email and takes over their entry (organisers and the admin can't be taken over this way). Details they leave empty keep what the organiser entered. This is no weaker than before: anyone with the join link could already join with an email that wasn't on the list.
+- **Golf NZ numbers** can have a `-`, as on the card (123-4567).
+
+| Route | Who | What it does |
+|---|---|---|
+| `POST /api/members/import` | organisers | `{ members: [{ row, name, email, phone, golfNzNumber, handicapIndex }], add }`: each row comes back as `{ row, status, why }` (`ready`, `name`, `member` or `problem`); with `add: true` the ready and name rows sent are added (up to 300) |
+| `POST /api/join/:token` | anyone with the join link | Now also takes over an invited member's entry with the same email |

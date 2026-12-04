@@ -179,6 +179,15 @@ label.check input { width: 22px; height: 22px; }
 .mlist li:last-child { border-bottom: none; }
 .mlist small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 560px) { .mlist li { grid-template-columns: 1fr; } }
+/* Members: adding members from a spreadsheet */
+.import h3 { font-size: 1.2rem; margin: 18px 0 4px; }
+.import ul { list-style: none; margin: 0; padding: 0; }
+.import li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.import li:last-child { border-bottom: none; }
+.import label.check { margin: 0; align-items: flex-start; }
+.import label.check input { flex: none; margin-top: 2px; }
+.import small { display: block; color: var(--muted); font-weight: 400; font-size: 0.88rem; overflow-wrap: anywhere; }
+.import .actions { margin-top: 14px; }
 details.addbox > summary { cursor: pointer; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.35rem; font-weight: 700; }
 details.addbox[open] > summary { margin-bottom: 12px; }
 .linkbox { border-left: 6px solid var(--flag); }
@@ -491,7 +500,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   function memberFieldsHtml(m, other) {
     const ac = (v) => `autocomplete="${other ? "off" : v}"`;
     return `<div class="row2">${input("Name", "name", m.name, `required maxlength="80" ${ac("name")}`)}${input("Email", "email", m.email, `type="email" required maxlength="254" ${ac("email")}`)}</div>` +
-      `<div class="row2">${input("Phone", "phone", m.phone, `type="tel" maxlength="30" ${ac("tel")}`, "Optional")}${input("Golf NZ number", "golfNzNumber", m.golfNzNumber, 'inputmode="numeric" maxlength="20" autocomplete="off"', "Optional")}</div>` +
+      `<div class="row2">${input("Phone", "phone", m.phone, `type="tel" maxlength="30" ${ac("tel")}`, "Optional")}${input("Golf NZ number", "golfNzNumber", m.golfNzNumber, 'maxlength="20" autocomplete="off"', "Optional, as on the card")}</div>` +
       `<div class="row2">${input("Handicap Index", "handicapIndex", m.handicapIndex, 'inputmode="decimal" maxlength="6" autocomplete="off"', "For example 12.4, or +2.1 for a plus handicap")}` +
       `${select("Usual tee at Wainui", "defaultTee", [["", "Not set"]].concat(TEES), m.defaultTee || "", "Used at Wainui unless a tee is chosen for the game.")}</div>`;
   }
@@ -1647,6 +1656,168 @@ details.addbox[open] > summary { margin-bottom: 12px; }
           : `<button type="button" class="btn" data-link="signin" data-id="${m.id}">Sign-in link</button>`) : ""}</div></li>`;
   }
 
+  /* ---------- Adding members from a spreadsheet (Members) ---------- */
+  // An .xlsx file is a zip of XML files: unzip() finds the files in it and returns a reader for one of them
+  async function unzip(buf) {
+    const d = new DataView(buf), files = {};
+    let end = buf.byteLength - 22;
+    while (end >= 0 && d.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error("That file isn’t an Excel spreadsheet (.xlsx) or a CSV file.");
+    let p = d.getUint32(end + 16, true);
+    for (let i = d.getUint16(end + 10, true); i > 0 && d.getUint32(p, true) === 0x02014b50; i--) {
+      const nameLen = d.getUint16(p + 28, true);
+      const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nameLen));
+      files[name] = { method: d.getUint16(p + 10, true), size: d.getUint32(p + 20, true), at: d.getUint32(p + 42, true) };
+      p += 46 + nameLen + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
+    }
+    return async (name) => {
+      const f = files[name];
+      if (!f) return null;
+      if (f.method !== 0 && f.method !== 8) throw new Error("The page can’t read how this spreadsheet was saved. Save it again in Excel as an Excel Workbook (.xlsx), or as CSV.");
+      const raw = new Uint8Array(buf, f.at + 30 + d.getUint16(f.at + 26, true) + d.getUint16(f.at + 28, true), f.size);
+      const bytes = f.method === 0 ? raw : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+      return new DOMParser().parseFromString(new TextDecoder().decode(bytes), "application/xml");
+    };
+  }
+  // Each worksheet of an .xlsx file, in order: { rows: [{ r: the row's number, cells: [text, ...] }] }
+  async function xlsxSheets(buf) {
+    if (typeof DecompressionStream === "undefined") throw new Error("This browser can’t read Excel files. Save the spreadsheet as CSV and choose that, or use an up-to-date Chrome, Edge, Firefox or Safari.");
+    const read = await unzip(buf);
+    const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const tags = (node, tag) => (node ? [...node.getElementsByTagNameNS(NS, tag)] : []);
+    const textOf = (node) => tags(node, "t").filter((t) => t.parentNode.localName !== "rPh").map((t) => t.textContent).join("");
+    const book = await read("xl/workbook.xml"), rels = await read("xl/_rels/workbook.xml.rels");
+    if (!book || !rels) throw new Error("That file isn’t an Excel spreadsheet (.xlsx) or a CSV file.");
+    const shared = tags(await read("xl/sharedStrings.xml"), "si").map(textOf);
+    const target = {};
+    for (const r of rels.getElementsByTagName("Relationship")) target[r.getAttribute("Id")] = r.getAttribute("Target") || "";
+    const sheets = [];
+    for (const sheet of tags(book, "sheet")) {
+      const t = target[sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id")] || "";
+      const doc = await read(t.startsWith("/") ? t.slice(1) : "xl/" + t);
+      sheets.push({ rows: tags(doc, "row").map((row, i) => {
+        const cells = [];
+        let col = 0;
+        for (const c of tags(row, "c")) {
+          const ref = /^[A-Z]+/.exec(c.getAttribute("r") || "");
+          if (ref) col = [...ref[0]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+          const v = tags(c, "v")[0], type = c.getAttribute("t"), n = v ? Number(v.textContent) : NaN;
+          cells[col++] = type === "s" ? shared[n] ?? "" : type === "inlineStr" ? textOf(c) : !v ? ""
+            : (!type || type === "n") && isFinite(n) ? String(Number(n.toPrecision(15))) : v.textContent;
+        }
+        return { r: +row.getAttribute("r") || i + 1, cells };
+      }) });
+    }
+    return sheets;
+  }
+  // A CSV file: commas, or semicolons or tabs when those separate the first row
+  function csvRows(text) {
+    const first = text.split(/\r?\n/, 1)[0], count = (ch) => first.split(ch).length;
+    const sep = count("\t") > count(",") && count("\t") > count(";") ? "\t" : count(";") > count(",") ? ";" : ",";
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch !== '"') cell += ch;
+        else if (text[i + 1] === '"') { cell += '"'; i++; }
+        else quoted = false;
+      } else if (ch === '"') quoted = true;
+      else if (ch === sep) { row.push(cell); cell = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); rows.push(row); row = []; cell = "";
+      } else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.map((cells, i) => ({ r: i + 1, cells }));
+  }
+  // CSV files are usually UTF-8; older versions of Excel save them in Windows’ own encoding
+  function decodeText(buf) {
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+    catch (e) { return new TextDecoder("windows-1252").decode(buf); }
+  }
+  // Which column is which, from the row of headings
+  const SHEET_COLUMNS = [
+    ["name", /^(full |member |player )?name$/], ["first", /^(first|given) ?name$/], ["last", /^(last ?name|surname|family name)$/],
+    ["email", /e-?mail/], ["phone", /mobile|phone|cell/], ["golfNzNumber", /golf ?nz|membership|member ?(#|no\b|number)/], ["handicapIndex", /handicap|^index$/]
+  ];
+  // The members under the first row of headings (in the first 20 rows) that has a name and an email column
+  function membersFromRows(rows) {
+    for (const head of rows.slice(0, 20)) {
+      const col = {};
+      head.cells.forEach((c, i) => {
+        const hit = SHEET_COLUMNS.find(([, re]) => re.test(String(c ?? "").trim().toLowerCase().replace(/\s+/g, " ")));
+        if (hit && col[hit[0]] === undefined) col[hit[0]] = i;
+      });
+      if (col.email === undefined || (col.name === undefined && col.first === undefined)) continue;
+      const get = (cells, k) => (col[k] === undefined ? "" : String(cells[col[k]] ?? "").trim());
+      return rows.filter((x) => x.r > head.r).map(({ r, cells }) => ({
+        row: r, name: get(cells, "name") || [get(cells, "first"), get(cells, "last")].filter(Boolean).join(" "), email: get(cells, "email"),
+        phone: get(cells, "phone"), golfNzNumber: get(cells, "golfNzNumber"), handicapIndex: get(cells, "handicapIndex")
+      })).filter((m) => m.name || m.email);
+    }
+    return null;
+  }
+  async function readMembersFile(file) {
+    if (file.size > 5000000) throw new Error("That file is too big for a list of members. Choose the spreadsheet with the members in it.");
+    const buf = await file.arrayBuffer(), magic = buf.byteLength >= 4 ? new DataView(buf).getUint32(0, true) : 0;
+    if (magic === 0xe011cfd0) throw new Error("That’s an older Excel file (.xls). Open it in Excel, save it as an Excel Workbook (.xlsx), and choose that.");
+    const sheets = magic === 0x04034b50 ? await xlsxSheets(buf) : [{ rows: csvRows(decodeText(buf)) }];
+    for (const sheet of sheets) {
+      const list = membersFromRows(sheet.rows);
+      if (list && list.length) return list;
+    }
+    throw new Error("No members found. The spreadsheet needs a row of headings with Name and Email, and the members under it.");
+  }
+  // The server checks every row; the organiser sees who's new, who's already a member and what to fix, then adds
+  // the ticked ones. Nothing is added until they press Add.
+  async function importMembers(file, out) {
+    out.innerHTML = '<p class="hint">Reading the spreadsheet…</p>';
+    const failed = (e) => {
+      if (e.status === 401) { status = null; flash("Please sign in again.", "err"); return refresh(); }
+      out.querySelector(".form-err")?.remove();
+      out.insertAdjacentHTML(out.querySelector(".actions") ? "beforeend" : "afterbegin", `<p class="form-err" role="alert">${esc(e.message)}</p>`);
+    };
+    let list, rows;
+    try {
+      list = await readMembersFile(file);
+      ({ rows } = await api("POST", "/members/import", { members: list }));
+    } catch (e) { out.innerHTML = ""; return failed(e); }
+    const byRow = new Map(list.map((m) => [m.row, m]));
+    const of = (st) => rows.filter((r) => r.status === st).map((r) => ({ ...byRow.get(r.row), ...r }));
+    const ready = of("ready"), named = of("name");
+    const facts = (m) => [m.email, m.phone, m.golfNzNumber && "Golf NZ " + m.golfNzNumber, m.handicapIndex && "Index " + m.handicapIndex].filter(Boolean).join(" · ");
+    const tick = (on) => (m) => `<li><label class="check"><input type="checkbox" data-row="${m.row}"${on ? " checked" : ""}>
+      <span><b>${esc(m.name)}</b><small>${esc(facts(m))}</small>${m.why ? `<small>${esc(m.why)}</small>` : ""}</span></label></li>`;
+    const plain = (m) => `<li><b>${esc(m.name || "No name")}</b><small>Row ${m.row}${m.email ? " · " + esc(m.email) : ""}</small><small>${esc(m.why)}</small></li>`;
+    const part = (title, people, hint, row) => (people.length ? `<h3>${title} (${people.length})</h3>${hint ? `<p class="hint">${hint}</p>` : ""}<ul>${people.map(row).join("")}</ul>` : "");
+    const canAdd = ready.length + named.length > 0;
+    out.innerHTML = `<p><b>${esc(file.name)}</b>: ${list.length === 1 ? "1 person" : list.length + " people"}.</p>` +
+      part("New members", ready, ready.length > 1 ? "Untick anyone you don’t want to add." : "", tick(true)) +
+      part("The same name as a member", named, "They may already be on the list with another email. Tick them only if they’re someone else.", tick(false)) +
+      part("Already members: not added", of("member"), "", plain) +
+      part("To fix in the spreadsheet: not added", of("problem"), "Fix these in the spreadsheet and choose it again: anyone you’ve added by then shows as already a member.", plain) +
+      (canAdd ? `<p class="hint">New members are added as Invited, and nothing is sent to them. To set them up, send each one their invite link from the list of members, or share the club join link: when they join with the same email, they take over their entry.</p>
+        <div class="actions"><button type="button" class="btn btn-primary" id="importAdd"></button><button type="button" class="btn" id="importCancel">Cancel</button></div>`
+        : `<p>There’s nobody new to add.</p><div class="actions"><button type="button" class="btn" id="importCancel">Close</button></div>`);
+    document.getElementById("importCancel").onclick = () => { out.innerHTML = ""; document.getElementById("importFile").value = ""; };
+    if (!canAdd) return;
+    const addBtn = document.getElementById("importAdd");
+    const ticked = () => [...out.querySelectorAll("input[data-row]:checked")].map((c) => byRow.get(+c.dataset.row));
+    const label = () => { const n = ticked().length; addBtn.textContent = n === 1 ? "Add 1 member" : `Add ${n} members`; addBtn.disabled = !n; };
+    label();
+    out.onchange = label;
+    addBtn.onclick = async () => {
+      addBtn.disabled = true;
+      try {
+        const r = await api("POST", "/members/import", { members: ticked(), add: true });
+        flash(`${r.added === 1 ? "1 member" : r.added + " members"} added. They show as Invited until they set up: send each one their invite link, or share the club join link with them.`);
+        router(); // back to the top, where the message is
+      } catch (e) { label(); failed(e); }
+    };
+  }
+
   async function showMembers() {
     if (!isOrg()) return go("games");
     const [{ members }, join] = await Promise.all([api("GET", "/members"), api("GET", "/join-link")]);
@@ -1661,7 +1832,13 @@ details.addbox[open] > summary { margin-bottom: 12px; }
             : '<p class="hint">Email isn’t set up yet, so you’ll get a link to send them by WhatsApp or text.</p>'}
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add member</button></div>
         </form></details>
+      <details class="panel addbox import"><summary>Add members from a spreadsheet</summary>
+        <p>Choose an Excel file (.xlsx) or a CSV file. It needs a row of headings with <b>Name</b> and <b>Email</b>, and can have <b>Mobile</b> or <b>Phone</b>, <b>Membership #</b> or <b>Golf NZ number</b>, and <b>Handicap Index</b>. You’ll see who’s new before anyone is added.</p>
+        <div class="form"><label>Spreadsheet<input type="file" id="importFile" accept=".xlsx,.csv"></label></div>
+        <div id="importOut" aria-live="polite"></div>
+      </details>
       <ul class="mlist panel">${members.map(memberRow).join("")}</ul>`, "members");
+    document.getElementById("importFile").onchange = (e) => { const file = e.target.files[0]; if (file) importMembers(file, document.getElementById("importOut")); };
     wire("f", async (v) => {
       if (!status.emailEnabled) v.sendEmail = false;
       const r = await api("POST", "/members", v);

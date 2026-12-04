@@ -205,9 +205,11 @@ function vPhone(v) {
   if (v && !/^[0-9 +()-]{6,30}$/.test(v)) fail(400, "Enter a phone number using digits, spaces and + ( ) -.");
   return v;
 }
+// As it is on the member's card: digits, maybe in groups split by - or a space (123-4567)
 function vGolfNz(v) {
   v = str(v, 20, "Golf NZ number");
-  if (v && !/^[0-9]{3,20}$/.test(v)) fail(400, "A Golf NZ number is digits only.");
+  if (v && !(/^\d+([ -]\d+)*$/.test(v) && v.replace(/\D/g, "").length >= 3))
+    fail(400, "Enter the Golf NZ number as it is on the card: digits, with a - if the card has one, for example 123-4567.");
   return v;
 }
 // Same rule as the scoring app: 12.4, or +2.1 for a plus handicap, from +10.0 to 54.0
@@ -581,6 +583,51 @@ route("POST", "/members", async (c) => {
   return json({ member: memberOut(rows[0]), ...(await newInvite(c, rows[0], c.body.sendEmail !== false)) });
 });
 
+// Many members at once, from a spreadsheet the club page has read (organisers): { members: [{ row, name, email, phone,
+// golfNzNumber, handicapIndex }], add }. Each row comes back as { row, status, why }: ready (to add), name (a member
+// with that name is already on the list, with another email: it may be them), member (that email is already a
+// member's) or problem (why says what to fix). With add true, the ready and name rows sent are added as members who
+// haven't set up yet, without sending anything: their invite link, or the club join link with the same email, sets them up.
+const MAX_IMPORT = 300;
+const nameKey = (s) => String(s).trim().toLowerCase().replace(/\s+/g, " ");
+route("POST", "/members/import", async ({ me, body }) => {
+  need(me, "organiser");
+  const list = body.members;
+  if (!Array.isArray(list) || !list.length) fail(400, "There are no members in the spreadsheet.");
+  if (list.length > MAX_IMPORT) fail(400, `That’s more than ${MAX_IMPORT} members. Add them in smaller groups.`);
+  const existing = await db().sql`SELECT name, email FROM members`;
+  const byEmail = new Map(existing.map((m) => [m.email.toLowerCase(), m]));
+  const byName = new Map(existing.map((m) => [nameKey(m.name), m]));
+  const seen = new Map(), fields = [];
+  const rows = list.map((b, i) => {
+    const one = b && typeof b === "object" ? b : {};
+    const row = Number.isInteger(one.row) && one.row > 0 ? one.row : i + 1;
+    let f;
+    try {
+      f = memberFields({ name: one.name, email: one.email, phone: one.phone, golfNzNumber: one.golfNzNumber, handicapIndex: one.handicapIndex }, null);
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      return { row, status: "problem", why: e.message };
+    }
+    if (seen.has(f.email)) return { row, status: "problem", why: `The same email as row ${seen.get(f.email)}.` };
+    seen.set(f.email, row);
+    const m = byEmail.get(f.email);
+    if (m) return { row, status: "member", why: m.name === f.name ? "Already a member." : `Already a member, as ${m.name}.` };
+    const n = byName.get(nameKey(f.name));
+    fields.push(f);
+    if (n) return { row, status: "name", why: `${n.name} is already a member, with the email ${n.email}.` };
+    return { row, status: "ready", why: "" };
+  });
+  if (body.add !== true) return json({ rows });
+  if (!fields.length) fail(400, "There’s nobody new to add.");
+  const people = fields.map((f) => ({ name: f.name, email: f.email, phone: f.phone, golf: f.golfNz, idx: f.index }));
+  const added = await db().sql`INSERT INTO members (name, email, phone, golf_nz_number, handicap_index)
+    SELECT x.name, x.email, x.phone, x.golf, x.idx FROM jsonb_to_recordset(${JSON.stringify(people)}::jsonb)
+      AS x(name TEXT, email TEXT, phone TEXT, golf TEXT, idx TEXT)
+    ON CONFLICT DO NOTHING RETURNING id`;
+  return json({ rows, added: added.length });
+});
+
 route("POST", "/members/:id/invite", async (c, id) => {
   const me = need(c.me, "organiser");
   const m = await memberById(+id);
@@ -658,6 +705,7 @@ route("GET", "/join/:token", async (_c, token) => {
 });
 
 // Someone new joins: their details, a username, and an optional password. They're signed in straight away.
+// A member an organiser has added but who hasn't set up yet can join with the same email to take over their entry.
 route("POST", "/join/:token", async ({ body }, token) => {
   await checkJoinToken(token);
   const recent = await db().sql`SELECT COUNT(*)::int AS n FROM members WHERE joined_by_link AND created_at > NOW() - INTERVAL '1 hour'`;
@@ -665,12 +713,27 @@ route("POST", "/join/:token", async ({ body }, token) => {
   const f = memberFields(body, null);
   const username = vUsername(body.username);
   const password = vPassword(body.password, true);
-  if ((await db().sql`SELECT 1 FROM members WHERE LOWER(email) = LOWER(${f.email})`).length)
-    fail(409, "That email is already registered. If it’s yours, sign in instead, or ask an organiser for a sign-in link.");
+  const taken = "That email is already registered. If it’s yours, sign in instead, or ask an organiser for a sign-in link.";
+  // A member an organiser added (from the spreadsheet, say) who hasn't set up yet: joining with the same email
+  // makes that entry theirs. Organisers and the admin set up with their invite link only.
+  const added = (await db().sql`SELECT id, role, status FROM members WHERE LOWER(email) = LOWER(${f.email})`)[0];
+  if (added && !(added.role === "member" && added.status === "invited")) fail(409, taken);
   await checkUnique(null, username, 0);
   const hash = password ? await hashPassword(password) : null;
-  const rows = await db().sql`INSERT INTO members (name, email, username, password_hash, phone, golf_nz_number, handicap_index, default_tee, role, status, joined_by_link)
-    VALUES (${f.name}, ${f.email}, ${username}, ${hash}, ${f.phone}, ${f.golfNz}, ${f.index}, ${f.tee}, 'member', 'active', TRUE) RETURNING *`;
+  let rows;
+  if (added) {
+    // What they leave empty keeps what the organiser entered
+    rows = await db().sql`UPDATE members SET name = ${f.name}, username = ${username}, password_hash = ${hash},
+      phone = COALESCE(NULLIF(${f.phone}, ''), phone), golf_nz_number = COALESCE(NULLIF(${f.golfNz}, ''), golf_nz_number),
+      handicap_index = COALESCE(NULLIF(${f.index}, ''), handicap_index), default_tee = COALESCE(NULLIF(${f.tee}, ''), default_tee),
+      status = 'active', joined_by_link = TRUE, updated_at = NOW()
+      WHERE id = ${added.id} AND role = 'member' AND status = 'invited' RETURNING *`;
+    if (!rows.length) fail(409, taken);
+    await db().sql`DELETE FROM tokens WHERE member_id = ${added.id} AND kind = 'invite'`;
+  } else {
+    rows = await db().sql`INSERT INTO members (name, email, username, password_hash, phone, golf_nz_number, handicap_index, default_tee, role, status, joined_by_link)
+      VALUES (${f.name}, ${f.email}, ${username}, ${hash}, ${f.phone}, ${f.golfNz}, ${f.index}, ${f.tee}, 'member', 'active', TRUE) RETURNING *`;
+  }
   return json({ me: memberOut(rows[0]) }, 200, await startSession(rows[0].id));
 });
 

@@ -220,6 +220,63 @@ await step("The admin can remove someone who joined with the link", async () => 
   expect(await admin.del("/members/" + ninaId), 200);
 });
 
+console.log("\nAdding members from a spreadsheet");
+const sheet = [
+  { row: 2, name: "Pita Ngata", email: "Pita@Example.com", phone: "+64 21 555 0202", golfNzNumber: "123-4567" },
+  { row: 3, name: "Mike Again", email: "MIKE@example.com" },                    // already a member
+  { row: 4, name: "olivia", email: "olivia2@example.com" },                      // the organiser's name, another email
+  { row: 5, name: "Rua", email: "not an email" },
+  { row: 6, name: "Pita Twin", email: "pita@example.com" },                      // the same email as row 2
+  { row: 7, name: "Sione", email: "sione@example.com", golfNzNumber: "92A-1" },
+  { row: 8, name: "", email: "noname@example.com" }
+];
+let pitaId, olivia2Id;
+await step("A member can't add members from a spreadsheet", async () => { expect(await mem.post("/members/import", { members: sheet }), FORBIDDEN); });
+await step("Checking a spreadsheet says who's new, who's already a member and what to fix, and adds nobody", async () => {
+  const before = expect(await org.get("/members"), 200).members.length;
+  const d = expect(await org.post("/members/import", { members: sheet }), 200);
+  assert.deepEqual(d.rows.map((r) => [r.row, r.status]), [[2, "ready"], [3, "member"], [4, "name"], [5, "problem"], [6, "problem"], [7, "problem"], [8, "problem"]]);
+  assert.match(d.rows[1].why, /Already a member, as Mike/); assert.match(d.rows[2].why, /Olivia is already a member/);
+  assert.match(d.rows[3].why, /email/); assert.match(d.rows[4].why, /row 2/); assert.match(d.rows[5].why, /Golf NZ/); assert.match(d.rows[6].why, /name/);
+  assert.equal(d.added, undefined);
+  assert.equal(expect(await org.get("/members"), 200).members.length, before);
+});
+await step("An empty spreadsheet, or one of more than 300 members, is refused", async () => {
+  expect(await org.post("/members/import", { members: [] }), 400);
+  expect(await org.post("/members/import", { members: Array.from({ length: 301 }, (_, i) => ({ name: "P" + i, email: `p${i}@example.com` })) }), 400);
+});
+await step("Adding puts the new ones (and a same-name one, when it's sent) on the list as invited members", async () => {
+  const d = expect(await org.post("/members/import", { members: sheet.slice(0, 3), add: true }), 200);
+  assert.equal(d.added, 2);
+  const all = expect(await org.get("/members"), 200).members;
+  const pita = all.find((m) => m.email === "pita@example.com");
+  assert.equal(pita.status, "invited"); assert.equal(pita.role, "member"); assert.equal(pita.name, "Pita Ngata");
+  assert.equal(pita.golfNzNumber, "123-4567"); assert.equal(pita.phone, "+64 21 555 0202");
+  pitaId = pita.id; olivia2Id = all.find((m) => m.email === "olivia2@example.com").id;
+  assert.equal(expect(await org.post("/members/import", { members: sheet.slice(0, 1) }), 200).rows[0].status, "member");
+  expect(await org.post("/members/import", { members: sheet.slice(0, 1), add: true }), 400); // nobody new
+});
+await step("Someone added from a spreadsheet joins with the club link and the same email, and takes over their entry", async () => {
+  const invite = tokenOf(expect(await org.post(`/members/${pitaId}/invite`, { sendEmail: false }), 200).link, "invite");
+  const token = tokenOf(expect(await org.post("/join-link"), 200).link, "join");
+  const p = new Person();
+  const d = expect(await p.post("/join/" + token, { name: "Pita Ngata", email: "PITA@example.com", username: "pita", handicapIndex: "14.2" }), 200);
+  assert.equal(d.me.id, pitaId); assert.equal(d.me.status, "active"); assert.equal(d.me.username, "pita"); assert.equal(d.me.joinedByLink, true);
+  assert.equal(d.me.phone, "+64 21 555 0202", "what they left empty should keep what the organiser entered"); assert.equal(d.me.handicapIndex, "14.2");
+  assert.equal(expect(await p.get("/status"), 200).me.name, "Pita Ngata");
+  expect(await stranger.get("/invite/" + invite), NOT_FOUND); // their invite link is no longer needed
+  expect(await new Person().post("/join/" + token, { name: "Pita Ngata", email: "pita@example.com", username: "pita2" }), 409); // only once
+  const otto = expect(await admin.post("/members", { name: "Otto", email: "otto@example.com", role: "organiser" }), 200).member;
+  expect(await new Person().post("/join/" + token, { name: "Otto", email: "otto@example.com", username: "otto" }), 409); // not an organiser's entry
+  expect(await org.del("/join-link"), 200);
+  for (const id of [pitaId, olivia2Id, otto.id]) expect(await admin.del("/members/" + id), 200);
+});
+await step("A Golf NZ number can have a - as on the card, but no letters", async () => {
+  assert.equal(expect(await org.patch("/members/" + memId, { golfNzNumber: "123-4567" }), 200).member.golfNzNumber, "123-4567");
+  expect(await org.patch("/members/" + memId, { golfNzNumber: "92A-1" }), 400);
+  expect(await org.patch("/members/" + memId, { golfNzNumber: "" }), 200);
+});
+
 console.log("\nSigning in and out");
 await step("A wrong password is refused", async () => { expect(await stranger.post("/login", { login: "mike", password: "nope-nope" }), 401); });
 await step("Signing in works with the username", async () => { expect(await new Person().post("/login", { login: "mike", password: "mikepass1" }), 200); });

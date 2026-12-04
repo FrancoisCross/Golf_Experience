@@ -94,6 +94,14 @@ Without email, the club page gives you links to copy and share by WhatsApp or te
 - **Members:** an organiser opens **Members**, taps their name and presses **Make a sign-in link**, then sends it by WhatsApp or text. **Organisers:** the admin does the same for them. Signing in with the link opens **My details** at **Set a new password**, with no need for the old one, for 30 minutes. With email set up, anyone can ask for a link on the sign-in screen.
 - **The admin:** set up a recovery key now, before you need it. In Netlify, go to **Project configuration > Environment variables** and add `ADMIN_RECOVERY_KEY` with a long secret of your own (at least 16 characters; keep it somewhere safe, such as a password manager), then deploy again. If you're ever locked out, open **I'm the admin** on the sign-in screen and enter your username or email and the key. It signs you in and opens **Set a new password**.
 
+### Adding the club's members from a spreadsheet
+
+1. On the club page, open **Members > Add members from a spreadsheet** and choose the spreadsheet (Excel .xlsx, or CSV). It needs a row of headings with **Name** and **Email**; **Mobile**, **Membership #** and **Handicap Index** come in too.
+2. Check the list: new members are ticked; anyone already on the list, or with something to fix, is shown separately and isn't added. Untick anyone you don't want, then press **Add**.
+3. They show as **Invited** until they set up. Send each one their invite link, or share the club join link: when they join with the same email, they take over their entry.
+
+The member list is private, and this repository is public on GitHub: keep the spreadsheet out of it. `docs/AGAMembers.xlsx` is listed in `.gitignore` so it isn't committed.
+
 ---
 
 ## Testing on your computer
@@ -116,7 +124,7 @@ The club page needs Netlify's local server, which runs the server code and a loc
 
 The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
 
-To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "117 passed, 0 failed".
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "123 passed, 0 failed".
 
 ---
 
