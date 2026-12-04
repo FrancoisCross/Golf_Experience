@@ -321,3 +321,18 @@ Database: `netlify/database/migrations/0010_courses.sql` adds `courses` (the car
 - **How a match is won** (scoring app): the individual games (Stroke play net, Stableford, Modified Stableford, Par/bogey, Maximum score) are won on team totals over the round: the lowest net total, or the most points. Team games (own ball) and shared-ball games have a setting on the Game screen, **Win the match on**: Holes won (match play), the default, or Team totals over the round. Side games (Nassau, Skins, Vegas) keep their own scoring. In match play the result is fixed once a team leads by more holes than are left (10 & 8 stays 10 & 8).
 - **Scoring app:** choosing a course from the club's list keeps the phone's own card, and choosing the phone's own card again brings it back. One round at a time counts only the club's players (not players added on the phone), and a team's card is finished once it's closed for every partner. Server errors and signing in again are handled in one place.
 - **Clean-up:** unused styles and repeated code removed from both pages; the points table is saved in one step; a club page answer that arrives after you've moved to another page is ignored; forms keep what's typed when the page refreshes.
+
+## Forgotten passwords (December 2026)
+
+- **Members and organisers:** an organiser (for members) or the admin (for anyone) makes a sign-in link and sends it by WhatsApp or text; with email set up, anyone can ask for one on the sign-in screen. Signing in with it opens My details at **Set a new password**, with no need for the old one, for 30 minutes.
+- **The admin:** only the admin makes links for organisers and the admin, so the admin has a **recovery key**: a secret they choose and add in Netlify as the environment variable `ADMIN_RECOVERY_KEY` (16 characters or more), then deploy again. On the sign-in screen, **I’m the admin** takes their username or email and the key, signs them in and opens Set a new password. Wrong keys count towards 10 tries in 15 minutes. Whoever can set the key already controls the site.
+- **A sign-in the browser doesn't keep:** the club page now says so, instead of failing with an error about "null". This happened while the Netlify project was Private (Netlify team login in front of the site): keep it Public.
+
+| Route | Who | What it does |
+|---|---|---|
+| `POST /api/signin` | anyone with a sign-in link | Signs in, and also returns `reset` (single use, 30 minutes) |
+| `POST /api/recover` | anyone with the recovery key | `{ login, key }`: signs in the admin with that username or email, and returns `reset` |
+| `POST /api/me/password` | signed in | `{ password, current }`, or `{ password, reset }` instead of the current password |
+| `GET /api/status` | anyone | Also `session`: `none`, `unknown` or `ok` |
+
+Database: `netlify/database/migrations/0012_password_reset.sql` lets the `tokens` table hold `reset` tokens.

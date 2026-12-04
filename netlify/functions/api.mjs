@@ -13,6 +13,9 @@ const SESSION_MS = 60 * DAY;        // staying signed in
 const INVITE_MS = 14 * DAY;         // invite links
 const EMAILED_LINK_MS = 30 * MINUTE; // sign-in links sent by email
 const SHARED_LINK_MS = 24 * HOUR;   // sign-in links an organiser copies and sends
+const RESET_MS = 30 * MINUTE;       // setting a new password without the old one, after a sign-in link or the recovery key
+const RECOVERY_MIN = 16;            // the admin recovery key's shortest length
+const RECOVERY_TRIES = "#admin-recovery"; // login_failures' name for wrong recovery keys (no username or email has a #)
 const MAX_FAILURES = 10;            // wrong passwords allowed in 15 minutes
 const ROLES = ["admin", "organiser", "member"];
 const TEES = ["65", "59", "55", "50W", "45W"];
@@ -409,9 +412,12 @@ function describeGame(g) {
 const dollars = (cents) => "NZ$" + (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
 
 /* ---------- Stage 1: signing in ---------- */
-route("GET", "/status", async ({ me }) => {
+// session says whether the browser sent a sign-in ("none"), one the server doesn't know ("unknown"), or a good one
+// ("ok"), so the page can explain a sign-in the browser didn't keep
+route("GET", "/status", async ({ req, me }) => {
   const rows = await db().sql`SELECT COUNT(*)::int AS n FROM members`;
-  return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled() });
+  const session = me ? "ok" : readCookie(req, COOKIE) ? "unknown" : "none";
+  return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled(), session });
 });
 
 // The very first person to open a brand-new site creates the admin account
@@ -469,12 +475,38 @@ route("POST", "/signin-link", async (c) => {
   return json({ ok: true, message: "If that matches a member, a sign-in link is on its way to their email. It expires in 30 minutes." });
 });
 
+// Signs in with a sign-in link. reset lets them set a new password without the old one, for 30 minutes
+// (POST /me/password), because people often use a link when they've forgotten their password.
 route("POST", "/signin", async ({ body }) => {
   const id = await useToken(str(body.token, 100, "Link"), "signin");
   if (!id) fail(400, "That sign-in link has expired or has already been used. Ask for a new one.");
   const m = await memberById(id);
   if (m.status !== "active") fail(400, "This member hasn’t set up their account yet. Use the invite link instead.");
-  return json({ me: memberOut(m) }, 200, await startSession(m.id));
+  return json({ me: memberOut(m), reset: await issueToken(m.id, "reset", RESET_MS) }, 200, await startSession(m.id));
+});
+
+// The admin's way back in when they've forgotten their password and email isn't set up (only the admin can make
+// sign-in links for organisers and the admin). The recovery key is a secret set in Netlify's environment
+// variables, ADMIN_RECOVERY_KEY: whoever can set it already controls the site. It signs the admin in, ready to
+// set a new password. Wrong keys count towards a limit of 10 tries in 15 minutes, for everyone together.
+const sameSecret = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+route("POST", "/recover", async ({ body }) => {
+  const key = env("ADMIN_RECOVERY_KEY").trim();
+  if (key.length < RECOVERY_MIN) {
+    fail(400, `Admin recovery isn’t set up on this site. In Netlify, add an environment variable called ADMIN_RECOVERY_KEY, a secret at least ${RECOVERY_MIN} characters long, then deploy the site again and enter it here.`);
+  }
+  const login = str(body.login, 254, "Username or email").toLowerCase();
+  const given = typeof body.key === "string" ? body.key.trim() : "";
+  if (!login || !given) fail(400, "Enter your username or email, and the recovery key.");
+  const tries = await db().sql`SELECT COUNT(*)::int AS n FROM login_failures WHERE login = ${RECOVERY_TRIES} AND failed_at > NOW() - INTERVAL '15 minutes'`;
+  if (tries[0].n >= MAX_FAILURES) fail(429, "Too many tries. Wait 15 minutes, then try again.");
+  const m = (await db().sql`SELECT * FROM members WHERE role = 'admin' AND status = 'active' AND (LOWER(email) = ${login} OR LOWER(username) = ${login})`)[0];
+  if (!m || !sameSecret(given, key)) {
+    await db().sql`INSERT INTO login_failures (login) VALUES (${RECOVERY_TRIES})`;
+    fail(400, "That isn’t right. Check the admin’s username or email, and that the key matches ADMIN_RECOVERY_KEY in Netlify exactly.");
+  }
+  await db().sql`DELETE FROM login_failures WHERE login = ${RECOVERY_TRIES}`;
+  return json({ me: memberOut(m), reset: await issueToken(m.id, "reset", RESET_MS) }, 200, await startSession(m.id));
 });
 
 route("GET", "/me", async ({ me }) => json({ me: memberOut(need(me)) }));
@@ -490,10 +522,18 @@ route("PUT", "/me", async ({ me, body }) => {
   return json({ me: memberOut(rows[0]) });
 });
 
+// A new password needs the current one, or the reset from signing in with a link or the recovery key (used once)
 route("POST", "/me/password", async ({ req, me, body }) => {
   need(me);
-  if (me.password_hash && !(await checkPassword(body.current === undefined ? "" : body.current, me.password_hash))) fail(400, "Your current password isn’t right.");
-  const hash = await hashPassword(vPassword(body.password));
+  const password = vPassword(body.password); // checked first, so a too-short password doesn't use up the reset
+  if (me.password_hash) {
+    if (body.reset !== undefined) {
+      if ((await useToken(String(body.reset), "reset")) !== me.id) {
+        fail(400, "The 30 minutes to set a new password without your old one are up. Sign out, and sign in again with a new sign-in link.");
+      }
+    } else if (!(await checkPassword(body.current === undefined ? "" : body.current, me.password_hash))) fail(400, "Your current password isn’t right.");
+  }
+  const hash = await hashPassword(password);
   await db().sql`UPDATE members SET password_hash = ${hash}, updated_at = NOW() WHERE id = ${me.id}`;
   // Sign out everywhere else
   await db().sql`DELETE FROM tokens WHERE member_id = ${me.id} AND kind = 'session' AND token_hash <> ${sha256(readCookie(req, COOKIE) || "")}`;

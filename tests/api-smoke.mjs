@@ -6,6 +6,8 @@
 //        netlify database reset
 //        netlify database migrations apply
 //   3. Run:                              npm run test:api
+// To check the admin recovery key too, put ADMIN_RECOVERY_KEY (16 characters or more) in a .env file for
+// "netlify dev", and give the test the same value: ADMIN_RECOVERY_KEY=... npm run test:api
 import assert from "node:assert/strict";
 
 const BASE = process.env.API_BASE || "http://localhost:8888";
@@ -879,6 +881,45 @@ await step("Changing a password signs out the member’s other phones", async ()
 await step("An organiser without a password can add one and sign in with it", async () => {
   expect(await org.post("/me/password", { password: "orgpass99" }), 200);
   expect(await new Person().post("/login", { login: "olivia", password: "orgpass99" }), 200);
+});
+
+console.log("\nForgotten passwords");
+await step("Status says whether the browser sent a sign-in: none, one the server doesn't know, or a good one", async () => {
+  assert.equal(expect(await new Person().get("/status"), 200).session, "none");
+  assert.equal(expect(await new Person().call("GET", "/status", null, { cookie: "wainui_session=" + "x".repeat(43) }), 200).session, "unknown");
+  assert.equal(expect(await org.get("/status"), 200).session, "ok");
+});
+await step("A sign-in link lets a member set a new password without the old one, once, and only their own", async () => {
+  const signIn = async (p, id) => expect(await p.post("/signin", { token: tokenOf(expect(await admin.post(`/members/${id}/signin-link`), 200).link, "link") }), 200);
+  const phone = new Person(), s = await signIn(phone, memId);
+  assert.ok(s.reset, "no reset sent");
+  expect(await phone.post("/me/password", { password: "forgot123" }), 400); // without the reset, the current password is needed
+  expect(await phone.post("/me/password", { password: "short", reset: s.reset }), 400); // too short: the reset isn't used up
+  const other = await signIn(new Person(), orgId);
+  expect(await phone.post("/me/password", { password: "forgot123", reset: other.reset }), 400); // someone else's
+  expect(await phone.post("/me/password", { password: "forgot123", reset: s.reset }), 200);
+  expect(await new Person().post("/login", { login: "mike", password: "forgot123" }), 200);
+  expect(await phone.post("/me/password", { password: "again1234", reset: s.reset }), 400); // used
+  expect(await mem.post("/login", { login: "mike", password: "forgot123" }), 200); // the new password signed out his other phones
+});
+await step("Admin recovery needs ADMIN_RECOVERY_KEY in Netlify; with it, the admin signs in, ready to set a new password", async () => {
+  const key = process.env.ADMIN_RECOVERY_KEY || "", p = new Person();
+  if (key.length < 16) {
+    const r = expect(await p.post("/recover", { login: "fran", key: "not the key at all" }), 400);
+    assert.match(r.error, /ADMIN_RECOVERY_KEY/);
+    assert.equal(p.cookie, "", "signed in without the key");
+    console.log("        (ADMIN_RECOVERY_KEY isn’t given to the test, so only the refusal was checked)");
+    return;
+  }
+  expect(await p.post("/recover", { login: "fran", key: key + "x" }), 400);
+  expect(await p.post("/recover", { login: "olivia", key }), 400); // an organiser isn't the admin
+  assert.equal(p.cookie, "", "signed in with a wrong key");
+  const d = expect(await p.post("/recover", { login: "Fran@Example.com", key }), 200);
+  assert.equal(d.me.role, "admin"); assert.ok(d.reset, "no reset sent");
+  assert.equal(expect(await p.get("/status"), 200).me.name, "Fran");
+  expect(await p.post("/me/password", { password: "new horse 2", reset: d.reset }), 200);
+  expect(await admin.post("/login", { login: "fran", password: "new horse 2" }), 200);
+  expect(await admin.post("/me/password", { current: "new horse 2", password: "correct horse" }), 200); // back as it was
 });
 
 console.log("\nRemoving a member");

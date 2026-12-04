@@ -32,6 +32,8 @@
   }
 }
 *, *::before, *::after { box-sizing: inherit; }
+/* What's inside a details element doesn't inherit box-sizing from it, so it's set again there */
+details > * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Barlow", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.45; }
 h1, h2, h3, .section-h { font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; }
 a { color: inherit; }
@@ -553,8 +555,32 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   }
 
   // Signing out, from the header button or My details
+  // After signing in, setting up or joining, the server must now see the sign-in (its cookie). If it doesn't, the
+  // browser didn't keep it, or the server couldn't find it: say so, instead of carrying on as nobody.
+  async function signedIn() {
+    await loadStatus();
+    if (status.me) return status.me;
+    throw new Error(status.session === "none"
+      ? "Your username and password were right, but this browser didn’t keep the sign-in, so the club page can’t see it. This happens when the browser blocks cookies for this site, or when Netlify’s site protection (visitor access) is switched on. Fix that, then sign in again."
+      : "Your sign-in worked, but the club server couldn’t find it straight afterwards. Please try again in a minute.");
+  }
+
+  // After signing in with a sign-in link or the admin recovery key, a new password can be set without the old one
+  // for 30 minutes: the server's reset, kept for this tab only (and in memory, where the browser won't keep it)
+  const RESET_KEY = "aga-reset";
+  let resetHeld = null; // { token, until }
+  function keepReset(token) {
+    resetHeld = token ? { token, until: Date.now() + 29 * 60000 } : null;
+    try { if (resetHeld) sessionStorage.setItem(RESET_KEY, JSON.stringify(resetHeld)); else sessionStorage.removeItem(RESET_KEY); }
+    catch (e) { /* not available: kept in memory */ }
+  }
+  function resetToken() {
+    if (!resetHeld) { try { resetHeld = JSON.parse(sessionStorage.getItem(RESET_KEY) || "null"); } catch (e) { /* none */ } }
+    return resetHeld && resetHeld.until > Date.now() ? resetHeld.token : null;
+  }
   function signOut() {
     return act(async () => {
+      keepReset(null);
       await api("POST", "/logout");
       history.replaceState(null, "", location.pathname);
       await loadStatus();
@@ -633,8 +659,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       </form></section>`);
     wire("f", async (v) => {
       await api("POST", "/setup", v);
-      await loadStatus();
-      flash(`Welcome, ${status.me.name}. You’re the admin. Next, make the club join link below and share it with your members.`);
+      const me = await signedIn();
+      flash(`Welcome, ${me.name}. You’re the admin. Next, make the club join link below and share it with your members.`);
       go("members");
     });
   }
@@ -646,19 +672,33 @@ details.addbox[open] > summary { margin-bottom: 12px; }
           ${input("Password", "password", "", 'type="password" required autocomplete="current-password"')}</div>
         ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Sign in</button></div>
       </form></section>
-      <section class="panel"><h3>No password?</h3>` + (status.emailEnabled
-        ? `<p>We can email you a link that signs you in.</p><form class="form" id="f2">${input("Username or email", "login", "", 'required autocapitalize="none" spellcheck="false"')}
+      <section class="panel"><h3>Forgotten your password, or haven’t got one?</h3>` + (status.emailEnabled
+        ? `<p>We can email you a link that signs you in. You can then set a new password under My details.</p><form class="form" id="f2">${input("Username or email", "login", "", 'required autocapitalize="none" spellcheck="false"')}
            ${errP}<div class="actions"><button class="btn" type="submit">Email me a sign-in link</button></div></form>`
-        : `<p>Ask an organiser to send you a sign-in link by WhatsApp or text. It works once and lasts 24 hours.</p>`) + `</section>`);
+        : `<p>Ask an organiser to send you a sign-in link by WhatsApp or text. It works once and lasts 24 hours. Once you’re signed in with it, you can set a new password under My details.</p>`) +
+      `<details class="addbox" style="margin-top:12px"><summary>I’m the admin</summary>
+        <p>Only the admin can make sign-in links for organisers and the admin. If you’re the admin and can’t sign in, use the admin recovery key:
+          a secret you choose and add in Netlify as an environment variable called <b>ADMIN_RECOVERY_KEY</b> (at least 16 characters). After adding or changing it, deploy the site again.</p>
+        <form class="form" id="f3"><div class="row2">${input("Admin username or email", "login", "", 'required autocomplete="username" autocapitalize="none" spellcheck="false"')}
+          ${input("Recovery key", "key", "", 'type="password" required autocomplete="off"')}</div>
+          ${errP}<div class="actions"><button class="btn" type="submit">Sign in with the recovery key</button></div></form></details></section>`);
     wire("f", async (v) => {
       await api("POST", "/login", v);
-      await loadStatus();
-      flash(`Welcome back, ${status.me.name}.`);
+      const me = await signedIn();
+      flash(`Welcome back, ${me.name}.`);
       router();
     });
     if (status.emailEnabled) wire("f2", async (v, form) => {
       const r = await api("POST", "/signin-link", v);
       form.innerHTML = `<p>${esc(r.message)}</p>`;
+    });
+    wire("f3", async (v) => {
+      const r = await api("POST", "/recover", v);
+      keepReset(r.reset);
+      const me = await signedIn();
+      flash(`Signed in with the recovery key. Welcome back, ${me.name}: set a new password now.`);
+      history.replaceState(null, "", "#me");
+      router();
     });
   }
 
@@ -680,8 +720,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       <p class="hint">Your phone and email are only seen by the club’s organisers. Your Handicap Index and tee are shared with the other players in games you play, because the scoring needs them. You can change your details any time under My details.</p></section>`);
     wire("f", async (v) => {
       await api("POST", "/invite/" + encodeURIComponent(token), v);
-      await loadStatus();
-      flash(`You’re all set, ${status.me.name}.`);
+      const me = await signedIn();
+      flash(`You’re all set, ${me.name}.`);
       history.replaceState(null, "", "#games");
       router();
     });
@@ -714,8 +754,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     document.getElementById("toSignIn").onclick = toSignIn;
     wire("f", async (v) => {
       await api("POST", "/join/" + encodeURIComponent(token), v);
-      await loadStatus();
-      flash(`Welcome to AGA, ${status.me.name}.`);
+      const me = await signedIn();
+      flash(`Welcome to AGA, ${me.name}.`);
       history.replaceState(null, "", "#games");
       router();
     });
@@ -724,10 +764,11 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   async function useLink(token) {
     render('<section class="panel"><p>Signing you in…</p></section>');
     try {
-      await api("POST", "/signin", { token });
-      await loadStatus();
-      flash(`Signed in. Welcome, ${status.me.name}.`);
-      history.replaceState(null, "", "#games");
+      const r = await api("POST", "/signin", { token });
+      keepReset(r.reset);
+      const me = await signedIn();
+      flash(`Signed in. Welcome, ${me.name}.` + (me.hasPassword ? " If you’ve forgotten your password, set a new one here." : ""));
+      history.replaceState(null, "", me.hasPassword ? "#me" : "#games");
       router();
     } catch (e) {
       history.replaceState(null, "", location.pathname);
@@ -1665,7 +1706,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save changes</button></div></form></section>
       ${takeLinkBox()}
       <section class="panel"><h3>${m.status === "invited" ? "Invite link" : "Sign-in link"}</h3>
-        <p>${m.status === "invited" ? "Make a new invite link if they’ve lost theirs or it has expired." : "Make a link that signs them in without a password. It works once and lasts 24 hours."}</p>
+        <p>${m.status === "invited" ? "Make a new invite link if they’ve lost theirs or it has expired." : "Make a link that signs them in without a password, for a new phone or a forgotten password: once signed in, they can set a new password. It works once and lasts 24 hours."}</p>
         <button type="button" class="btn" data-link="${m.status === "invited" ? "invite" : "signin"}">${m.status === "invited" ? "New invite link" : "Make a sign-in link"}</button></section>
       ${isAdmin() && !self ? `<section class="panel"><h3>Remove</h3><p>Removing ${esc(m.name)} deletes their details and their bookings.</p>
         <button type="button" class="btn danger" data-remove>Remove ${esc(m.name)}</button></section>` : ""}`, "members");
@@ -1689,21 +1730,31 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   /* ---------- My details ---------- */
   function showMe() {
     const me = status.me;
-    render(`<h2 class="section-h">My details</h2>
-      <section class="panel"><form class="form" id="f">${memberFieldsHtml(me)}
+    // Signed in with a sign-in link or the recovery key in the last 30 minutes: no old password needed
+    const reset = me.hasPassword ? resetToken() : null;
+    const details = `<section class="panel"><form class="form" id="f">${memberFieldsHtml(me)}
         <div class="row2">${input("Username", "username", me.username, 'required maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false"')}</div>
-        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save my details</button></div></form></section>
-      <section class="panel"><h3>${me.hasPassword ? "Change password" : "Add a password"}</h3>
-        ${me.hasPassword ? "" : "<p>You don’t have a password, so you sign in with links. Add one to sign in with your username.</p>"}
-        <form class="form" id="pw"><div class="row2">${me.hasPassword ? input("Current password", "current", "", 'type="password" required autocomplete="current-password"') : ""}
+        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save my details</button></div></form></section>`;
+    const pw = `<section class="panel" id="pwPanel"><h3>${reset ? "Set a new password" : me.hasPassword ? "Change password" : "Add a password"}</h3>
+        ${reset ? "<p>You signed in with a link or the recovery key, so you don’t need your old password. This works for 30 minutes after signing in.</p>"
+          : me.hasPassword ? "" : "<p>You don’t have a password, so you sign in with links. Add one to sign in with your username.</p>"}
+        <form class="form" id="pw"><div class="row2">${me.hasPassword && !reset ? input("Current password", "current", "", 'type="password" required autocomplete="current-password"') : ""}
           ${input("New password", "password", "", 'type="password" required minlength="8" autocomplete="new-password"', "At least 8 characters")}</div>
-          ${errP}<div class="actions"><button class="btn" type="submit">Save password</button></div></form>
-        <p class="hint">Saving a password signs you out on your other devices.</p></section>
+          ${errP}<div class="actions"><button class="btn${reset ? " btn-primary" : ""}" type="submit">Save password</button>${reset ? '<a class="btn" href="#games">Not now</a>' : ""}</div></form>
+        <p class="hint">Saving a password signs you out on your other devices.</p></section>`;
+    render(`<h2 class="section-h">My details</h2>
+      ${reset ? pw + details : details + pw}
       <section class="panel"><h3>Sign out</h3><p>You stay signed in on this device unless you sign out, or don’t use the app for two months.</p>
         <button type="button" class="btn" id="out">Sign out</button></section>
       <p class="hint">Your phone and email are only seen by the club’s organisers. Your Handicap Index and tee are shared with the other players in games you play, because the scoring needs them.</p>`, "me");
     wire("f", async (v) => { await api("PUT", "/me", v); await loadStatus(); flash("Your details are saved."); refresh(); });
-    wire("pw", async (v) => { await api("POST", "/me/password", v); await loadStatus(); flash("Your password is saved."); refresh(); });
+    wire("pw", async (v) => {
+      await api("POST", "/me/password", reset ? { ...v, reset } : v);
+      keepReset(null);
+      await loadStatus();
+      flash("Your password is saved.");
+      refresh();
+    });
     document.getElementById("out").onclick = askSignOut;
   }
 

@@ -77,6 +77,7 @@ From now on, every change follows the same steps: edit, commit, sync.
 4. Netlify reads `netlify.toml`, so you don't need to change any settings. Click **Deploy**.
 5. After a minute you get a link ending in `netlify.app`. Open it on your phone and use **Add to Home Screen**.
 6. Open that link straight away and create the admin account: the first person to open the club page on a new site becomes the admin.
+7. Keep the project **Public**: in Netlify, **Project configuration > General > Visitor access > Project visibility**. The club page has its own sign-in. If the project is Private, Netlify asks every visitor to sign in to your Netlify team first, so members can't open it, and the club's own sign-in doesn't stick.
 
 Every time you push a change to GitHub, Netlify updates the site automatically. The database is created on the first deploy, and any new database changes (the numbered files in `netlify/database/migrations`) are applied on each deploy.
 
@@ -87,6 +88,11 @@ Without email, the club page gives you links to copy and share by WhatsApp or te
 2. In Netlify, go to **Project configuration > Environment variables** and add `RESEND_API_KEY` with that key.
 3. Once you have a domain name set up in Resend, also add `EMAIL_FROM`, for example `AGA <golf@yourdomain.co.nz>`. Until then, Resend will only send to your own email address.
 4. Deploy again so the change takes effect.
+
+### Forgotten passwords
+
+- **Members:** an organiser opens **Members**, taps their name and presses **Make a sign-in link**, then sends it by WhatsApp or text. **Organisers:** the admin does the same for them. Signing in with the link opens **My details** at **Set a new password**, with no need for the old one, for 30 minutes. With email set up, anyone can ask for a link on the sign-in screen.
+- **The admin:** set up a recovery key now, before you need it. In Netlify, go to **Project configuration > Environment variables** and add `ADMIN_RECOVERY_KEY` with a long secret of your own (at least 16 characters; keep it somewhere safe, such as a password manager), then deploy again. If you're ever locked out, open **I'm the admin** on the sign-in screen and enter your username or email and the key. It signs you in and opens **Set a new password**.
 
 ---
 
@@ -110,7 +116,7 @@ The club page needs Netlify's local server, which runs the server code and a loc
 
 The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
 
-To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "112 passed, 0 failed".
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "117 passed, 0 failed".
 
 ---
 

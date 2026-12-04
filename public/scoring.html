@@ -40,6 +40,8 @@
 }
 html { scroll-padding-top: env(safe-area-inset-top, 0px); }
 *, *::before, *::after { box-sizing: inherit; }
+/* What's inside a details element doesn't inherit box-sizing from it, so it's set again there */
+details > * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Barlow", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.45; }
 h1, h2, h3, .num { font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; }
 
