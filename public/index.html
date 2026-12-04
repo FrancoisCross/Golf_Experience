@@ -188,6 +188,8 @@ label.check input { width: 22px; height: 22px; }
 .import label.check input { flex: none; margin-top: 2px; }
 .import small { display: block; color: var(--muted); font-weight: 400; font-size: 0.88rem; overflow-wrap: anywhere; }
 .import .actions { margin-top: 14px; }
+.import .pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); gap: 10px; align-items: center; }
+@media (max-width: 560px) { .import .pick { grid-template-columns: 1fr; } }
 details.addbox > summary { cursor: pointer; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.35rem; font-weight: 700; }
 details.addbox[open] > summary { margin-bottom: 12px; }
 .linkbox { border-left: 6px solid var(--flag); }
@@ -903,7 +905,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     backTo = "rounds=" + y;
     const thisYear = +d.today.slice(0, 4), org = isOrg();
     const row = (g) => {
-      const result = g.winners.length ? winnersText(g.winners, g.winningPoints) : g.members ? "No results yet" : "No members played";
+      const result = g.winners.length ? winnersText(g.winners, g.winningPoints) : !g.members ? "No members played"
+        : g.given === g.members ? "No member has 1st place" : "No results yet";
       const facts = [g.name ? formatName(g) : "", g.course, `${g.members + g.guestCount} played` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "")].filter(Boolean).join(" · ");
       // Organisers see whether every member has a position yet; members see their own place
       const pill = org && g.members ? (g.given < g.members ? `<span class="pill ask">Positions to give: ${g.given} of ${g.members} done</span>` : '<span class="pill yes">Positions given</span>')
@@ -914,7 +917,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       <p class="hint" style="margin-top:0">An event moves here when an organiser closes its round for everyone. ${org
         ? "Open one to give each member who played their finishing position, or to make the round active again."
         : "Open one to see the results."}</p>
-      <section class="panel">${d.rounds.length ? d.rounds.map(row).join("") : `<p class="empty">No previous rounds in ${y} yet.</p>`}</section>`, "rounds");
+      <section class="panel">${d.rounds.length ? d.rounds.map(row).join("") : `<p class="empty">No previous rounds in ${y} yet.</p>`}</section>
+      ${org ? `<details class="panel addbox import" style="margin-top:16px"><summary>Add past results from a spreadsheet</summary>
+        <p>For events played before the club used this app. Choose an Excel file (.xlsx) or a CSV file with a row of headings: <b>Date</b>, <b>Course</b>, <b>Name</b> (and <b>Surname</b>) and <b>Position</b>, and if you like <b>Major</b> (Yes or No) and <b>Event name</b>. Each day and course is one event. You’ll see the events and players before anything is added.</p>
+        <div class="form"><label>Spreadsheet<input type="file" id="pastFile" accept=".xlsx,.csv"></label></div>
+        <div id="pastOut" aria-live="polite"></div></details>` : ""}`, "rounds");
+    if (org) document.getElementById("pastFile").onchange = (e) => { const file = e.target.files[0]; if (file) importPast(file, document.getElementById("pastOut")); };
   }
 
   /* ---------- Year calendar: every event in a year, month by month ---------- */
@@ -974,7 +982,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       : `<section class="panel"><p class="empty">Nobody has qualified for ${y} yet: members need ${d.minGames} games.${d.players.length ? "" : isOrg() ? " After each event, close the round on its page and give the members their positions." : " Points appear once an organiser enters the results after each event."}</p></section>`) + everyone;
     const games = d.games.map((g) => {
       const result = (g.winners.length ? winnersText(g.winners, g.winningPoints)
-        : g.playDate > d.today ? "Coming up" : !g.roundClosed ? "Results once the round is closed" : "No positions given yet") + (g.tour ? " · doesn’t count for the club champs" : "");
+        : g.playDate > d.today ? "Coming up" : !g.roundClosed ? "Results once the round is closed" : g.entered ? "No member has 1st place" : "No positions given yet") + (g.tour ? " · doesn’t count for the club champs" : "");
       return dayRow(g, "month", `<small>${esc(result)}</small>`);
     }).join("");
     render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("leaderboard", y, thisYear)}<a class="btn" href="#points=${y}">Points table</a></div></div>
@@ -1742,46 +1750,54 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     ["name", /^(full |member |player )?name$/], ["first", /^(first|given) ?name$/], ["last", /^(last ?name|surname|family name)$/],
     ["email", /e-?mail/], ["phone", /mobile|phone|cell/], ["golfNzNumber", /golf ?nz|membership|member ?(#|no\b|number)/], ["handicapIndex", /handicap|^index$/]
   ];
-  // The members under the first row of headings (in the first 20 rows) that has a name and an email column
-  function membersFromRows(rows) {
+  // The first row of headings (in the first 20 rows) that has the columns needed, which column is which, and get(cells, key)
+  function findHeadings(rows, columns, needed) {
     for (const head of rows.slice(0, 20)) {
       const col = {};
       head.cells.forEach((c, i) => {
-        const hit = SHEET_COLUMNS.find(([, re]) => re.test(String(c ?? "").trim().toLowerCase().replace(/\s+/g, " ")));
+        const hit = columns.find(([, re]) => re.test(String(c ?? "").trim().toLowerCase().replace(/\s+/g, " ")));
         if (hit && col[hit[0]] === undefined) col[hit[0]] = i;
       });
-      if (col.email === undefined || (col.name === undefined && col.first === undefined)) continue;
-      const get = (cells, k) => (col[k] === undefined ? "" : String(cells[col[k]] ?? "").trim());
-      return rows.filter((x) => x.r > head.r).map(({ r, cells }) => ({
-        row: r, name: get(cells, "name") || [get(cells, "first"), get(cells, "last")].filter(Boolean).join(" "), email: get(cells, "email"),
-        phone: get(cells, "phone"), golfNzNumber: get(cells, "golfNzNumber"), handicapIndex: get(cells, "handicapIndex")
-      })).filter((m) => m.name || m.email);
+      if (needed(col)) return { head, get: (cells, k) => (col[k] === undefined ? "" : String(cells[col[k]] ?? "").trim()) };
     }
     return null;
   }
-  async function readMembersFile(file) {
-    if (file.size > 5000000) throw new Error("That file is too big for a list of members. Choose the spreadsheet with the members in it.");
+  // A name from Name (or First name) and Surname, when the sheet has them
+  const fullName = (h, cells) => [h.get(cells, "name") || h.get(cells, "first"), h.get(cells, "last")].filter(Boolean).join(" ");
+  // The members under the first row of headings that has a name and an email column
+  function membersFromRows(rows) {
+    const h = findHeadings(rows, SHEET_COLUMNS, (c) => c.email !== undefined && (c.name !== undefined || c.first !== undefined));
+    return h && rows.filter((x) => x.r > h.head.r).map(({ r, cells }) => ({
+      row: r, name: fullName(h, cells), email: h.get(cells, "email"),
+      phone: h.get(cells, "phone"), golfNzNumber: h.get(cells, "golfNzNumber"), handicapIndex: h.get(cells, "handicapIndex")
+    })).filter((m) => m.name || m.email);
+  }
+  // What read(rows) finds in the first sheet of an .xlsx or CSV file that has any; none is the message when nothing does
+  async function fromSpreadsheet(file, read, none) {
+    if (file.size > 5000000) throw new Error("That file is too big. Choose the spreadsheet with the club’s list in it.");
     const buf = await file.arrayBuffer(), magic = buf.byteLength >= 4 ? new DataView(buf).getUint32(0, true) : 0;
     if (magic === 0xe011cfd0) throw new Error("That’s an older Excel file (.xls). Open it in Excel, save it as an Excel Workbook (.xlsx), and choose that.");
     const sheets = magic === 0x04034b50 ? await xlsxSheets(buf) : [{ rows: csvRows(decodeText(buf)) }];
     for (const sheet of sheets) {
-      const list = membersFromRows(sheet.rows);
+      const list = read(sheet.rows);
       if (list && list.length) return list;
     }
-    throw new Error("No members found. The spreadsheet needs a row of headings with Name and Email, and the members under it.");
+    throw new Error(none);
+  }
+  // An error while adding from a spreadsheet: under the buttons when there are any, else on its own
+  function sheetError(out, e) {
+    if (e.status === 401) { status = null; flash("Please sign in again.", "err"); return refresh(); }
+    out.querySelector(".form-err")?.remove();
+    out.insertAdjacentHTML(out.querySelector(".actions") ? "beforeend" : "afterbegin", `<p class="form-err" role="alert">${esc(e.message)}</p>`);
   }
   // The server checks every row; the organiser sees who's new, who's already a member and what to fix, then adds
   // the ticked ones. Nothing is added until they press Add.
   async function importMembers(file, out) {
     out.innerHTML = '<p class="hint">Reading the spreadsheet…</p>';
-    const failed = (e) => {
-      if (e.status === 401) { status = null; flash("Please sign in again.", "err"); return refresh(); }
-      out.querySelector(".form-err")?.remove();
-      out.insertAdjacentHTML(out.querySelector(".actions") ? "beforeend" : "afterbegin", `<p class="form-err" role="alert">${esc(e.message)}</p>`);
-    };
+    const failed = (e) => sheetError(out, e);
     let list, rows;
     try {
-      list = await readMembersFile(file);
+      list = await fromSpreadsheet(file, membersFromRows, "No members found. The spreadsheet needs a row of headings with Name and Email, and the members under it.");
       ({ rows } = await api("POST", "/members/import", { members: list }));
     } catch (e) { out.innerHTML = ""; return failed(e); }
     const byRow = new Map(list.map((m) => [m.row, m]));
@@ -1815,6 +1831,128 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         flash(`${r.added === 1 ? "1 member" : r.added + " members"} added. They show as Invited until they set up: send each one their invite link, or share the club join link with them.`);
         router(); // back to the top, where the message is
       } catch (e) { label(); failed(e); }
+    };
+  }
+
+  /* ---------- Past results from a spreadsheet (Previous rounds) ---------- */
+  const RESULT_COLUMNS = [
+    ["date", /^date|^played/], ["course", /^course|^venue/], ["event", /^event/], ["major", /^major/],
+    ["name", /^(full |player |member )?name$|^player$/], ["first", /^(first|given) ?name$/], ["last", /^(last ?name|surname|family name)$/],
+    ["place", /^(position|place|pos\.?|finish(ed)?)$/]
+  ];
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  // A date from a spreadsheet as 2026-03-01: an Excel date (a day number), 2026-03-01, 1/03/2026 (day first, as in
+  // New Zealand) or 1 Mar 2026. Anything else is passed on as it is, and the server says what's wrong.
+  function sheetDate(v) {
+    const t = String(v).trim(), two = (n) => String(n).padStart(2, "0");
+    if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 86400000).toISOString().slice(0, 10);
+    let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+    if (m) return `${m[1]}-${two(m[2])}-${two(m[3])}`;
+    m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(t);
+    if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${two(m[2])}-${two(m[1])}`;
+    m = /^(\d{1,2})[ -]([a-z]{3})[a-z]*[ -](\d{4})$/i.exec(t);
+    if (m && MONTHS.includes(m[2].toLowerCase())) return `${m[3]}-${two(MONTHS.indexOf(m[2].toLowerCase()) + 1)}-${two(m[1])}`;
+    return t;
+  }
+  // The results under the first row of headings with a date, a course, a name and a position, one event per day and course
+  function eventsFromRows(rows) {
+    const h = findHeadings(rows, RESULT_COLUMNS, (c) => c.date !== undefined && c.course !== undefined && c.place !== undefined && (c.name !== undefined || c.first !== undefined));
+    if (!h) return null;
+    const events = new Map();
+    for (const { r, cells } of rows.filter((x) => x.r > h.head.r)) {
+      const name = fullName(h, cells), place = h.get(cells, "place"), date = sheetDate(h.get(cells, "date")), course = h.get(cells, "course");
+      if (!name && !place) continue;
+      const key = date + "|" + course.toLowerCase();
+      if (!events.has(key)) events.set(key, { date, course, name: "", major: false, results: [] });
+      const e = events.get(key);
+      e.name = e.name || h.get(cells, "event");
+      e.major = e.major || /^(y|yes|true|1|major)$/i.test(h.get(cells, "major"));
+      e.results.push({ row: r, name, place });
+    }
+    return [...events.values()];
+  }
+  const plainName = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
+  // How many letters differ between two names (added, removed or changed), to suggest a member for a misspelt name
+  function nameDistance(a, b) {
+    let prev = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  // The server checks every event and player; the organiser sees the events to add, chooses who the names that
+  // aren't members' are (or leaves them out), sees what's already in the app and what to fix, then adds them.
+  async function importPast(file, out) {
+    out.innerHTML = '<p class="hint">Reading the spreadsheet…</p>';
+    const failed = (e) => sheetError(out, e);
+    let list, d;
+    try {
+      list = await fromSpreadsheet(file, eventsFromRows, "No results found. The spreadsheet needs a row of headings with Date, Course, Name and Position, and the results under it.");
+      d = await api("POST", "/rounds/import", { events: list });
+    } catch (e) { out.innerHTML = ""; return failed(e); }
+    const when = (e) => (/^\d{4}-\d{2}-\d{2}$/.test(e.date) ? dateOf(e.date).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" }) : e.date || "No date");
+    const label = (e) => [when(e), e.course || "No course", e.name].filter(Boolean).join(" · ");
+    const ready = d.events.filter((e) => !e.why && !e.existing);
+    // The names to choose a member for, across all the events that are ready
+    const picks = new Map();
+    for (const e of ready) for (const r of e.results.filter((x) => x.status === "choose")) {
+      const k = plainName(r.name);
+      if (!picks.has(k)) {
+        const near = d.members.filter((m) => r.name.length >= 6 && nameDistance(plainName(m.name), k) <= 2);
+        picks.set(k, { name: r.name, why: r.why, rows: [], events: new Set(), suggest: near.length === 1 ? near[0].id : null });
+      }
+      picks.get(k).rows.push(r.row); picks.get(k).events.add(e);
+    }
+    const problems = [];
+    d.events.forEach((e, i) => {
+      if (e.why) problems.push(`<li><b>${esc(label(list[i]))}</b><small>${esc(e.why)}</small></li>`);
+      else if (!e.existing) for (const r of e.results.filter((x) => x.status === "problem")) problems.push(`<li><b>${esc(r.name || "No name")}</b><small>Row ${r.row} · ${esc(label(e))}</small><small>${esc(r.why)}</small></li>`);
+    });
+    const options = (sel) => '<option value="">Leave them out</option>' + d.members.map((m) => `<option value="${m.id}"${m.id === sel ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+    const rowsText = (a) => (a.length === 1 ? "Row " : "Rows ") + (a.length > 6 ? a.slice(0, 6).join(", ") + "…" : a.join(", "));
+    const part = (title, items, hint) => (items.length ? `<h3>${title} (${items.length})</h3>${hint ? `<p class="hint">${hint}</p>` : ""}<ul>${items.join("")}</ul>` : "");
+    const existing = d.events.filter((e) => !e.why && e.existing);
+    out.innerHTML = `<p><b>${esc(file.name)}</b>: ${plural(list.length, "event")}, ${plural(list.reduce((n, e) => n + e.results.length, 0), "result")}.</p>` +
+      part("Events to add", ready.map((e) => `<li><b>${esc(label(e))}</b>${e.major ? '<span class="tag">Major</span>' : ""}<small>${plural(e.results.length, "player")}` +
+        `${e.results.some((r) => r.status !== "ok") ? `, ${e.results.filter((r) => r.status === "ok").length} of them members` : ""}${e.courseId ? "" : " · not on the list of courses"}</small></li>`)) +
+      part("Players who aren’t members", [...picks.entries()].map(([k, p]) => `<li><label class="pick"><span><b>${esc(p.name)}</b>` +
+        `<small>${rowsText(p.rows)} · ${plural(p.events.size, "event")}</small><small>${esc(p.suggest ? "A member’s name is close: check it’s them." : p.why)}</small></span>` +
+        `<select data-pick="${esc(k)}" aria-label="Who is ${esc(p.name)}?">${options(p.suggest)}</select></label></li>`),
+        "Choose who each one is, or leave them out: only members count for the club champs.") +
+      part("Already in the app: not added", existing.map((e) => `<li><b>${esc(label(e))}</b><small><a href="#game=${e.existing}">Open it</a></small></li>`)) +
+      part("To fix in the spreadsheet: not added", problems, "Fix these in the spreadsheet and choose it again: events you’ve added by then show as already in the app.") +
+      (ready.length ? `<p class="hint">Each event is added as a Stableford event with its round closed for everyone, so it shows in Previous rounds and counts on the leaderboard straight away. Open one to check or change the positions.</p>
+        <div class="actions"><button type="button" class="btn btn-primary" id="pastAdd"></button><button type="button" class="btn" id="pastCancel">Cancel</button></div>`
+        : `<p>There’s nothing new to add.</p><div class="actions"><button type="button" class="btn" id="pastCancel">Close</button></div>`);
+    document.getElementById("pastCancel").onclick = () => { out.innerHTML = ""; document.getElementById("pastFile").value = ""; };
+    if (!ready.length) return;
+    const addBtn = document.getElementById("pastAdd");
+    const chosen = (r) => +(out.querySelector(`select[data-pick="${CSS.escape(plainName(r.name))}"]`)?.value || 0);
+    const players = (e) => e.results.filter((r) => r.status === "ok" || (r.status === "choose" && chosen(r)))
+      .map((r) => ({ row: r.row, name: r.name, place: r.place, memberId: r.status === "ok" ? r.memberId : chosen(r) }));
+    const todo = () => ready.filter((e) => players(e).length);
+    const setLabel = () => { const n = todo().length; addBtn.textContent = n === 1 ? "Add 1 event" : `Add ${n} events`; addBtn.disabled = !n; };
+    setLabel();
+    out.onchange = setLabel;
+    addBtn.onclick = async () => {
+      const events = todo();
+      let added = 0, results = 0;
+      addBtn.disabled = true;
+      try {
+        // One event at a time, so a long list never takes too long for the server
+        for (const [i, e] of events.entries()) {
+          addBtn.textContent = `Adding ${i + 1} of ${events.length}…`;
+          const r = await api("POST", "/rounds/import", { events: [{ date: e.date, course: e.course, name: e.name, major: e.major, results: players(e) }], add: true });
+          added += r.added; results += r.results;
+        }
+      } catch (e) {
+        setLabel();
+        return failed(added ? Object.assign(new Error(`${e.message} ${plural(added, "event")} had been added: choose the spreadsheet again to add the rest.`), { status: e.status }) : e);
+      }
+      flash(`${plural(added, "event")} added, with ${plural(results, "position")}. They count on the leaderboard straight away.`);
+      go("rounds=" + events[0].date.slice(0, 4));
     };
   }
 

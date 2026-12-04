@@ -348,3 +348,19 @@ Database: `netlify/database/migrations/0012_password_reset.sql` lets the `tokens
 |---|---|---|
 | `POST /api/members/import` | organisers | `{ members: [{ row, name, email, phone, golfNzNumber, handicapIndex }], add }`: each row comes back as `{ row, status, why }` (`ready`, `name`, `member` or `problem`); with `add: true` the ready and name rows sent are added (up to 300) |
 | `POST /api/join/:token` | anyone with the join link | Now also takes over an invited member's entry with the same email |
+
+## Past results from a spreadsheet (December 2026)
+
+- **Why:** to put the club's 2026 results (before the app was used) into the app, so the leaderboard and Previous rounds have them, and to check the leaderboard against the club's own spreadsheet.
+- **The file:** `docs/2026_Rounds_import.xlsx` is the club's 2026 standings sheet (`docs/2026_Rounds.xlsx`: a Position and Points column for each event, with the course and the month above) turned into one row per player per event: **Date**, **Course**, **Event name** (empty), **Major**, **Name**, **Surname**, **Position**. Its **Events** sheet lists the events and their winners, and **Expected leaderboard** is what the app should show: each player's best 7 games from the points table, the average (÷ 7), and who has qualified (5 games). Both files are kept out of git: the repository is public.
+  - The dates are the 1st of each month, as in the standings sheet: change them in the file before importing if the real days are known.
+  - Majors were worked out from the points: North Shore, Warkworth and Wainui (every player's points are the Major column's for their place). The other six are normal events. Gemini has no results, so it isn't in the file.
+  - Players' points in the sheet all match the club's points table, and the best-7 totals match the sheet's.
+- **Previous rounds > Add past results from a spreadsheet** (organisers): choose the file. The page reads it, one event per day and course, and the server checks it. The preview shows **Events to add** (with Majors, the number of players, and courses not on the club's list), **Players who aren't members**, each with a list to choose who they are or leave them out (a member whose name is within two letters is suggested), **Already in the app** (an event on that day at that course) and **To fix in the spreadsheet**. **Add N events** adds them one at a time.
+- **What's added:** each event is a Stableford event, closed, with its round closed for everyone, and each member's position. It shows in Previous rounds and counts on the leaderboard straight away; organisers can open it to change positions. Players who aren't members are left out, as guests would be. In the 2026 file one player's name is spelt differently from the members list (the close match is suggested), and one player isn't a member (3 events): add them as a member first to include them.
+- **No member 1st:** when a guest or a non-member won (North Shore 2026 has no 1st place among members), Previous rounds and the leaderboard's event winners say "No member has 1st place".
+- **Testing it (December 2026):** after adding the 49 members from `docs/AGAMembers.xlsx` and these results on a test copy, the app's 2026 leaderboard matched the Expected leaderboard sheet for all 49 players (place, games, qualified, best-7 total and average), with the player who isn't a member left out.
+
+| Route | Who | What it does |
+|---|---|---|
+| `POST /api/rounds/import` | organisers | `{ events: [{ date, course, name, major, results: [{ row, name, place, memberId }] }], add }`: each event comes back with `existing`, `why` and its results (`status` ok, choose or problem, with `memberId`), plus the members to choose from; with `add: true` adds the events that are ready |

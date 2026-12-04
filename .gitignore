@@ -3,3 +3,8 @@ node_modules/
 .env
 # The club's member register: private, and this repository is public. Add members on the club page instead.
 docs/AGAMembers.xlsx
+# The club's results, with members' names: kept out of this public repository too. Add them on the club page.
+docs/2026_Rounds.xlsx
+docs/2026_Rounds_import.xlsx
+# Excel's lock files while a spreadsheet is open
+~$*

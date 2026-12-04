@@ -102,6 +102,15 @@ Without email, the club page gives you links to copy and share by WhatsApp or te
 
 The member list is private, and this repository is public on GitHub: keep the spreadsheet out of it. `docs/AGAMembers.xlsx` is listed in `.gitignore` so it isn't committed.
 
+### Adding past results (the 2026 club champs)
+
+1. Add the members first (above), so the results can be matched to them.
+2. Open **Previous rounds > Add past results from a spreadsheet** and choose `docs/2026_Rounds_import.xlsx`. It needs a row of headings with **Date**, **Course**, **Name** (and **Surname**) and **Position**; **Major** (Yes or No) and **Event name** are optional. Each day and course is one event.
+3. Check the list. For any player who isn't a member, choose who they are or leave them out (only members count for the club champs). Then press **Add**.
+4. The events appear in **Previous rounds** and count on the **Leaderboard** straight away. Compare it with the file's **Expected leaderboard** sheet.
+
+The dates in that file are the 1st of each month, as in the standings sheet: change them in the file first if you know the real days. The results files are kept out of GitHub too.
+
 ---
 
 ## Testing on your computer
@@ -124,7 +133,7 @@ The club page needs Netlify's local server, which runs the server code and a loc
 
 The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
 
-To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "123 passed, 0 failed".
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "127 passed, 0 failed".
 
 ---
 

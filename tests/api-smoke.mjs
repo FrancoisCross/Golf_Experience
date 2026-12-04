@@ -979,6 +979,53 @@ await step("Admin recovery needs ADMIN_RECOVERY_KEY in Netlify; with it, the adm
   expect(await admin.post("/me/password", { current: "new horse 2", password: "correct horse" }), 200); // back as it was
 });
 
+console.log("\nPast results from a spreadsheet");
+// In 2001, so no other game is on that year's leaderboard
+const past = (extra = {}) => [
+  { date: "2001-03-04", course: "wainui", major: true, results: [
+    { row: 2, name: "Fran", place: 1 }, { row: 3, name: " MIKE ", place: 2 }, { row: 4, name: "Nobody Here", place: 3, ...extra },
+    { row: 5, name: "Olivia", place: "x" }, { row: 6, name: "fran", place: 4 }, { row: 7, name: "Renee", place: 5 }] },
+  { date: "2001-04-01", course: "Formosa", results: [{ row: 8, name: "Olivia", place: 1 }] },
+  { date: "2099-01-01", course: "Formosa", results: [{ row: 9, name: "Olivia", place: 1 }] },
+  { date: "2001-03-04", course: "Wainui", results: [{ row: 10, name: "Olivia", place: 1 }] },
+  { date: "4 March", course: "Wainui", results: [{ row: 11, name: "Olivia", place: 1 }] }
+];
+let reneeId;
+await step("A member can't add past results", async () => { expect(await mem.post("/rounds/import", { events: past() }), FORBIDDEN); });
+await step("Checking past results finds the members (ignoring capitals, spaces and accents), the course, and what to fix, and adds nothing", async () => {
+  reneeId = expect(await admin.post("/members", { name: "Renée", email: "renee@example.com" }), 200).member.id;
+  const d = expect(await org.post("/rounds/import", { events: past() }), 200);
+  const [wainui, formosa, future, twice, badDate] = d.events;
+  assert.equal(wainui.course, "Wainui"); assert.ok(wainui.courseId, "Wainui is on the list of courses"); assert.equal(wainui.major, true); assert.equal(wainui.existing, null);
+  assert.deepEqual(wainui.results.map((r) => [r.row, r.status, r.memberName]),
+    [[2, "ok", "Fran"], [3, "ok", "Mike"], [4, "choose", ""], [5, "problem", ""], [6, "problem", ""], [7, "ok", "Renée"]]);
+  assert.match(wainui.results[3].why, /position/); assert.match(wainui.results[4].why, /row 2/);
+  assert.equal(formosa.courseId, null); assert.equal(formosa.why, ""); assert.equal(formosa.major, false);
+  assert.match(future.why, /hasn’t happened/); assert.match(twice.why, /another event/); assert.match(badDate.why, /date/);
+  assert.ok(d.members.some((m) => m.name === "Olivia"));
+  assert.equal(expect(await org.get("/rounds?year=2001"), 200).rounds.length, 0);
+});
+await step("Adding them makes closed Stableford events with each member's position, on the leaderboard straight away", async () => {
+  const d = expect(await org.post("/rounds/import", { events: past({ memberId: orgId }).slice(0, 2), add: true }), 200);
+  assert.equal(d.added, 2); assert.equal(d.results, 5);
+  const rounds = expect(await mem.get("/rounds?year=2001"), 200).rounds;
+  assert.deepEqual(rounds.map((r) => [r.playDate, r.course, r.major, r.format, r.status, r.roundClosed, r.members, r.given]),
+    [["2001-04-01", "Formosa", false, "stableford", "closed", true, 1, 1], ["2001-03-04", "Wainui", true, "stableford", "closed", true, 4, 4]]);
+  assert.deepEqual(rounds[1].mine, { place: 2, points: null });
+  const lb = expect(await mem.get("/leaderboard?year=2001"), 200);
+  // Olivia: 3rd in a Major (210) and 1st in a normal game (500); Fran: 1st in a Major (600); Mike: 2nd in a Major (330)
+  assert.deepEqual(lb.players.map((p) => [p.name, p.games, p.total, p.qualified]),
+    [["Olivia", 2, 710, false], ["Fran", 1, 600, false], ["Mike", 1, 330, false], ["Renée", 1, 120, false]]);
+});
+await step("The same results again are already in the app, and nothing is added twice", async () => {
+  const d = expect(await org.post("/rounds/import", { events: past({ memberId: orgId }).slice(0, 2), add: true }), 200);
+  assert.deepEqual(d.events.map((e) => !!e.existing), [true, true]); assert.equal(d.added, 0);
+  const rounds = expect(await org.get("/rounds?year=2001"), 200).rounds;
+  assert.equal(rounds.length, 2);
+  for (const r of rounds) expect(await org.del("/games/" + r.id), 200);
+  expect(await admin.del("/members/" + reneeId), 200);
+});
+
 console.log("\nRemoving a member");
 await step("The admin removes a member, with their bookings", async () => {
   expect(await admin.del("/members/" + memId), 200);

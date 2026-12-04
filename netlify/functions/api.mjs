@@ -1471,6 +1471,91 @@ route("GET", "/rounds", async ({ me, url }) => {
   });
 });
 
+// Past results from a spreadsheet the club page has read (organisers): events played before the app was used, with
+// each member's finishing position. { events: [{ date, course, name, major, results: [{ row, name, place, memberId }] }], add }
+// Each event comes back with existing (the id of an event already in the app on that day at that course: it's left out)
+// and why (what's wrong with it, if anything), and each result with status: ok (memberId is the member: the one the
+// organiser chose, else the member with that name, ignoring capitals, spaces and accents), choose (no member, or two,
+// have that name) or problem (why says what). With add true, the events that are ready are added as Stableford events,
+// closed, with their round closed for everyone and each member's position, so they count for the club champs straight
+// away. Players who aren't members are left out, as guests would be.
+const MAX_PAST_EVENTS = 100, MAX_PAST_RESULTS = 300;
+const plainName = (s) => nameKey(String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+route("POST", "/rounds/import", async ({ me, body }) => {
+  need(me, "organiser");
+  const list = body.events;
+  if (!Array.isArray(list) || !list.length) fail(400, "There are no results in the spreadsheet.");
+  if (list.length > MAX_PAST_EVENTS) fail(400, `That’s more than ${MAX_PAST_EVENTS} events. Add them in smaller groups.`);
+  const members = await db().sql`SELECT id, name FROM members ORDER BY LOWER(name), id`;
+  const byId = new Map(members.map((m) => [m.id, m])), byName = new Map();
+  for (const m of members) { const k = plainName(m.name); byName.set(k, byName.has(k) ? null : m); } // null: two members have it
+  const courses = await db().sql`SELECT id, name FROM courses`;
+  const games = await db().sql`SELECT id, course, to_char(play_date, 'YYYY-MM-DD') AS play_date FROM games WHERE status <> 'cancelled'`;
+  const today = nzToday(), keys = new Set();
+  const events = list.map((raw) => {
+    const e = raw && typeof raw === "object" ? raw : {};
+    const out = { date: "", course: "", courseId: null, name: "", major: false, existing: null, why: "", results: [] };
+    try {
+      out.date = vDate(e.date);
+      if (out.date > today) fail(400, "That date hasn’t happened yet.");
+      out.course = str(e.course, 60, "Course");
+      if (!out.course) fail(400, "Enter the course.");
+      out.name = str(e.name, 80, "Event name");
+      out.major = e.major === true;
+      if (!Array.isArray(e.results) || !e.results.length) fail(400, "Nobody played in it.");
+      if (e.results.length > MAX_PAST_RESULTS) fail(400, `That’s more than ${MAX_PAST_RESULTS} players.`);
+    } catch (x) {
+      if (!(x instanceof HttpError)) throw x;
+      out.why = x.message;
+      return out;
+    }
+    const c = courses.find((x) => x.name.toLowerCase() === out.course.toLowerCase());
+    if (c) { out.course = c.name; out.courseId = c.id; }
+    const key = out.date + "|" + out.course.toLowerCase();
+    if (keys.has(key)) { out.why = "The same day and course as another event in the list."; return out; }
+    keys.add(key);
+    const there = games.find((g) => g.play_date === out.date && g.course.toLowerCase() === out.course.toLowerCase());
+    if (there) out.existing = there.id;
+    const seen = new Map();
+    out.results = e.results.map((raw2, i) => {
+      const r = raw2 && typeof raw2 === "object" ? raw2 : {};
+      const row = Number.isInteger(r.row) && r.row > 0 ? r.row : i + 1;
+      const res = { row, name: String(r.name ?? "").trim().slice(0, 80), place: null, status: "problem", memberId: null, memberName: "", why: "" };
+      const t = String(r.place ?? "").trim();
+      if (!/^\d{1,3}$/.test(t) || +t < 1 || +t > 500) return { ...res, why: "Enter the position as a whole number, for example 3." };
+      res.place = +t;
+      let m;
+      if (r.memberId !== undefined && r.memberId !== null) {
+        m = Number.isInteger(r.memberId) ? byId.get(r.memberId) : undefined;
+        if (!m) return { ...res, why: "That member isn’t on the list any more." };
+      } else {
+        if (!res.name) return { ...res, why: "Enter the player’s name." };
+        m = byName.get(plainName(res.name));
+        if (m === null) return { ...res, status: "choose", why: "Two members have this name: choose which one played." };
+        if (!m) return { ...res, status: "choose", why: "No member has this name: choose who it is, or leave them out." };
+      }
+      if (seen.has(m.id)) return { ...res, why: `${m.name} is in this event already, at row ${seen.get(m.id)}.` };
+      seen.set(m.id, row);
+      return { ...res, status: "ok", memberId: m.id, memberName: m.name };
+    });
+    return out;
+  });
+  if (body.add !== true) return json({ events, members: members.map((m) => ({ id: m.id, name: m.name })) });
+  let added = 0, results = 0;
+  for (const e of events) {
+    const people = e.results.filter((r) => r.status === "ok").map((r) => ({ m: r.memberId, p: r.place }));
+    if (e.why || e.existing || !people.length) continue;
+    await db().sql`WITH g AS (
+        INSERT INTO games (name, major, course, course_id, play_date, format, status, round_closed_at, round_closed_by, created_by)
+        VALUES (${e.name}, ${e.major}, ${e.course}, ${e.courseId}, ${e.date}, 'stableford', 'closed', NOW(), ${me.id}, ${me.id}) RETURNING id)
+      INSERT INTO bookings (game_id, member_id, answer, place_override, round_closed_at, round_closed_by, updated_by)
+      SELECT g.id, x.m, 'yes', x.p, NOW(), ${me.id}, ${me.id} FROM g, jsonb_to_recordset(${JSON.stringify(people)}::jsonb) AS x(m INTEGER, p INTEGER)`;
+    added++;
+    results += people.length;
+  }
+  return json({ events, added, results });
+});
+
 // The club champs leaderboard for a year (?year=2026, this year if left out), and the winners of every game.
 // Only previous rounds count: games whose round an organiser has closed for everyone. In each, members are in the
 // position an organiser gave them (until any is given, placed by Stableford points, equal points sharing the higher
