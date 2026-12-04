@@ -25,6 +25,8 @@ const MAX_GUESTS = 40;              // per game
 const MAX_LINK_JOINS_PER_HOUR = 30; // people joining with the club join link
 const CLUB = "AGA";                 // the club's name, in emails
 const CHAMPS_MIN_GAMES = 5;         // club champs: games a member must play to qualify
+const BOOKING_DAYS = 30;            // members can say Yes from 30 days before an event (golf tour events any time)
+const START_DAYS_BEFORE = 1;        // the scoring app can start an event's round from the day before, at its tee time
 const CHAMPS_BEST_OF = 7;           // club champs: a member's best 7 games count, and the total is divided by 7
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
 const SCRYPT = { N: 16384, r: 8, p: 1 };
@@ -858,8 +860,21 @@ route("DELETE", "/courses/:id", async ({ me }, id) => {
 });
 
 /* ---------- Stage 2: games ---------- */
+// The moment a New Zealand date and time (HH:MM; midnight when there's none) happens, allowing for daylight saving
+function nzMoment(date, time) {
+  const [y, mo, d] = date.split("-").map(Number), [h, mi] = (time || "00:00").split(":").map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Pacific/Auckland", hourCycle: "h23", year: "numeric", month: "numeric",
+    day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  return new Date(guess - (Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - guess));
+}
+// Each game also says when its round can be started in the scoring app (startsFrom: the day before, at the tee time,
+// or from midnight when it has none) and the day members can say Yes from (bookingsOpenOn: 30 days
+// before; null for a golf tour event, which they can say Yes to any time)
 function gameOut(g) {
   return {
+    startsFrom: nzMoment(addDays(g.play_date, -START_DAYS_BEFORE), g.tee_time).toISOString(),
+    bookingsOpenOn: g.tour ? null : addDays(g.play_date, -BOOKING_DAYS),
     id: g.id, name: g.name, major: g.major, tour: g.tour, course: g.course, playDate: g.play_date, teeTime: g.tee_time, format: g.format,
     priceGameCents: g.price_game_cents, priceCartCents: g.price_cart_cents, notes: g.notes, status: g.status,
     maxPlayers: g.max_players, courseId: g.course_id ?? null, roundClosed: !!g.round_closed_at
@@ -1115,7 +1130,8 @@ route("DELETE", "/games/:id", async ({ me }, id) => {
   return json({ ok: true });
 });
 
-// A member answers for themselves while bookings are open. Paid stays as the organiser set it.
+// A member answers for themselves while bookings are open, saying Yes from 30 days before the event (any time for a
+// golf tour event). Paid stays as the organiser set it.
 // Saying No takes them out of the line-up; changing a Yes (for example adding a cart) keeps their place.
 // When the game is full (its number of players is reached), a Yes puts them on the waiting list instead
 // (answer "wait"). Someone waiting who says Yes again gets in when a spot is free and nobody is ahead of them;
@@ -1131,6 +1147,12 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   if (g.round_closed_at) fail(400, "The round has been closed, so answers can’t change now. Ask an organiser if yours needs to.");
   let answer = vAnswer(body.answer);
   const cur = (await db().sql`SELECT answer, round_closed_at FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id}`)[0];
+  // Yes opens 30 days before the event (golf tour events any time); someone already playing or waiting can still change their booking
+  const opens = g.tour ? null : addDays(g.play_date, -BOOKING_DAYS);
+  if (answer === "yes" && opens && nzToday() < opens && !(cur && (cur.answer === "yes" || cur.answer === "wait"))) {
+    const day = new Date(opens + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    fail(400, `You can say you’re playing from ${day}, ${BOOKING_DAYS} days before the event. You can say No now if you won’t be playing.`);
+  }
   if (cur && cur.round_closed_at && answer !== "yes") fail(400, "Your round is closed, so you’re down as playing. Ask an organiser if that needs to change.");
   const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'`);
   if (answer === "yes" && g.max_players !== null && !(cur && cur.answer === "yes")) {

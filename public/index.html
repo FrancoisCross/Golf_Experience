@@ -819,6 +819,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     if (g.mine && g.mine.answer === "yes") return `<span class="pill yes">${past ? "You played" : "You’re playing"}</span>`;
     if (g.mine && g.mine.answer === "wait") return `<span class="pill${past ? "" : " ask"}">Waiting list</span>`;
     if (g.mine) return '<span class="pill">Not playing</span>';
+    if (!past && g.status === "open" && yesWaits(g, today, null)) return `<span class="pill">Bookings open ${dateOf(g.bookingsOpenOn).toLocaleDateString("en-NZ", { day: "numeric", month: "short" })}</span>`;
     if (!past && g.status === "open") return '<span class="pill ask">Answer</span>';
     if (!past) return '<span class="pill warn">Bookings closed</span>';
     return "";
@@ -827,9 +828,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   const playingText = (g) => String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
   // Would a new Yes go on the waiting list? When the game is full, or others are already waiting
   const joinsWaiting = (g) => !!g.maxPlayers && (g.yesCount + g.guestCount >= g.maxPlayers || g.waitCount > 0);
-  function yesButton(answer, toWaitingList) {
+  function yesButton(answer, toWaitingList, notYet) {
     if (answer === "wait") return '<button type="button" data-ans="yes" class="waiting" aria-pressed="true">On the waiting list</button>';
-    return `<button type="button" data-ans="yes" aria-pressed="${answer === "yes"}">${answer !== "yes" && toWaitingList ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
+    return `<button type="button" data-ans="yes" aria-pressed="${answer === "yes"}"${notYet ? " disabled" : ""}>${answer !== "yes" && toWaitingList ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
   }
   // A member's own answer. When the game is full, a Yes puts them on the waiting list, and the message says so.
   // Saying No on the day, after saying Yes, takes them out of the line-up: they're asked first.
@@ -847,6 +848,14 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   }
   // Answers can't change once your own round is closed, or the round is closed for everyone
   const answerLocked = (g) => !!(g.roundClosed || (g.mine && g.mine.roundClosed));
+  // Members can say Yes from 30 days before an event (bookingsOpenOn, from the server; golf tour events any time).
+  // Someone already playing or on the waiting list can still change their booking.
+  const yesWaits = (g, today, mine) => !!g.bookingsOpenOn && today < g.bookingsOpenOn && mine !== "yes" && mine !== "wait";
+  const yesFromText = (g) => `You can say you’re playing from ${longDate(g.bookingsOpenOn)}, 30 days before the event.`;
+  // The scoring app can start an event's round from the day before, at the tee time (startsFrom, from the server)
+  const canStart = (g) => !g.startsFrom || Date.now() >= Date.parse(g.startsFrom);
+  const dayBefore = (d) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
+  const startText = (g) => `The round can be started in the scoring app from ${longDate(dayBefore(g.playDate))}${g.teeTime ? " at " + fmtTime(g.teeTime) : ""}, the day before the event.`;
   function gameCard(g, today) {
     const d = dateOf(g.playDate), past = g.playDate < today, pill = gamePill(g, today);
     const line2 = [g.name ? formatName(g) : "", fmtTime(g.teeTime), g.course, priceText(g)].filter(Boolean).join(" · ");
@@ -864,10 +873,11 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const fact =(label, value) => (value ? `<div><small>${label}</small><b>${esc(value)}</b></div>` : "");
     const when = `${d.toLocaleDateString("en-NZ", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-NZ", { month: "short" })}`;
     const more = [g.name ? formatName(g) : "", g.course, priceText(g)].filter(Boolean).join(" · ");
+    const notYet = yesWaits(g, today, mine);
     const answer = g.status === "open" && !answerLocked(g)
       ? `<div><p class="ask-h">Are you playing?</p><div class="seg" role="group" aria-label="Are you playing in ${esc(title)}?">
-          ${yesButton(mine, joinsWaiting(g))}
-          <button type="button" data-ans="no" aria-pressed="${mine === "no"}">No, not this time</button></div></div>`
+          ${yesButton(mine, joinsWaiting(g), notYet)}
+          <button type="button" data-ans="no" aria-pressed="${mine === "no"}">No, not this time</button></div>${notYet ? `<p class="small" style="margin-top:8px">${esc(yesFromText(g))}</p>` : ""}</div>`
       : `<div>${gamePill(g, today)}</div>`;
     return `<section class="nextcard" aria-labelledby="next-h">
       <p class="eyebrow">${g.playDate === today ? "Today’s event" : "Next event"}${kindTag(g)}</p>
@@ -1196,8 +1206,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add guest</button></div>
         </form>
         <p class="hint">A guest is added to this game only. They owe the same as a member, shown under Bookings and money.</p></details>
-      ${g.roundClosed ? "" : `<div class="actions" style="margin-top:14px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>
-        <a class="btn" href="scoring.html?game=${g.id}">Open the players in the scoring app</a></div>`}</section>`;
+      ${g.roundClosed ? "" : canStart(g) ? `<div class="actions" style="margin-top:14px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>
+        <a class="btn" href="scoring.html?game=${g.id}">Open the players in the scoring app</a></div>` : `<p class="hint" style="margin-top:14px">${esc(startText(g))}</p>`}</section>`;
     guestFormOpen = false;
     return html;
   }
@@ -1301,6 +1311,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const where = (g.teeTime ? fmtTime(g.teeTime) + " at " : "") + g.course;
     // A new Yes goes on the waiting list when the game is full, or others are already waiting
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
+    const notYet = yesWaits(g, d.today, mine && mine.answer);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("rounds") ? "Previous rounds" : "All events";
     const tab = back.startsWith("leaderboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds" : "games";
@@ -1321,7 +1332,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       html += `<section class="panel"><h3>${open ? "Are you playing?" : "Your booking"}</h3>`;
       if (open) {
         html += `<div class="seg" role="group" aria-label="Are you playing?">
-          ${yesButton(mine && mine.answer, toWaitingList)}
+          ${yesButton(mine && mine.answer, toWaitingList, notYet)}
           <button type="button" data-ans="no" aria-pressed="${!!(mine && mine.answer === "no")}">No, not this time</button></div>`;
         if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>`;
         if (mine && mine.answer === "wait") {
@@ -1330,7 +1341,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
           html += `<p class="owe">You’re number ${mine.waitingPlace} on the waiting list.</p>` + (canTake
             ? '<p>A spot is free, and you’re first on the waiting list.</p><div class="actions"><button type="button" class="btn btn-primary" data-ans="yes">Take the spot</button></div>'
             : `<p class="hint">If a spot comes up, an organiser can move you in${mine.waitingPlace === 1 ? ", or you can take it yourself here" : ""}.</p>`);
-        } else if ((!mine || mine.answer === "no") && toWaitingList) html += `<p class="hint">${sp.left === 0 ? "The game is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
+        } else if (notYet) html += `<p class="hint">${esc(yesFromText(g))} You can say No now if you won’t be playing.</p>`;
+        else if ((!mine || mine.answer === "no") && toWaitingList) html += `<p class="hint">${sp.left === 0 ? "The game is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
         else if (!mine) html += '<p class="hint">Let the organisers know either way.</p>';
       } else {
         html += `<p>${mine ? (mine.answer === "yes" ? "You’re playing" + (mine.cart ? ", with a cart." : ".")
@@ -1342,8 +1354,11 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         if (isPlaced(mine)) html += `<p class="owe">You’re in Match ${mine.matchNo} for ${teamSpan(mine.team)}.</p>`;
         if (mine.roundClosed) html += `<p class="owe">Your round is closed${mine.sentPoints === null ? "" : `, with ${mine.sentPoints} Stableford points sent`}. Only an organiser can reopen it, or change your answer.</p>`;
         // Two ways into the scoring app: straight to the scores, or the groups first (not for a previous round)
-        if (!g.roundClosed) html += `<div class="actions" style="margin-top:12px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>` +
+        if (!g.roundClosed && canStart(g)) html += `<div class="actions" style="margin-top:12px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>` +
           (d.bookings ? '<button type="button" class="btn" data-act="tolineup">Set up the groups</button>' : `<a class="btn" href="scoring.html?game=${g.id}">See the players</a>`) + "</div>";
+        // Before the day before: no way into the scoring app yet (organisers can still set up the groups here)
+        else if (!g.roundClosed) html += `<div class="actions" style="margin-top:12px"><button type="button" class="btn btn-primary" disabled>Start round</button>` +
+          (d.bookings ? '<button type="button" class="btn" data-act="tolineup">Set up the groups</button>' : "") + `</div><p class="hint">${esc(startText(g))}</p>`;
       }
       html += "</section>";
     }

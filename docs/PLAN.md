@@ -132,7 +132,7 @@ The exact tables are in `netlify/database/migrations/0001_members.sql`.
 An organiser creates a game with an optional name (such as "Club Champs"; without one the game is shown by its format), the course (Wainui unless changed), date between 2000 and 2100, optional tee time, game format (one of the scoring app's 19), NZ$ per game, NZ$ per cart, and notes. A game is **open** (members can answer), **closed** (only organisers can change answers) or **cancelled**. Organisers can edit or delete a game.
 
 ### Bookings
-- A member answers **Yes** or **No** while the game is open and not yet played. A Yes can ask for a cart.
+- A member answers **Yes** or **No** while the game is open and not yet played. A Yes can ask for a cart. Yes opens 30 days before the game (golf tour events any time): see "When members can say Yes, and when a round can start" below.
 - A Yes owes the game price, plus the cart price with a cart. A No owes nothing and drops the cart.
 - The organiser sees every member's answer (or no answer), can change anyone's answer and cart even after bookings close, and ticks **Paid**. Money is tracked only, not paid online.
 - When a member changes their own answer, a Paid tick stays.
@@ -364,3 +364,15 @@ Database: `netlify/database/migrations/0012_password_reset.sql` lets the `tokens
 | Route | Who | What it does |
 |---|---|---|
 | `POST /api/rounds/import` | organisers | `{ events: [{ date, course, name, major, results: [{ row, name, place, memberId }] }], add }`: each event comes back with `existing`, `why` and its results (`status` ok, choose or problem, with `memberId`), plus the members to choose from; with `add: true` adds the events that are ready |
+
+## When members can say Yes, and when a round can start (December 2026)
+
+- **Saying Yes opens 30 days before an event.** Before then a member's Yes button is switched off, with "You can say you're playing from (day), 30 days before the event. You can say No now if you won't be playing." The Events list and the year calendar show a **Bookings open (day)** pill instead of Answer. Golf tour events can be said Yes to any time. Members can say No any time.
+  - Organisers can still put anyone in (or move them off the waiting list) before then.
+  - Someone already playing (for example put in by an organiser) or on the waiting list can still change their booking, such as asking for a cart.
+  - Joining the waiting list counts as saying Yes, so it opens at the same time.
+- **A round can be started from the day before, at the tee time** (New Zealand time, allowing for daylight saving), or from midnight the day before when the event has no tee time. Before then:
+  - The club page shows **Start round** switched off, with "The round can be started in the scoring app from (day) at (time), the day before the event." Organisers can still set up the groups.
+  - The scoring app's club games show Start round switched off, with when it opens; for members **See the players** goes to the event on the club page. Opening the scoring app straight from a link to the event says when it can start and stays on the Game screen.
+  - An event already loaded on the phone carries on as before.
+- **How it works:** the server sends each event's `bookingsOpenOn` (a date; null for golf tour events) and `startsFrom` (a moment in time), and refuses a member's own Yes before `bookingsOpenOn`. Both pages use these, so the rules are in one place (`BOOKING_DAYS` and `START_DAYS_BEFORE` at the top of `api.mjs`).

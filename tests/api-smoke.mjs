@@ -979,6 +979,31 @@ await step("Admin recovery needs ADMIN_RECOVERY_KEY in Netlify; with it, the adm
   expect(await admin.post("/me/password", { current: "new horse 2", password: "correct horse" }), 200); // back as it was
 });
 
+console.log("\nWhen members can say Yes, and when a round can start");
+await step("A member can say Yes from 30 days before an event, No any time, and Yes to a golf tour event any time", async () => {
+  const far = expect(await org.post("/games", { playDate: nzDate(40), teeTime: "08:30", format: "stableford" }), 200).game;
+  assert.equal(far.bookingsOpenOn, nzDate(10));
+  assert.match(expect(await mem.put(`/games/${far.id}/booking`, { answer: "yes" }), 400).error, /30 days before/);
+  expect(await mem.put(`/games/${far.id}/booking`, { answer: "no" }), 200);
+  expect(await org.put(`/games/${far.id}/bookings/${memId}`, { answer: "yes" }), 200); // an organiser can still put them in
+  expect(await mem.put(`/games/${far.id}/booking`, { answer: "yes", cart: true }), 200); // already playing: they can change it
+  const tour = expect(await org.post("/games", { playDate: nzDate(40), format: "stableford", tour: true }), 200).game;
+  assert.equal(tour.bookingsOpenOn, null);
+  expect(await mem.put(`/games/${tour.id}/booking`, { answer: "yes" }), 200);
+  const soon = expect(await org.post("/games", { playDate: nzDate(30), format: "stableford" }), 200).game;
+  expect(await mem.put(`/games/${soon.id}/booking`, { answer: "yes" }), 200); // exactly 30 days before
+  for (const id of [far.id, tour.id, soon.id]) expect(await org.del("/games/" + id), 200);
+});
+await step("Each event says when its round can be started: the day before, at the tee time, New Zealand time", async () => {
+  const summer = expect(await org.post("/games", { playDate: "2030-12-14", teeTime: "08:30", format: "stableford" }), 200).game;
+  assert.equal(summer.startsFrom, "2030-12-12T19:30:00.000Z"); // 8:30 am on Friday 13 December, in daylight saving
+  const winter = expect(await org.post("/games", { playDate: "2030-07-13", format: "stableford" }), 200).game;
+  assert.equal(winter.startsFrom, "2030-07-11T12:00:00.000Z"); // from midnight on Friday 12 July: there's no tee time
+  const change = expect(await org.post("/games", { playDate: "2030-04-07", teeTime: "07:00", format: "stableford" }), 200).game;
+  assert.equal(change.startsFrom, "2030-04-05T18:00:00.000Z"); // 7 am on Saturday 6 April, the day before daylight saving ends
+  for (const id of [summer.id, winter.id, change.id]) expect(await org.del("/games/" + id), 200);
+});
+
 console.log("\nPast results from a spreadsheet");
 // In 2001, so no other game is on that year's leaderboard
 const past = (extra = {}) => [

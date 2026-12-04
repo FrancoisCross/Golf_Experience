@@ -2129,6 +2129,11 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         check("Gus (+0.4 from Tee 59) gets a course handicap of +3", fmtCH(courseHandicap(playerOf("g2"))), "+3");
         check("A named club game is called by its name", clubLabel({ name: "Club Champs", playDate: "2026-12-12" }), "Club Champs on " + clubDate("2026-12-12"));
         check("A club game without a name is called by its date", clubLabel({ name: "", playDate: "2026-12-12" }), "the club game on " + clubDate("2026-12-12"));
+        // The club says when a round can start: the day before, at the tee time (8:30 am NZ on 11 December is 19:30 UTC on the 10th)
+        check("A club game’s round can’t start a minute before the day before, at the tee time", clubNotYet({ startsFrom: "2026-12-10T19:30:00.000Z" }, Date.parse("2026-12-10T19:29:00Z")), true);
+        check("…and it can from then on", clubNotYet({ startsFrom: "2026-12-10T19:30:00.000Z" }, Date.parse("2026-12-10T19:30:00Z")), false);
+        check("It says when it opens", clubStartWhen({ playDate: "2026-12-12", teeTime: "08:30" }), clubDate("2026-12-11") + " at 8:30 am");
+        check("…or just the day, without a tee time", clubStartWhen({ playDate: "2026-12-12", teeTime: "" }), clubDate("2026-12-11"));
         // Everyone who said Yes is added. 2 scores to count is 2 a side. Ann is already Blue in match 1. Then, in order:
         // Bob to Red (Blue 1, Red 0), Cat to Blue (1 each), Dan to Red (Blue 2, Red 1): match 1 is full.
         // Eve to Blue in a new match 2 and Fay to Red there. Fay is the phone's owner, so it opens at match 2.
@@ -2386,13 +2391,17 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         (clubList.organiser ? "Set up the groups opens the game’s line-up on the club page, with the random draw." : "See the players shows the matches first.") + "</p>" +
         clubList.games.map(function (g) {
           var id = +g.id, loaded = !!(state.club && state.club.id === g.id), n = g.yesCount + g.guestCount, off = busy && !loaded ? " disabled" : "";
+          // Before the day before, the round can't start, and members see the players on the club page instead
+          var notYet = !loaded && clubNotYet(g, Date.now());
           var facts = clubDate(g.playDate) + (g.playDate === clubList.today ? " (today)" : "") + " · " + n + (n === 1 ? " player" : " players") + (loaded ? " · on this phone" : "");
           return '<div class="cgame"><div><b>' + esc(g.name || (GAME_BY[g.format] ? GAME_BY[g.format].name : g.format)) + "</b>" + (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") +
             "<small>" + esc(facts) + '</small></div><div class="cg-acts">' +
-            '<button type="button" class="btn btn-primary" data-club="' + id + '" data-go="scores"' + off + ">" + (loaded && anyScores() ? "Continue round" : "Start round") + "</button>" +
+            '<button type="button" class="btn btn-primary" data-club="' + id + '" data-go="scores"' + (off || (notYet ? " disabled" : "")) + ">" + (loaded && anyScores() ? "Continue round" : "Start round") + "</button>" +
             (clubList.organiser ? '<a class="btn" href="./#lineup=' + id + '">Set up the groups</a>'
+              : notYet ? '<a class="btn" href="./#game=' + id + '">See the players</a>'
               : '<button type="button" class="btn" data-club="' + id + '" data-go="players"' + off + ">" + (loaded ? "Update players" : "See the players") + "</button>") +
-            "</div>" + (off ? '<span class="busy">You have a round open in ' + esc(roundLabel()) + ". Finish it, or end it, before starting this one.</span>" : "") + "</div>";
+            "</div>" + (off ? '<span class="busy">You have a round open in ' + esc(roundLabel()) + ". Finish it, or end it, before starting this one.</span>"
+              : notYet ? '<span class="busy">Start round opens on ' + esc(clubStartWhen(g)) + ", the day before.</span>" : "") + "</div>";
         }).join("");
     }
     el.innerHTML = html;
@@ -2496,6 +2505,10 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function clubDate(d) {
     try { return new Date(d + "T12:00:00").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }); } catch (e) { return String(d); }
   }
+  // A club game's round can be started from the day before, at its tee time (startsFrom, from the club server)
+  function clubNotYet(game, now) { return !!game.startsFrom && now < Date.parse(game.startsFrom); }
+  function clubTime(t) { var p = String(t).split(":"), h = +p[0]; return (h % 12 || 12) + ":" + p[1] + (h < 12 ? " am" : " pm"); }
+  function clubStartWhen(game) { return clubDate(shiftDate(game.playDate, -1)) + (game.teeTime ? " at " + clubTime(game.teeTime) : ""); }
   // How a club game is described: by its name when it has one, otherwise by its date
   function clubLabel(game) {
     return (game.name ? game.name + " on " : "the club game on ") + clubDate(game.playDate);
@@ -2524,6 +2537,12 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       throw e;
     }).then(function (d) {
       var label = clubLabel(d.game), same = !!(state.club && state.club.id === d.game.id), scores = anyScores();
+      if (!same && clubNotYet(d.game, Date.now())) {
+        history.replaceState(null, "", location.pathname + "#game");
+        clubNote("You can start " + esc(label) + " from " + esc(clubStartWhen(d.game)) + ", the day before. Until then, see the players on the <a href=\"./#game=" + d.game.id + "\">club page</a>.");
+        show();
+        return;
+      }
       var card = d.course && d.course.tees && d.course.tees.length ? cardFromCourse(d.course) : null;
       // Scoring that has started keeps its game, so players are placed for that game's team size
       var r = rosterFromLineup(d.players, same && scores ? state.game : d.game.format, card);
