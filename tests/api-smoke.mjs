@@ -923,6 +923,90 @@ await step("Reopening the round stops results changing and leaves the leaderboar
   for (const id of [roundId, soonId]) expect(await org.del("/games/" + id), 200);
 });
 
+console.log("\nMembership, tee times and countbacks");
+await step("Organisers set each member's membership: full member to start with, waiting to join or guest member", async () => {
+  assert.ok(expect(await org.get("/members"), 200).members.every((m) => m.membership === "full"), "everyone starts as a full member");
+  assert.equal(expect(await org.patch("/members/" + memId, { membership: "waiting" }), 200).member.membership, "waiting");
+  for (const bad of ["Full", "", null, 1, "visitor"]) expect(await org.patch("/members/" + memId, { membership: bad }), 400);
+  expect(await mem.patch("/members/" + memId, { membership: "full" }), FORBIDDEN);
+  expect(await mem.put("/me", { membership: "full" }), 200); // a member can't change their own: it's ignored
+  assert.equal(expect(await mem.get("/me"), 200).me.membership, "waiting");
+  const gus = expect(await org.post("/members", { name: "Gus Guest", email: "gus@example.com", membership: "guest", sendEmail: false }), 200).member;
+  assert.equal(gus.membership, "guest");
+  expect(await org.post("/members", { name: "Bad Kind", email: "bad@example.com", membership: "visitor", sendEmail: false }), 400);
+  expect(await admin.del("/members/" + gus.id), 200);
+  expect(await org.patch("/members/" + memId, { membership: "full" }), 200);
+});
+await step("Events tee off from 6:00 am to 5:00 pm", async () => {
+  for (const bad of ["05:55", "17:05", "23:00", "00:00"]) expect(await org.post("/games", { playDate: nzDate(5), teeTime: bad, format: "stableford" }), 400);
+  const early = expect(await org.post("/games", { playDate: nzDate(5), teeTime: "06:00", format: "stableford" }), 200).game;
+  const late = expect(await org.post("/games", { playDate: nzDate(5), teeTime: "17:00", format: "stableford" }), 200).game;
+  expect(await org.patch("/games/" + early.id, { teeTime: "05:30" }), 400);
+  expect(await org.patch("/games/" + early.id, { name: "Early", teeTime: "06:00" }), 200);
+  expect(await org.patch("/games/" + early.id, { teeTime: "" }), 200); // no tee time is fine
+  for (const g of [early, late]) expect(await org.del("/games/" + g.id), 200);
+});
+await step("An event plays from one tee unless a player's tee is changed in the line-up, and can add singles match play", async () => {
+  const courses = expect(await org.get("/courses"), 200).courses;
+  const wainui = courses.find((c) => c.name === "Wainui"), other = courses.find((c) => c.name !== "Wainui" && c.tees.length);
+  assert.ok(wainui && other, "Wainui and another course are on the list");
+  const plain = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford" }), 200).game;
+  assert.deepEqual([plain.tee, plain.matchPlay], ["", false], "left out: each player's usual tee, and no singles");
+  const g = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford", courseId: wainui.id, tee: "50W", matchPlay: true }), 200).game;
+  assert.deepEqual([g.tee, g.matchPlay], ["50W", true]);
+  expect(await org.post("/games", { playDate: nzDate(3), format: "stableford", courseId: wainui.id, tee: "XX" }), 400);
+  expect(await org.post("/games", { playDate: nzDate(3), format: "stableford", matchPlay: "yes" }), 400);
+  const usual = expect(await org.get("/members"), 200).members.find((m) => m.id === memId).defaultTee;
+  expect(await org.patch("/members/" + memId, { defaultTee: "65" }), 200);
+  expect(await org.put(`/games/${g.id}/bookings/${memId}`, { answer: "yes" }), 200);
+  expect(await org.put(`/games/${g.id}/bookings/${orgId}`, { answer: "yes" }), 200);
+  expect(await org.put(`/games/${g.id}/bookings/${orgId}`, { tee: "55" }), 200);
+  const gst = expect(await org.post(`/games/${g.id}/guests`, { name: "Tee guest" }), 200).guest;
+  let l = expect(await org.get(`/games/${g.id}/lineup`), 200);
+  const teeOf = (key) => l.players.find((p) => p.key === key).tee;
+  assert.deepEqual([teeOf("m" + memId), teeOf("m" + orgId), teeOf("g" + gst.id)], ["50W", "55", "50W"], "the event's tee (not Mike's usual 65), Olivia's own tee, and the guest on the event's tee");
+  assert.deepEqual([l.game.tee, l.game.matchPlay], ["50W", true], "the scoring app gets the event's tee and singles");
+  // Another course has other tees: the event's tee goes back to empty unless one is sent
+  assert.equal(expect(await org.patch("/games/" + g.id, { courseId: other.id }), 200).game.tee, "");
+  assert.equal(expect(await org.patch("/games/" + g.id, { tee: other.tees[0].id }), 200).game.tee, other.tees[0].id);
+  expect(await org.patch("/games/" + g.id, { tee: "not a tee" }), 400);
+  assert.equal(expect(await org.patch("/games/" + g.id, { name: "Renamed" }), 200).game.tee, other.tees[0].id, "left out, the tee stays");
+  assert.equal(expect(await org.patch("/games/" + g.id, { matchPlay: false }), 200).game.matchPlay, false);
+  expect(await org.patch("/members/" + memId, { defaultTee: usual || "" }), 200);
+  for (const id of [plain.id, g.id]) expect(await org.del("/games/" + id), 200);
+});
+await step("Players level on points are placed on a countback of the cards the phones sent: the last 9, 6, 3 and last hole", async () => {
+  const gid = expect(await org.post("/games", { name: "Countback day", playDate: nzDate(0), format: "stableford" }), 200).game.id;
+  for (const who of [orgId, adminId, memId]) expect(await org.put(`/games/${gid}/bookings/${who}`, { answer: "yes" }), 200);
+  const closeHp = (key, hp) => org.post(`/games/${gid}/rounds/${key}/close`, { holes: card(), points: 36, holePoints: hp });
+  for (const bad of [Array(18).fill(1), Array(17).fill(2), [...Array(16).fill(2), 6, -2], [...Array(16).fill(2), 2.5, 1.5], "2,2", [...Array(17).fill(2), "2"]]) {
+    expect(await closeHp("m" + orgId, bad), 400);
+  }
+  // All on 36 points. Olivia: 1 on hole 1 and 3 on the last (last 9: 19). Fran: 2 on every hole (18). Mike: 3 on hole 1 and 1 on hole 10 (17).
+  expect(await closeHp("m" + orgId, [1, ...Array(16).fill(2), 3]), 200);
+  expect(await closeHp("m" + adminId, Array(18).fill(2)), 200);
+  expect(await closeHp("m" + memId, [3, ...Array(8).fill(2), 1, ...Array(8).fill(2)]), 200);
+  expect(await org.post(`/games/${gid}/close-round`), 200);
+  let o = expect(await org.get("/games/" + gid), 200);
+  assert.deepEqual(o.results.map((r) => [r.name, r.points, r.place, r.onCountback]), [["Olivia", 36, 1, true], ["Fran", 36, 2, true], ["Mike", 36, 3, true]]);
+  assert.deepEqual(o.bookings.filter((b) => b.answer === "yes").map((b) => [b.name, b.countback]), [["Fran", [18, 12, 6, 2]], ["Mike", [17, 12, 6, 2]], ["Olivia", [19, 13, 7, 3]]]);
+  assert.ok(!("hole_points" in o.results[0]) && !("cb" in o.results[0]), "the cards' points stay on the server");
+  assert.deepEqual(expect(await mem.get("/rounds"), 200).rounds.find((g) => g.id === gid).winners, ["Olivia"]);
+  assert.deepEqual(expect(await mem.get("/leaderboard"), 200).games.find((g) => g.id === gid).winners, ["Olivia"]);
+  // Points changed by an organiser no longer match the card, so there's no countback for them: Mike on 36 is now alone
+  expect(await org.put(`/games/${gid}/results`, { points: { ["m" + adminId]: 35 } }), 200);
+  o = expect(await org.get("/games/" + gid), 200);
+  assert.deepEqual(o.results.map((r) => [r.name, r.place]), [["Olivia", 1], ["Mike", 2], ["Fran", 3]]);
+  expect(await org.put(`/games/${gid}/results`, { points: { ["m" + adminId]: 36 } }), 200);
+  // A card closed without the points on each hole (an older phone): nobody on those points is split, so all three share 1st
+  expect(await org.post(`/games/${gid}/rounds/m${memId}/reopen`), 200);
+  expect(await org.post(`/games/${gid}/rounds/m${memId}/close`, { holes: card(), points: 36 }), 200);
+  o = expect(await org.get("/games/" + gid), 200);
+  assert.deepEqual(o.results.map((r) => [r.name, r.place, r.onCountback]), [["Fran", 1, false], ["Mike", 1, false], ["Olivia", 1, false]]);
+  assert.equal(o.bookings.find((b) => b.memberId === memId).countback, null);
+  expect(await org.del("/games/" + gid), 200);
+});
+
 console.log("\nMy details");
 await step("A member updates their own handicap and tee", async () => {
   const d = expect(await mem.put("/me", { handicapIndex: "+1.2", defaultTee: "65" }), 200);

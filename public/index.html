@@ -217,6 +217,16 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .lp-ctl .btn { min-height: 36px; padding: 4px 10px; }
 .lp > form { grid-column: 1 / -1; }
 @media (max-width: 560px) { .lp { grid-template-columns: 1fr; } .lp-ctl { justify-content: flex-start; } }
+.pill.cart { background: var(--flag-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--flag); }
+/* Dragging players in the line-up (computers only: phones use the Match and team list) */
+.lp[draggable="true"] { cursor: grab; }
+.lp .grip { color: var(--muted); margin-right: 6px; letter-spacing: -3px; user-select: none; }
+.lp.dragging { opacity: 0.45; }
+.lp.over { outline: 2px dashed var(--green); outline-offset: -2px; background: var(--green-soft); }
+.dz { min-height: 4px; border-radius: 10px; }
+.dz-empty { margin: 6px 0; padding: 10px; border: 2px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 0.9rem; text-align: center; }
+.dz.over .dz-empty { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+.dz-new { margin-top: 16px; }
 .mline { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 4px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .mline:first-child { border-top: none; padding-top: 0; }
 .mline small { color: var(--muted); }
@@ -368,6 +378,11 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   const TEES = [["65", "Tee 65"], ["59", "Tee 59"], ["55", "Tee 55"], ["50W", "Tee 50 (W)"], ["45W", "Tee 45 (W)"]];
   const TEE_NAME = Object.fromEntries(TEES);
   const ROLE_NAME = { admin: "Admin", organiser: "Organiser", member: "Member" };
+  // The kind of membership, set by organisers on Members (it doesn't change anything else in the app)
+  const MEMBERSHIPS = [["full", "Full member"], ["waiting", "Waiting to join"], ["guest", "Guest member"]];
+  const MEMBERSHIP_NAME = Object.fromEntries(MEMBERSHIPS);
+  const MEMBERSHIP_COUNT = { full: ["full member", "full members"], waiting: ["waiting to join", "waiting to join"], guest: ["guest member", "guest members"] };
+  const membershipSelect = (value) => select("Membership", "membership", MEMBERSHIPS, value || "full", "A full member, on the waiting list to join the club, or a guest member");
 
   const view = document.getElementById("view");
   let status = null;        // { needsSetup, me, emailEnabled } from /api/status
@@ -789,7 +804,10 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   }
 
   /* ---------- Events (games; the address is still #games) ---------- */
-  const formatName = (g) => FORMAT_NAME[g.format] || g.format;
+  // The individual games (team totals): an event can add singles match play to them (matchPlay)
+  const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
+  const hasSingles = (g) => !!g.matchPlay && IND_FORMATS.includes(g.format);
+  const formatName = (g) => (FORMAT_NAME[g.format] || g.format) + (hasSingles(g) ? " + singles match play" : "");
   const gameTitle = (g) => g.name || formatName(g);
   const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "");
   const listText = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
@@ -1135,7 +1153,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   // What members see: who's playing, by match once the organiser has placed them
   function lineupForMembers(going) {
     if (!going.length) return '<p class="empty">Nobody yet.</p>';
-    const name = (p) => esc(p.name) + (p.guest ? " <small>guest</small>" : "") + (p.cart ? " <small>cart</small>" : "");
+    const name = (p) => esc(p.name) + (p.guest ? " <small>guest</small>" : "") + (p.cart ? ' <span class="pill cart">Cart</span>' : "");
     const ms = matchesOf(going), rest = going.filter((p) => !isPlaced(p));
     if (!ms.length) return `<ul class="names">${going.map((p) => `<li>${name(p)}</li>`).join("")}</ul>`;
     return ms.map((mt) => `<div class="mline"><b>Match ${mt.m}</b><div>` +
@@ -1146,7 +1164,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   // Everyone playing in a game, for organisers: members who said Yes, then guests. key is "m12" for member 12, "g3" for guest 3.
   const playingIn = (d) => [
     ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, tee: r.tee,
-      defaultTee: r.defaultTee, handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position })),
+      defaultTee: r.defaultTee, handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, countback: r.countback })),
     ...d.guests.map((x) => ({ key: "g" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, tee: x.tee,
       handicapIndex: x.handicapIndex, cart: x.cart, points: x.points, closed: x.roundClosed, sent: x.sentPoints, position: null }))
   ];
@@ -1169,40 +1187,50 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       return o;
     };
     // The empty choice: a member's usual tee when this course has it, else the course's usual tee
-    const unset = (p) => (!p.guest && teeName[p.defaultTee] ? `Usual tee (${teeName[p.defaultTee]})` : usualName ? `Course’s usual tee (${usualName})` : p.guest ? "Tee not set" : "Usual tee");
+    const unset = (p) => (teeName[g.tee] ? `Event tee (${teeName[g.tee]})` : !p.guest && teeName[p.defaultTee] ? `Usual tee (${teeName[p.defaultTee]})` : usualName ? `Course’s usual tee (${usualName})` : p.guest ? "Tee not set" : "Usual tee");
     const teeOptions = (p) => `<option value=""${p.tee ? "" : " selected"}>${esc(unset(p))}</option>` +
       tees.map(([v, l]) => `<option value="${esc(v)}"${p.tee === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+    // On a computer (a mouse), players can also be dragged: onto a team, or onto another player to swap them
+    const canDrag = matchMedia("(hover: hover) and (pointer: fine)").matches;
     const row = (p) => {
       if (p.guest && editGuest === p.id) {
         return `<div class="lp" data-team="${p.team}"><form class="form" id="gEdit" data-keep>
           <div class="row2">${input("Guest’s name", "name", p.name, 'required maxlength="80" autocomplete="off"')}${input("Handicap Index", "handicapIndex", p.handicapIndex, 'inputmode="decimal" maxlength="6" autocomplete="off"', "For example 12.4, or +2.1")}</div>
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save guest</button><button type="button" class="btn" data-gcancel="1">Cancel</button></div></form></div>`;
       }
-      const facts = [p.handicapIndex ? "Index " + p.handicapIndex : "No Handicap Index", p.cart ? "cart" : ""].filter(Boolean).join(" · ");
-      return `<div class="lp" data-team="${p.team}"><div><b>${esc(p.name)}</b>${p.guest ? ' <span class="pill">Guest</span>' : ""}<small>${esc(facts)}</small></div>
+      const facts = p.handicapIndex ? "Index " + p.handicapIndex : "No Handicap Index";
+      return `<div class="lp" data-team="${p.team}" data-key="${p.key}"${canDrag ? ' draggable="true"' : ""}><div>${canDrag ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ""}<b>${esc(p.name)}</b>` +
+        `${p.guest ? ' <span class="pill">Guest</span>' : ""}${p.cart ? ' <span class="pill cart">Cart</span>' : ""}<small>${esc(facts)}</small></div>
         <div class="lp-ctl"><select data-place="${p.key}" aria-label="Match and team for ${esc(p.name)}">${placeOptions(p)}</select>
           <select data-tee="${p.key}" aria-label="Tee for ${esc(p.name)}">${teeOptions(p)}</select>
           ${p.guest ? `<button type="button" class="btn" data-gedit="${p.id}">Edit</button><button type="button" class="btn danger" data-gdel="${p.id}" data-name="${esc(p.name)}">Remove</button>` : ""}</div></div>`;
     };
     const ms = matchesOf(players), rest = players.filter((p) => !isPlaced(p));
-    let html = `<section class="panel" id="lineup"><h3>Line-up (${players.length} playing)</h3>
+    // Somewhere to drop players: a team in a match ("2-blue"), or "" for not in a match
+    const zone = (place, empty, list) => `<div class="dz" data-drop="${place}">` + (list.length ? list.map(row).join("") : canDrag ? `<p class="dz-empty">${esc(empty)}</p>` : "") + "</div>";
+    const carts = players.filter((p) => p.cart).length;
+    let html = `<section class="panel" id="lineup"><h3>Line-up (${players.length} playing${carts ? `, ${plural(carts, "cart")}` : ""})</h3>
       <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. Matches tee off in order, Match 1 first: use ↑ and ↓ to change the order.
-        Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
+        ${canDrag && players.length ? "You can also drag a player onto a team, or onto another player to swap them. " : ""}Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
     if (players.length >= 2) html += `<div class="actions"><button type="button" class="btn btn-primary" data-act="draw">Random draw</button></div>
       <p class="hint">Puts everyone playing into ${GROUP_WORD[drawSide(g.format)]}, at random. Players who asked for a cart are paired up as partners. You can move anyone afterwards.</p>`;
     if (!players.length) html += '<p class="empty">Nobody is playing yet. Members appear here when they say Yes, and you can add guests below.</p>';
-    if (rest.length) html += `<div class="mhead"><h4>Not in a match yet (${rest.length})</h4></div>` + rest.map(row).join("");
+    if (rest.length || (canDrag && ms.length)) html += `<div class="mhead"><h4>Not in a match yet (${rest.length})</h4></div>` + zone("", "Drag a player here to take them out of their match", rest);
     ms.forEach((mt, i) => {
       const why = sideProblem(mt, g.format);
       const up = i ? `<button type="button" class="btn" data-swap="${ms[i - 1].m}-${mt.m}" aria-label="Move match ${mt.m} earlier">↑</button>` : "";
       const down = i < ms.length - 1 ? `<button type="button" class="btn" data-swap="${mt.m}-${ms[i + 1].m}" aria-label="Move match ${mt.m} later">↓</button>` : "";
-      html += `<div class="mhead"><h4>Match ${mt.m}</h4><span class="${why ? "bad" : "count"}">${why || mt.blue.length + " v " + mt.red.length}</span>` +
-        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + "</div>" + mt.blue.concat(mt.red).map(row).join("");
+      const mc = mt.blue.concat(mt.red).filter((p) => p.cart).length;
+      html += `<div class="mhead"><h4>Match ${mt.m}</h4><span class="${why ? "bad" : "count"}">${why || mt.blue.length + " v " + mt.red.length}${mc ? ` · ${plural(mc, "cart")}` : ""}</span>` +
+        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + "</div>" + zone(`${mt.m}-blue`, "Drag a player here for Blue", mt.blue) + zone(`${mt.m}-red`, "Drag a player here for Red", mt.red);
     });
+    // A new match to drag players into: the first match number not used yet
+    const free = Array.from({ length: MAX_MATCHES }, (_, i) => i + 1).find((m) => !ms.some((x) => x.m === m));
+    if (canDrag && players.length && free) html += `<div class="dz dz-new" data-drop="${free}-blue"><p class="dz-empty">Drag a player here to start Match ${free}</p></div>`;
     html += `<details class="addbox" style="margin-top:16px"${guestFormOpen || !players.length ? " open" : ""}><summary>Add a guest</summary>
         <form class="form" id="guestForm" data-keep>
           <div class="row2">${input("Guest’s name", "name", "", 'required maxlength="80" autocomplete="off"')}${input("Handicap Index", "handicapIndex", "", 'inputmode="decimal" maxlength="6" autocomplete="off"', "Optional. For example 12.4, or +2.1")}</div>
-          <div class="row2">${d.course ? select("Tee", "tee", [["", `Course’s usual tee (${usualName})`]].concat(tees), "") : select("Tee", "tee", [["", "Tee not set"]].concat(TEES), "59")}<label class="check"><input type="checkbox" name="cart"> Wants a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label></div>
+          <div class="row2">${teeName[g.tee] ? select("Tee", "tee", [["", `Event tee (${teeName[g.tee]})`]].concat(tees), "") : d.course ? select("Tee", "tee", [["", `Course’s usual tee (${usualName})`]].concat(tees), "") : select("Tee", "tee", [["", "Tee not set"]].concat(TEES), "59")}<label class="check"><input type="checkbox" name="cart"> Wants a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label></div>
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add guest</button></div>
         </form>
         <p class="hint">A guest is added to this game only. They owe the same as a member, shown under Bookings and money.</p></details>
@@ -1222,6 +1250,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       res.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, res)}</td>
         <td>${esc(r.name)}${r.guest ? ' <span class="pill">Guest</span>' : ""}</td><td class="n"><b>${r.points === null ? "–" : r.points}</b></td>
         ${champs ? `<td class="n">${r.champs === null ? "–" : fmtPts(r.champs)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>" +
+      (res.some((r) => r.onCountback && !r.placeSet) ? '<p class="hint">Players on the same points are placed on a countback: the most points on the last 9 holes, then the last 6, the last 3 and the last hole.</p>' : "") +
       (res.some((r) => r.guest) ? '<p class="hint">Guests are shown with their points, but only members get a position, win or go on the leaderboard.</p>' : "");
   }
 
@@ -1252,11 +1281,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     // points. A position given (saved, or chosen here) stays put; the others follow the points as they're typed.
     const members = players.filter((p) => !p.guest), guests = players.filter((p) => p.guest), n = members.length;
     const given = members.filter((p) => p.position !== null).length;
-    const byPoints = placesFrom(members.map((x) => x.points));
+    const byPoints = placesFrom(members.map((x) => x.points), members.map((x) => (x.points !== null && x.points === x.sent ? x.countback : null)));
     const posOf = (p) => (p.position !== null ? p.position : byPoints[members.indexOf(p)]);
     const sentNote = (p) => (p.sent !== null && p.sent !== p.points ? `<small>Phone sent ${p.sent}</small>` : "");
     const ptsCell = (p) => `<input name="pts_${p.key}" value="${p.points === null ? "" : p.points}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Stableford points for ${esc(p.name)}">`;
-    const posCell = (p) => `<select name="pos_${p.key}"${p.position !== null ? " data-touched" : ""} aria-label="Position for ${esc(p.name)}"><option value="">–</option>` +
+    // data-cb: the countback on the card the phone sent (last 9, 6, 3 and 1), used while the points are the card's
+    const posCell = (p) => `<select name="pos_${p.key}"${p.position !== null ? " data-touched" : ""} data-sent="${p.sent === null ? "" : p.sent}" data-cb="${p.countback ? p.countback.join(",") : ""}" aria-label="Position for ${esc(p.name)}"><option value="">–</option>` +
       Array.from({ length: n }, (_, i) => i + 1).map((k) => `<option value="${k}"${posOf(p) === k ? " selected" : ""}>${k}${placeSuffix(k)}</option>`).join("") + "</select>";
     const todo = n > 0 && given < n;
     html += `<p class="hint" style="margin-top:0">The round is closed, so this is a <a href="#rounds">previous round</a>. ` +
@@ -1265,8 +1295,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         : "Every member who played has their position, and it earns their club champs points.") + "</p>";
     if (!todo) html += resultsTable(d);
     html += `<details class="addbox" style="margin-top:12px"${todo ? " open" : ""}><summary>${todo ? "Give the positions" : "Change the positions or points"}</summary>
-      <form class="form" id="resForm" data-keep><p class="hint" style="margin:0">The positions start from the Stableford points (players on the same points share the higher place), and follow the points as you type them.
-        Change any position after a countback, or for any other reason: a position you choose stays put. Players who tie can share a position.
+      <form class="form" id="resForm" data-keep><p class="hint" style="margin:0">The positions start from the Stableford points, and follow the points as you type them. Players on the same points are placed on a countback of the cards the phones sent:
+        the most points on the last 9 holes, then the last 6, the last 3 and the last hole. If that doesn’t split them (or there’s no card from a phone, or their points were changed), they share the higher place.
+        You can change any position: a position you choose stays put. Players who tie can share a position.
         The points the phones sent are filled in; type the points for anyone else from their score card. Guests have points but no position.</p>
         <div class="scroll"><table class="lb resform"><thead><tr><th>Player</th><th class="n">Points</th><th>Position</th></tr></thead><tbody>` +
         members.map((p) => `<tr><td><b>${esc(p.name)}</b>${sentNote(p)}</td><td class="n">${ptsCell(p)}</td><td>${posCell(p)}</td></tr>`).join("") +
@@ -1276,14 +1307,27 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       ${reopenBtn}`;
     return html + "</section>";
   }
-  // Places from points, best first, equal points sharing the higher place; null for no points
-  const placesFrom = (pts) => pts.map((p) => (p === null ? null : 1 + pts.filter((x) => x !== null && x > p).length));
+  // Does countback a beat countback b? ([last 9, last 6, last 3, last hole] points.) The first that differs decides.
+  function winsCountback(a, b) {
+    if (!a || !b) return false;
+    const i = a.findIndex((x, k) => x !== b[k]);
+    return i >= 0 && a[i] > b[i];
+  }
+  // Places from points, best first; equal points are split by the countbacks (cbs, null where there's none) when
+  // everyone on those points has one, and otherwise share the higher place; null for no points
+  const placesFrom = (pts, cbs) => {
+    const cbFor = (p) => pts.every((x, j) => x !== p || !!(cbs && cbs[j]));
+    return pts.map((p, i) => (p === null ? null
+      : 1 + pts.filter((x, j) => x !== null && (x > p || (x === p && cbFor(p) && winsCountback(cbs[j], cbs[i])))).length));
+  };
   // The results form's positions: those not chosen by hand follow the points typed (all of them with all = true),
   // and a note says when a player with more points has a lower position
   function syncPositions(form, all) {
     const sels = [...form.querySelectorAll('select[name^="pos_"]')];
     const pts = sels.map((s) => { const t = form.elements["pts_" + s.name.slice(4)].value.trim(); return /^\d{1,2}$/.test(t) ? +t : null; });
-    const places = placesFrom(pts);
+    // A card's countback counts while the points are still the card's
+    const cbs = sels.map((s, i) => (s.dataset.cb && pts[i] !== null && s.dataset.sent !== "" && +s.dataset.sent === pts[i] ? s.dataset.cb.split(",").map(Number) : null));
+    const places = placesFrom(pts, cbs);
     sels.forEach((s, i) => {
       if (all) delete s.dataset.touched;
       if (!s.dataset.touched) s.value = places[i] === null ? "" : String(places[i]);
@@ -1300,6 +1344,13 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     note.textContent = out.length ? `Check: ${out.slice(0, 3).join("; ")}${out.length > 3 ? `, and ${out.length - 3} more` : ""}. That’s fine if it’s what you meant; otherwise press Positions from the points.` : "";
   }
 
+  // The name of the tee an event plays from ("" when each player plays their usual tee)
+  const eventTeeName = (d) => {
+    const t = d.game.tee;
+    if (!t) return "";
+    const found = d.course ? d.course.tees.find((x) => x.id === t) : null;
+    return found ? found.name : TEE_NAME[t] || "";
+  };
   async function showGame(id) {
     const d = await api("GET", "/games/" + id);
     if (shownGame !== id) { editGuest = null; guestFormOpen = false; shownGame = id; }
@@ -1318,7 +1369,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="panel">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
         : `<h2>${esc(longDate(g.playDate))}${kindTag(g)}</h2><p class="big">${esc(where)}</p>`}
-        <p>${esc(formatName(g))}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
+        <p>${esc(formatName(g))}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
         ${g.status === "cancelled" ? "" : `<div class="facts" style="margin:0 0 12px"><div><small>Playing</small><b>${sp.taken}${sp.max ? ` of ${sp.max}` : ""}</b></div>` +
           (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") + "</div>"}
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
@@ -1446,6 +1497,49 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         flash(`Emailed ${plural(r.sent, "member")}.`);
       }));
     };
+    // Dragging players in the line-up (computers): onto a team moves them there, onto another player swaps the two
+    let dragKey = null;
+    const placeOf = (key) => { const p = playingIn(d).find((x) => x.key === key); return p && isPlaced(p) ? { team: p.team, matchNo: p.matchNo } : { team: "", matchNo: 0 }; };
+    const nameOf = (key) => (playingIn(d).find((x) => x.key === key) || { name: "" }).name;
+    const putPlace = (key, place) => (key[0] === "m" ? api("PUT", `/games/${id}/bookings/${key.slice(1)}`, place) : api("PATCH", `/games/${id}/guests/${key.slice(1)}`, place));
+    const dropAt = (e) => (e.target.closest ? e.target.closest(".lp[data-key]") || e.target.closest("[data-drop]") : null);
+    const clearDrag = () => view.querySelectorAll(".dragging, .over").forEach((x) => x.classList.remove("dragging", "over"));
+    view.ondragstart = (e) => {
+      const r = e.target.closest ? e.target.closest(".lp[data-key]") : null;
+      if (!r) return;
+      dragKey = r.dataset.key;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", nameOf(dragKey));
+      r.classList.add("dragging");
+    };
+    view.ondragend = () => { dragKey = null; clearDrag(); };
+    view.ondragover = (e) => {
+      if (!dragKey) return;
+      const t = dropAt(e);
+      if (!t || t.dataset.key === dragKey) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      view.querySelectorAll(".over").forEach((x) => { if (x !== t) x.classList.remove("over"); });
+      t.classList.add("over");
+    };
+    view.ondragleave = (e) => { const t = dropAt(e); if (t && !t.contains(e.relatedTarget)) t.classList.remove("over"); };
+    view.ondrop = (e) => {
+      const key = dragKey, t = key ? dropAt(e) : null;
+      if (!t) return;
+      e.preventDefault();
+      dragKey = null; clearDrag();
+      const from = placeOf(key);
+      const same = (a, b) => a.team === b.team && a.matchNo === b.matchNo;
+      if (t.dataset.key) {
+        const other = t.dataset.key, to = placeOf(other);
+        if (other === key || same(from, to)) return;
+        return act(async () => { await putPlace(key, to); await putPlace(other, from); }, `${nameOf(key)} and ${nameOf(other)} have swapped places.`);
+      }
+      const [m, team] = t.dataset.drop ? t.dataset.drop.split("-") : ["0", ""];
+      const to = { team, matchNo: +m };
+      if (same(from, to)) return;
+      return act(() => putPlace(key, to));
+    };
     view.onchange = (e) => {
       const t = e.target;
       if (t.id === "myCart") return act(() => api("PUT", `/games/${id}/booking`, { answer: "yes", cart: t.checked }), t.checked ? "Cart booked." : "Cart removed.");
@@ -1477,15 +1571,33 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     };
   }
 
+  // The tee times an event can have: every 5 minutes from 6:00 am to 5:00 pm (the server checks the same). An event
+  // saved earlier with another time keeps it in the list.
+  function teeTimes(cur) {
+    const list = [];
+    for (let m = 6 * 60; m <= 17 * 60; m += 5) list.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+    if (cur && !list.includes(cur)) { list.push(cur); list.sort(); }
+    return [["", "No tee time"]].concat(list.map((t) => [t, fmtTime(t)]));
+  }
   async function showGameForm(id) {
     if (!isOrg()) return go("games");
     const [g, { courses }] = await Promise.all([
       id ? api("GET", "/games/" + id).then((r) => r.game)
-        : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "two_stc", playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null },
+        : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null },
       api("GET", "/courses")]);
     // The course: one from the list (Wainui for a new game). An older game's course typed by hand stays as "Other".
     if (g.courseId === undefined) { const w = courses.find((c) => c.name === "Wainui") || courses[0]; g.courseId = w ? w.id : null; }
     const other = g.courseId === null && g.course;
+    // The tee everyone plays from: one of the course's tees (its usual tee for a new event), or each player's usual tee
+    const teesOf = (courseId) => {
+      const c = courses.find((x) => String(x.id) === String(courseId));
+      return c ? { tees: c.tees.map((t) => [t.id, t.name]), usual: c.usualTee || "" } : { tees: TEES, usual: "59" };
+    };
+    const teeChoices = (courseId) => teesOf(courseId).tees.concat([["", "Each player’s usual tee"]]);
+    if (g.tee === undefined) g.tee = teesOf(g.courseId).usual;
+    const teeField = select("Tee", "tee", teeChoices(g.courseId), g.tee || "", "Everyone plays from this tee. You can change a player’s tee in the line-up.");
+    const singlesBox = `<div id="mpBox"${IND_FORMATS.includes(g.format) ? "" : " hidden"}><label class="check"><input type="checkbox" name="matchPlay"${g.matchPlay ? " checked" : ""}> Also play singles match play</label>
+      <span class="hint">In each group, Blue’s first player plays Red’s first, and so on, hole by hole on net scores. The Stableford points still decide the results.</span></div>`;
     const courseField = courses.length
       ? select("Course", "courseId", (other ? [["", "Other: " + g.course]] : []).concat(courses.map((c) => [String(c.id), c.name])), g.courseId === null ? "" : String(g.courseId),
         "The scoring app uses this course’s card and tees. The admin looks after the list of courses.") + (other ? `<input type="hidden" name="course" value="${esc(g.course)}">` : "")
@@ -1496,8 +1608,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         <div class="row2">${input("Event name", "name", g.name, 'maxlength="80" autocomplete="off"', "Optional, for example “Club Champs” or “Christmas Ambrose”. Without a name, the event is shown by its format.")}
           ${select("Type of event", "kind", [["normal", "Normal event"], ["major", "Major"], ["tour", "Golf tour"]], g.tour ? "tour" : g.major ? "major" : "normal",
             "Majors use the Major column of the points table. Golf tour games don’t count for the club champs.")}</div>
-        <div class="row2">${input("Date", "playDate", g.playDate, 'type="date" required')}${input("Tee time", "teeTime", g.teeTime, 'type="time"', "Optional")}</div>
-        <div class="row2">${courseField}${formatSelect(g.format)}</div>
+        <div class="row2">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("Tee time", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}</div>
+        <div class="row2">${courseField}${teeField}</div>
+        <div class="row2">${formatSelect(g.format)}${singlesBox}</div>
         <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
           "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}</div>
         <div class="row2">${input("Price per game (NZ$)", "priceGame", centsText(g.priceGameCents), 'inputmode="decimal" placeholder="0"', "Leave empty if it’s free")}
@@ -1505,8 +1618,18 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         <label>Notes<textarea name="notes" rows="3" maxlength="1000">${esc(g.notes)}</textarea><span class="hint">Optional, for example “Shotgun start” or “Prizegiving after”.</span></label>
         ${errP}<div class="actions"><button class="btn btn-primary" type="submit">${id ? "Save changes" : "Create event"}</button></div>
       </form></section>`, "games");
+    // A new course has other tees: offer them, starting from its usual tee. Singles match play goes with the individual games.
+    const form = document.getElementById("f");
+    form.addEventListener("change", (e) => {
+      if (e.target.name === "courseId") {
+        const t = teesOf(e.target.value);
+        form.tee.innerHTML = teeChoices(e.target.value).map(([v, l]) => `<option value="${esc(v)}"${v === t.usual ? " selected" : ""}>${esc(l)}</option>`).join("");
+      }
+      if (e.target.name === "format") document.getElementById("mpBox").hidden = !IND_FORMATS.includes(e.target.value);
+    });
     wire("f", async (v) => {
       v.major = v.kind === "major"; v.tour = v.kind === "tour"; delete v.kind;
+      v.matchPlay = !!v.matchPlay && IND_FORMATS.includes(v.format);
       const r = id ? await api("PATCH", "/games/" + id, v) : await api("POST", "/games", v);
       flash(id ? "Event saved." : "Event created. Now tell members about it.");
       go("game=" + r.game.id);
@@ -1671,8 +1794,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     }
   }
   function memberRow(m) {
-    const facts = [m.email, m.phone, m.handicapIndex && "Index " + m.handicapIndex, TEE_NAME[m.defaultTee], m.joinedByLink && "joined with the link"].filter(Boolean);
-    return `<li><div><b>${esc(m.name)}</b> ${m.role !== "member" ? `<span class="pill">${ROLE_NAME[m.role]}</span>` : ""} ${m.status === "invited" ? '<span class="pill ask">Invited</span>' : ""}
+    const facts = [m.membership === "full" && MEMBERSHIP_NAME.full, m.email, m.phone, m.handicapIndex && "Index " + m.handicapIndex, TEE_NAME[m.defaultTee], m.joinedByLink && "joined with the link"].filter(Boolean);
+    return `<li><div><b>${esc(m.name)}</b> ${m.membership !== "full" ? `<span class="pill warn">${MEMBERSHIP_NAME[m.membership]}</span>` : ""} ${m.role !== "member" ? `<span class="pill">${ROLE_NAME[m.role]}</span>` : ""} ${m.status === "invited" ? '<span class="pill ask">Invited</span>' : ""}
         <small>${facts.map(esc).join(" · ")}</small></div>
       <div class="actions">${canManage(m) ? `<a class="btn" href="#member=${m.id}">Edit</a>` +
         (m.status === "invited" ? `<button type="button" class="btn" data-link="invite" data-id="${m.id}">Invite link</button>`
@@ -1975,12 +2098,14 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     if (!isOrg()) return go("games");
     const [{ members }, join] = await Promise.all([api("GET", "/members"), api("GET", "/join-link")]);
     const setUp = members.filter((m) => m.status === "active").length;
+    const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
     render(`<div class="head-row"><h2 class="section-h">Members</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}, ${setUp} set up</span></div>
+      ${members.length ? `<p class="hint" style="margin-top:0">${esc(kinds.join(" · "))}</p>` : ""}
       ${takeLinkBox()}
       ${joinLinkPanel(join.link)}
       <details class="panel addbox"><summary>Add a member yourself</summary>
         <form class="form" id="f">${memberFieldsHtml({}, true)}
-          ${isAdmin() ? `<div class="row2">${select("Role", "role", [["member", "Member"], ["organiser", "Organiser"], ["admin", "Admin"]], "member", "Organisers can add members and run games")}</div>` : ""}
+          <div class="row2">${membershipSelect("full")}${isAdmin() ? select("Role", "role", [["member", "Member"], ["organiser", "Organiser"], ["admin", "Admin"]], "member", "Organisers can add members and run games") : ""}</div>
           ${status.emailEnabled ? '<label class="check"><input type="checkbox" name="sendEmail" checked> Email them the invite</label>'
             : '<p class="hint">Email isn’t set up yet, so you’ll get a link to send them by WhatsApp or text.</p>'}
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add member</button></div>
@@ -2024,7 +2149,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const about = m.status === "invited" ? "Invited. They haven’t set up their account yet."
       : `${m.joinedByLink ? "Joined with the club link" : "Set up"}, with username ${m.username}. ${m.hasPassword ? "Signs in with a password." : "No password: signs in with links."}`;
     if (!canManage(m)) {
-      render(`<a class="back" href="#members">‹ All members</a><section class="panel"><h2>${esc(m.name)}</h2><p>${esc(ROLE_NAME[m.role])}. ${esc(about)}</p>
+      render(`<a class="back" href="#members">‹ All members</a><section class="panel"><h2>${esc(m.name)}</h2><p>${esc(ROLE_NAME[m.role])}, ${esc(MEMBERSHIP_NAME[m.membership].toLowerCase())}. ${esc(about)}</p>
         <p class="hint">Only the admin can change organisers’ and the admin’s details.</p></section>`, "members");
       return;
     }
@@ -2032,7 +2157,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     render(`<a class="back" href="#members">‹ All members</a>
       <section class="panel"><h2>${esc(m.name)}</h2><p class="hint">${esc(about)}</p>
         <form class="form" id="f">${memberFieldsHtml(m, !self)}
-          ${isAdmin() ? `<div class="row2">${select("Role", "role", [["member", "Member"], ["organiser", "Organiser"], ["admin", "Admin"]], m.role, "Organisers can add members and run games")}</div>` : ""}
+          <div class="row2">${membershipSelect(m.membership)}${isAdmin() ? select("Role", "role", [["member", "Member"], ["organiser", "Organiser"], ["admin", "Admin"]], m.role, "Organisers can add members and run games") : ""}</div>
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save changes</button></div></form></section>
       ${takeLinkBox()}
       <section class="panel"><h3>${m.status === "invited" ? "Invite link" : "Sign-in link"}</h3>

@@ -277,6 +277,27 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .gset label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
 .gset input, .gset select { font-weight: 500; width: 100%; }
 .gset .hint { font-weight: 400; font-size: 0.8rem; }
+.gset .gchk input { width: auto; margin: 0 6px 0 0; vertical-align: -2px; }
+/* Singles match play in each match (an extra for the individual games) */
+.singles { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 14px 0; }
+.singles h3 { margin: 0 0 2px; font-size: 1.05rem; }
+.srow { display: flex; justify-content: space-between; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--line); }
+.srow small { display: block; color: var(--muted); }
+.srow .sh { font-weight: 700; }
+.mblock .singles { margin: 10px 0 0; padding: 4px 10px; background: var(--surface-2); }
+/* Match play results: one card a match, Blue on the left and Red on the right; the side that's up, or has won, is filled in its team colour */
+.mplist { display: grid; gap: 4px; background: var(--green); border-radius: 14px; padding: 4px; margin: 0 0 14px; }
+.mpc { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.mpc .mps { padding: 10px 12px; min-width: 0; }
+.mpc .mps.b { text-align: right; }
+.mpc .mps b { display: block; font-size: 1.05rem; font-weight: 600; line-height: 1.2; color: var(--gc); overflow-wrap: anywhere; }
+.mpc .mps small { display: block; font-size: 0.85rem; color: var(--gc); margin-bottom: 4px; }
+.mpc .mps small:last-child { margin-bottom: 0; }
+.mpc .mpm { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 66px; padding: 8px 8px; text-align: center; }
+.mpc .mpm b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.75rem; font-weight: 700; line-height: 1; }
+.mpc .mpm small { font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 3px; }
+.mpc .on { background: var(--gc); }
+.mpc .on b, .mpc .on small { color: var(--surface); }
 /* The round on this phone, and starting a new game */
 .roundcard { border: 2px solid var(--green); }
 .roundcard h2 { margin: 0 0 4px; }
@@ -445,6 +466,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     <div class="strip" id="strip" aria-label="Go to hole"></div>
     <div class="teams" id="entry"></div>
     <div class="holeres" id="holeRes" aria-live="polite"></div>
+    <section class="singles" id="singlesBox" aria-label="Singles match play" hidden></section>
     <section class="closebox" id="closeBox" aria-label="Close the round" hidden></section>
     <div class="foot">
       <button class="btn" id="clearScores" type="button">Clear scores for this match</button>
@@ -465,6 +487,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     <div id="sfWarn"></div>
     <p class="msg-muted" id="sfNote" style="margin:0 0 6px"></p>
     <table class="lb" id="sfTable"></table>
+    <p class="legend" id="sfCb" hidden>Players level on points after 18 holes are placed on a countback: the most points on the last 9 holes, then the last 6, the last 3 and the last hole. T means they’re still level.</p>
     <p class="legend">To par is net, based on Stableford points: 2 points a hole is level par. Strokes is the total strokes played so far. Thru is the number of holes the player has finished, and F means they’ve finished all 18. Tap a name to see their card hole by hole.</p>
     <section class="sfcard" id="sfCard" aria-label="Hole by hole"></section>
   </section>
@@ -762,6 +785,30 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     return u;
   }
   function pStrokes(k, h) { var p = playingHcp(playerOf(k)); return (p !== null && siValid()) ? strokesOn(p, siOf(h)) : 0; }
+  // Match play is played off the lowest handicap, as the rules of handicapping say: the lowest handicap in the match
+  // plays off 0 and everyone else gets the difference (in shared-ball games, the lower team handicap plays off 0).
+  // It applies to team games won on holes and to Nassau; Stableford points, team totals, Skins and Vegas use each
+  // player's own handicap.
+  function offLow() { var g = G(); return g.special === "nassau" || (!!CHOOSE_DECIDE[g.grp] && !byTotals()); }
+  function lowIn(m) {
+    var hs = G().ball === "shared" ? TEAMS.map(function (t) { return teamHcp(t, m); }) : allKeys(m).map(function (k) { return playingHcp(playerOf(k)); });
+    hs = hs.filter(function (x) { return x !== null; });
+    return hs.length ? Math.min.apply(null, hs) : 0;
+  }
+  // The handicap a player (or a team) plays off in match m: their own, less the lowest in the match in match play
+  function matchHcp(hcp, m) { return hcp === null ? null : offLow() ? hcp - lowIn(m) : hcp; }
+  function mStrokes(k, h) { var p = playerOf(k), x = matchHcp(playingHcp(p), p.match); return (x !== null && siValid()) ? strokesOn(x, siOf(h)) : 0; }
+  // A player's handicap as the Scores screen shows it: their course handicap, the game's allowance of it, and in match
+  // play what they play off in the match
+  function hcpLine(k) {
+    var p = playerOf(k), ch = courseHandicap(p);
+    if (ch === null) return "No handicap";
+    var ph = playingHcp(p), a = ownAllow(), s = "Handicap " + fmtCH(ch);
+    if (a !== 100) s += ", " + a + "%: " + fmtCH(ph);
+    if (offLow()) s += ", plays off " + fmtCH(matchHcp(ph, p.match));
+    return s;
+  }
+  function mtStrokes(g, m, h) { var t = matchHcp(teamHcp(g, m), m); return (t !== null && siValid()) ? strokesOn(t, siOf(h)) : 0; }
   function pUnit(k, h, basis) { return unit(scoreArr(k)[h], pStrokes(k, h), h, basis || S().basis); }
   function tStrokes(g, m, h) { var t = teamHcp(g, m); return (t !== null && siValid()) ? strokesOn(t, siOf(h)) : 0; }
   // Strokes received, one hole's unit and a whole card's units for a player, or for a team's shared ball with a key like "T1A"
@@ -778,10 +825,10 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function sideHole(g, h, m) {
     var game = G(), basis = S().basis;
     if (game.ball === "shared") {
-      var u = unit(scoreArr(tKey(g, m))[h], tStrokes(g, m, h), h, basis);
+      var u = unit(scoreArr(tKey(g, m))[h], mtStrokes(g, m, h), h, basis);
       return { complete: u.entered && keysOf(g, m).length > 0, val: u.val, missing: u.entered && u.val === null ? 1 : 0, units: [u], shared: true };
     }
-    var ks = keysOf(g, m), units = ks.map(function (k) { return pUnit(k, h, basis); });
+    var ks = keysOf(g, m), units = ks.map(function (k) { return unit(scoreArr(k)[h], mStrokes(k, h), h, basis); });
     var res = { complete: units.length > 0 && units.every(function (u) { return u.entered; }), units: units, keys: ks, val: null, missing: 0, yellow: -1, counted: 0 };
     if (!res.complete) return res;
     var n = units.length, k = countFor(h, n), hi = !!HIGH[basis], sum = 0, any = false, miss = 0, pool = units, need = k;
@@ -859,20 +906,71 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function holesText(n) { return "after " + n + (n === 1 ? " hole" : " holes"); }
   // Match play over holes from to to. Holes are taken in order, and once a team leads by more holes than are
   // left the match is decided: holes played after that don't change the result.
-  function matchStatus(m, from, to) {
+  function matchStatus(m, from, to) { return playStatus(function (h) { return holeWinner(h, m); }, from, to, tname, " win "); }
+  // Match play over holes from to to, given who won each hole (winOn(h): "A", "B", "H" or null), how a side is named
+  // and the word for winning (" win " for a team, " wins " for a player)
+  function playStatus(winOn, from, to, nameOf, winWord) {
     from = from || 0; to = to === undefined ? 17 : to;
     var total = to - from + 1, a = 0, b = 0, played = 0;
     for (var h = from; h <= to; h++) {
-      var w = holeWinner(h, m); if (!w) continue;
+      var w = winOn(h); if (!w) continue;
       if (w === "A") a++; else if (w === "B") b++;
       played++;
       if (Math.abs(a - b) > total - played) break;
     }
-    if (!played) return { text: "Not started", sub: "", winner: null };
-    var diff = a - b, rem = total - played, lead = diff > 0 ? "A" : "B", ad = Math.abs(diff);
-    if (diff === 0) return played === total ? { text: "Halved", sub: "Final", winner: "H" } : { text: "All square", sub: holesText(played), winner: null };
-    if (ad > rem || played === total) return { text: tname(lead) + " win " + (rem ? ad + " &amp; " + rem : ad + " up"), sub: "Decided", winner: lead };
-    return { text: tname(lead) + " " + ad + " up", sub: holesText(played) + (ad === rem ? ", dormie" : ""), winner: null };
+    if (!played) return { text: "Not started", sub: "", winner: null, lead: null, short: "–", foot: "Not started" };
+    var diff = a - b, rem = total - played, lead = diff > 0 ? "A" : "B", ad = Math.abs(diff), thru = "Thru " + played;
+    if (diff === 0) return played === total ? { text: "Halved", sub: "Final", winner: "H", lead: null, short: "AS", foot: "Final" } :
+      { text: "All square", sub: holesText(played), winner: null, lead: null, short: "AS", foot: thru };
+    if (ad > rem || played === total) return { text: nameOf(lead) + winWord + (rem ? ad + " &amp; " + rem : ad + " up"), sub: "Decided", winner: lead, lead: lead, short: rem ? ad + "&amp;" + rem : ad + "UP", foot: "Final" };
+    return { text: nameOf(lead) + " " + ad + " up", sub: holesText(played) + (ad === rem ? ", dormie" : ""), winner: null, lead: lead, short: ad + "UP", foot: thru + (ad === rem ? ", dormie" : "") };
+  }
+  // Singles match play inside each match, an extra for the individual games (Stableford and the like): Blue's first
+  // player plays Red's first, the second plays the second, and so on, hole by hole on net scores. Each pair plays at
+  // full course handicap, off the lower of the two: the lower plays off 0 and the other gets the difference.
+  function singlesOn() { return G().grp === "ind" && !!S().singles; }
+  function singlesPairs(m) {
+    var a = keysOf("A", m), b = keysOf("B", m), out = [];
+    for (var i = 0; i < Math.min(a.length, b.length); i++) out.push([a[i], b[i]]);
+    return out;
+  }
+  function singlesHcps(pair) {
+    var hs = pair.map(function (k) { return courseHandicap(playerOf(k)); }), known = hs.filter(function (x) { return x !== null; });
+    var low = known.length ? Math.min.apply(null, known) : 0;
+    return hs.map(function (x) { return x === null ? null : x - low; });
+  }
+  function singlesSides(pair) { var hs = singlesHcps(pair); return { A: [[esc(displayName(pair[0])), hs[0]]], B: [[esc(displayName(pair[1])), hs[1]]] }; }
+  // Who gets strokes in a singles, and how many
+  function singlesGets(pair) {
+    var hs = singlesHcps(pair), none = pair.filter(function (k, i) { return hs[i] === null; });
+    if (none.length) return "No handicap for " + none.map(function (k) { return esc(displayName(k)); }).join(" or ");
+    var i = hs[0] > 0 ? 0 : hs[1] > 0 ? 1 : -1;
+    return i < 0 ? "Level handicaps" : singlesName(pair, i ? "B" : "A") + " gets " + hs[i] + (hs[i] === 1 ? " stroke" : " strokes");
+  }
+  function singlesHole(pair, h) {
+    var hs = singlesHcps(pair);
+    var us = pair.map(function (k, i) { return unit(scoreArr(k)[h], hs[i] !== null && siValid() ? strokesOn(hs[i], siOf(h)) : 0, h, "net"); });
+    if (!us[0].entered || !us[1].entered) return null;
+    var a = us[0].net, b = us[1].net; // a pickup has no net score: it loses the hole, and two pickups halve it
+    if (a === null && b === null) return "H";
+    if (a === null) return "B";
+    if (b === null) return "A";
+    return a < b ? "A" : b < a ? "B" : "H";
+  }
+  function singlesName(pair, t) { return '<span class="' + (t === "A" ? "va" : "vb") + '">' + esc(displayName(pair[t === "A" ? 0 : 1])) + "</span>"; }
+  function singlesStatus(pair) { return playStatus(function (h) { return singlesHole(pair, h); }, 0, 17, function (t) { return singlesName(pair, t); }, " wins "); }
+  // Each team's singles points: 1 for a match won and ½ for a match halved, once it's decided
+  function singlesPoints(ms) {
+    var p = { A: 0, B: 0, decided: 0, pairs: 0 };
+    ms.forEach(function (m) {
+      singlesPairs(m).forEach(function (pr) {
+        var w = singlesStatus(pr).winner; p.pairs++;
+        if (!w) return;
+        p.decided++;
+        if (w === "H") { p.A += 0.5; p.B += 0.5; } else p[w]++;
+      });
+    });
+    return p;
   }
   // Team totals over the holes both teams have finished: net strokes (lowest wins) or points (highest wins)
   function totalsOf(m) {
@@ -930,6 +1028,20 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     r.a = half(r.A); r.b = half(r.B); r.lead = r.A > r.B ? "A" : r.B > r.A ? "B" : null;
     return r;
   }
+  // The teams' score over all the matches. Games won on holes or on team totals score matches, as the Ryder Cup does:
+  // 1 for a match won and ½ for a halved one, once it's decided, with the holes won alongside in match play.
+  // Skins, Vegas and Nassau add up their own points from each match.
+  function teamScore(ms) {
+    var g = G(), totals = byTotals(), r = { A: 0, B: 0, holesA: 0, holesB: 0, decided: 0, byMatch: totals || !g.special, label: "match points" };
+    ms.forEach(function (m) {
+      var mw = matchWinner(m);
+      if (mw) r.decided++;
+      if (r.byMatch) { if (mw === "H") { r.A += 0.5; r.B += 0.5; } else if (mw) r[mw]++; }
+      else { var bn = bigNums(m); r.A += bn.A; r.B += bn.B; r.label = bn.label; }
+      if (!g.special && !totals) { var hw = holesWon(m); r.holesA += hw.A; r.holesB += hw.B; }
+    });
+    return r;
+  }
   function allPlayed(m) { for (var h = 0; h < 18; h++) if (holeWinner(h, m) === null) return false; return true; }
   function matchWinner(m) {
     var g = G();
@@ -983,6 +1095,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (g.counts) rows.push(["Scores that count", countLabel(g, s.count)]);
     if (g.ball === "shared") { for (var n = g.side[0]; n <= g.side[1]; n++) rows.push(["Team handicap, " + n + " players", esc(pctStr(pcts(n))) + "%"]); }
     else rows.push(["Handicap allowance", ownAllow() + "%"]);
+    if (g.grp === "ind") rows.push(["Singles match play", s.singles ? "Yes, in each match" : "No"]);
     return '<ul class="gsum">' + rows.map(function (r) { return "<li><span>" + r[0] + "</span><span>" + r[1] + "</span></li>"; }).join("") + "</ul>";
   }
   function renderGame() {
@@ -1024,6 +1137,10 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     } else {
       html += '<label>Handicap allowance<input data-gs="allow" value="' + esc(s.allow) + '" inputmode="numeric"><span class="hint">% of course handicap</span></label>';
     }
+    if (g.grp === "ind") {
+      html += '<label class="gchk"><span><input type="checkbox" data-gs="singles"' + (s.singles ? " checked" : "") + '>Also play singles match play</span>' +
+        '<span class="hint">In each match, Blue’s first player plays Red’s first, and so on, hole by hole on net scores at full handicap.</span></label>';
+    }
     html += "</div>";
     if (g.id === "texas") html += '<p class="msg-muted">The app doesn’t track how many of each player’s drives were used, so keep count on the card.</p>';
     html += '<div class="gstart"><button type="button" class="btn btn-primary" id="startGame">Start game</button><span class="count">Once the game starts, the format can’t be changed. Entering the first score also starts it.</span></div>';
@@ -1052,6 +1169,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (t.id === "gameSel") { state.game = t.value; S(); save(); renderGame(); renderGroups(); return; }
     // Winning on holes or totals changes the labels on the card
     if (t.dataset.gs === "decide") renderGame();
+    if (t.dataset.gs === "singles") { S().singles = t.checked; save(); }
   });
   gameCard.addEventListener("input", function (e) {
     if (isLocked()) return;
@@ -1059,6 +1177,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (t.dataset.gs === "basis") s.basis = t.value;
     else if (t.dataset.gs === "decide") s.decide = t.value;
     else if (t.dataset.gs === "count") s.count = isNaN(+t.value) ? t.value : +t.value;
+    else if (t.dataset.gs === "singles") s.singles = t.checked;
     else if (t.dataset.gs === "allow") {
       if (t.dataset.n) { s.allow[t.dataset.n] = t.value; t.classList.toggle("bad", !pctsOk(pcts(+t.dataset.n))); }
       else { s.allow = t.value; t.classList.toggle("bad", !okPct(parseFloat(t.value))); }
@@ -1250,15 +1369,17 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         '<div class="scroll"><table class="card">' + holeHeader();
       TEAMS.forEach(function (g) {
         var cls = g === "A" ? "ra" : "rb";
-        if (shared) { if (keysOf(g, m).length) out += strokeRow(TEAM_NAMES[g] + " team", teamHcp(g, m), cls); }
+        if (shared) { if (keysOf(g, m).length) out += strokeRow(TEAM_NAMES[g] + " team", matchHcp(teamHcp(g, m), m), cls); }
         else keysOf(g, m).forEach(function (k) {
           var p = playerOf(k);
-          out += strokeRow(p.name.trim() ? esc(p.name.trim()) : '<span class="empty">No name</span>', playingHcp(p), cls);
+          out += strokeRow(p.name.trim() ? esc(p.name.trim()) : '<span class="empty">No name</span>', matchHcp(playingHcp(p), m), cls);
         });
       });
       out += "</table></div></div>";
     });
-    out += '<p class="legend">The last column is the handicap used for this game' + (shared ? " (the team handicap)" : "") + '. A −1 means a plus handicap gives a stroke back on that hole.</p>';
+    out += '<p class="legend">The last column is the handicap used for this game' + (shared ? " (the team handicap)" : "") + '. A −1 means a plus handicap gives a stroke back on that hole.' +
+      (singlesOn() ? " Singles match play uses full course handicaps, off the lower of each pair: Blue’s first player plays Red’s first, and so on." : "") +
+      (offLow() ? " Match play is played off the lowest handicap: the lowest " + (shared ? "team handicap" : "handicap") + " in each match plays off 0 and the others get the difference. Stableford points still use each player’s own handicap." : "") + "</p>";
     document.getElementById("matchList").innerHTML = out;
   }
 
@@ -1306,10 +1427,11 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       html += '<section class="team" data-g="' + t + '"><h3>' + TEAM_NAMES[t] + "</h3>";
       var ks = keysOf(t, m);
       if (!ks.length) html += '<p class="empty">No ' + TEAM_NAMES[t] + " players in match " + m + ".</p>";
-      else if (g.ball === "shared") html += entryRow(tKey(t, m), TEAM_NAMES[t] + " team ball", teamNames(t, m) + ", team hcp " + fmtCH(teamHcp(t, m)), tStrokes(t, m, h));
+      else if (g.ball === "shared") html += entryRow(tKey(t, m), TEAM_NAMES[t] + " team ball", teamNames(t, m) + ", team hcp " + fmtCH(teamHcp(t, m)) +
+        (offLow() ? ", plays off " + fmtCH(matchHcp(teamHcp(t, m), m)) : ""), mtStrokes(t, m, h));
       else {
         var yi = g.yellow ? h % ks.length : -1;
-        ks.forEach(function (k, i) { html += entryRow(k, esc(displayName(k)), "", pStrokes(k, h), i === yi ? '<span class="yb">Yellow ball</span>' : ""); });
+        ks.forEach(function (k, i) { html += entryRow(k, esc(displayName(k)), hcpLine(k), mStrokes(k, h), i === yi ? '<span class="yb">Yellow ball</span>' : ""); });
       }
       html += "</section>";
     });
@@ -1331,8 +1453,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   var clubKey = function (k) { return /^[mg]\d{1,9}$/.test(k); };
   // A card ready to send: every hole has a score; points are the Stableford points (null without a par on every hole)
   function roundCard(key) {
-    var holes = scoreArr(key).map(String), sf = sfTotals(cardUnits(key, "stableford"));
-    return { ready: holes.every(function (v) { return v !== ""; }), holes: holes, points: sf.thru === 18 ? sf.pts : null, thru: sf.thru };
+    var holes = scoreArr(key).map(String), us = cardUnits(key, "stableford"), sf = sfTotals(us), points = sf.thru === 18 ? sf.pts : null;
+    return { ready: holes.every(function (v) { return v !== ""; }), holes: holes, points: points, thru: sf.thru,
+      holePoints: points === null ? null : us.map(function (u) { return u.val; }) };
   }
   // The closed rounds from the club's line-up: a round reopened there opens here too
   function syncClosed(players) {
@@ -1388,7 +1511,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
           if (i >= todo.length) { save(); return done(name + "’s round is closed: " + c.points + " points sent to the club."); }
           var k = todo[i++];
           var closedHere = function (pts) { if (!state.closed) state.closed = {}; state.closed[k] = { points: pts }; next(); };
-          clubPost("/games/" + gid + "/rounds/" + k + "/close", { holes: c.holes, points: c.points }).then(function () { closedHere(c.points); }, function (x) {
+          clubPost("/games/" + gid + "/rounds/" + k + "/close", { holes: c.holes, points: c.points, holePoints: c.holePoints }).then(function () { closedHere(c.points); }, function (x) {
             // Already closed at the club (from another phone): it's closed here too
             if (/already closed/.test(x.message)) return closedHere(null);
             save(); done(x.message, true);
@@ -1431,9 +1554,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function refreshScores() {
     var g = G(), m = curMatch(), h = holeOf(m), basis = g.special ? (g.special === "vegas" ? "netcap" : g.special === "skins" ? "net" : S().basis) : S().basis;
     if (g.ball === "shared") {
-      TEAMS.forEach(function (t) { var el = document.getElementById("res-" + tKey(t, m)); if (el) el.textContent = fmtUnit(unit(scoreArr(tKey(t, m))[h], tStrokes(t, m, h), h, basis), basis) || "Enter strokes"; });
+      TEAMS.forEach(function (t) { var el = document.getElementById("res-" + tKey(t, m)); if (el) el.textContent = fmtUnit(unit(scoreArr(tKey(t, m))[h], mtStrokes(t, m, h), h, basis), basis) || "Enter strokes"; });
     } else {
-      allKeys(m).forEach(function (k) { var el = document.getElementById("res-" + k); if (el) el.textContent = fmtUnit(pUnit(k, h, basis), basis) || "Enter strokes"; });
+      allKeys(m).forEach(function (k) { var el = document.getElementById("res-" + k); if (el) el.textContent = fmtUnit(unit(scoreArr(k)[h], mStrokes(k, h), h, basis), basis) || "Enter strokes"; });
     }
 
     var w = holeWinner(h, m), hr;
@@ -1455,6 +1578,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     }
     var hrEl = document.getElementById("holeRes");
     hrEl.innerHTML = hr;
+    var sb = document.getElementById("singlesBox"), prs = singlesOn() ? singlesPairs(m) : [];
+    sb.hidden = !prs.length;
+    sb.innerHTML = prs.length ? "<h3>Singles match play</h3>" + prs.map(function (pr) {
+      var sw = singlesHole(pr, h), st = singlesStatus(pr);
+      return '<div class="srow"><div><b>' + singlesName(pr, "A") + " v " + singlesName(pr, "B") + "</b><small>" + st.text + (st.sub ? " · " + st.sub : "") + " · " + singlesGets(pr) + "</small></div>" +
+        '<div class="sh">' + (sw === null ? '<span class="empty">Hole ' + (h + 1) + ": not finished</span>" : sw === "H" ? "Hole halved" : singlesName(pr, sw) + " wins the hole") + "</div></div>";
+    }).join("") : "";
     hrEl.className = "holeres" + (w === "A" ? " wa" : w === "B" ? " wb" : w === "H" ? " hv" : "");
 
     var st = statusFor(m), bn = bigNums(m);
@@ -1526,17 +1656,37 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
 
   /* ---------- Totals view ---------- */
+  // Each side of match m: its players (or its team ball) with the handicap they play off in the match
+  function matchSides(m) {
+    var g = G(), out = {};
+    TEAMS.forEach(function (t) {
+      out[t] = g.ball === "shared" ? [[teamNames(t, m), matchHcp(teamHcp(t, m), m)]] :
+        keysOf(t, m).map(function (k) { return [esc(displayName(k)), matchHcp(playingHcp(playerOf(k)), m)]; });
+      if (!out[t].length) out[t] = [["No players", null]];
+    });
+    return out;
+  }
+  // One match play card: Blue's side, the score, Red's side; st is from playStatus()
+  function mpCard(sides, st) {
+    var side = function (t) {
+      return '<div class="mps ' + (t === "A" ? "a" : "b") + (st.lead === t ? " on" : "") + '" data-g="' + t + '">' + sides[t].map(function (p) {
+        return "<b>" + p[0] + "</b><small>" + (p[1] === null ? "No HCP" : "HCP " + fmtCH(p[1])) + "</small>";
+      }).join("") + "</div>";
+    };
+    return '<div class="mpc">' + side("A") + '<div class="mpm' + (st.lead ? " on" : "") + '"' + (st.lead ? ' data-g="' + st.lead + '"' : "") + '><b aria-hidden="true">' + st.short + "</b>" +
+      '<small aria-hidden="true">' + st.foot + '</small><span class="sr">' + st.text + (st.sub ? ", " + st.sub : "") + "</span></div>" + side("B") + "</div>";
+  }
   function tile(g, big, label, lead, lines, small) {
     return '<div class="btile' + (small ? " sm" : "") + (lead ? " lead" : "") + '" data-g="' + g + '"><div class="tn">' + TEAM_NAMES[g] + "</div>" +
       '<div class="bn">' + big + "<small>" + label + "</small></div>" + lines + "</div>";
   }
   function renderTotals() {
-    var g = G(), ms = matchNums(), tot = { A: 0, B: 0 }, won = { A: 0, B: 0, H: 0 }, blocks = "", label = "", totals = byTotals();
+    var g = G(), ms = matchNums(), won = { A: 0, B: 0, H: 0 }, blocks = "", totals = byTotals(), mp = !g.special && !totals, cards = "", sCards = "";
     ms.forEach(function (m) {
       var bn = bigNums(m), st = statusFor(m), mw = matchWinner(m), r = holesWon(m);
-      label = bn.label;
-      if (!totals) { tot.A += bn.A; tot.B += bn.B; }
       if (mw) won[mw]++;
+      if (singlesOn()) singlesPairs(m).forEach(function (pr) { sCards += mpCard(singlesSides(pr), singlesStatus(pr)); });
+      if (mp) { cards += mpCard(matchSides(m), matchStatus(m)); return; }
       var lines = function (t) {
         var out = "";
         if (g.special === "skins") {
@@ -1557,16 +1707,30 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       blocks += '<div class="mblock"><h3>Match ' + m + '</h3><div class="st">' + st.text + ' <small class="count">' + (st.sub || "") + "</small></div>" +
         '<div class="board">' + tile("A", bn.a, bn.label, bn.lead === "A", lines("A"), true) + tile("B", bn.b, bn.label, bn.lead === "B", lines("B"), true) + "</div>" + extra + "</div>";
     });
-    // With matches won on totals, the teams' overall score is matches won (½ for a halved match)
-    if (totals) { tot.A = won.A + won.H / 2; tot.B = won.B + won.H / 2; label = "matches won"; }
+    if (mp) blocks = '<div class="mplist">' + cards + "</div>";
+    // The teams' overall score: matches won (½ for a halved match), or the side game's own points
+    var ts = teamScore(ms), tot = { A: ts.A, B: ts.B }, label = ts.label;
     var overall;
     if (ms.length > 1) {
-      var ol = function (t) { return totals ? "" : '<div class="sub2">' + won[t] + (won[t] === 1 ? " match won" : " matches won") + "</div>"; };
+      var ol = function (t) {
+        if (totals) return "";
+        if (ts.byMatch) { var hw = t === "A" ? ts.holesA : ts.holesB; return '<div class="sub2">' + hw + (hw === 1 ? " hole won" : " holes won") + "</div>"; }
+        return '<div class="sub2">' + won[t] + (won[t] === 1 ? " match won" : " matches won") + "</div>";
+      };
       var lead = tot.A === tot.B ? "Level" : (tot.A > tot.B ? tname("A") : tname("B")) + " lead by " + half(Math.abs(tot.A - tot.B));
-      overall = '<section class="overall"><h2 class="section-h">Team totals</h2><div class="mp"><small>' + esc(g.name) + ", all " + ms.length + ' matches</small><div class="big">' + lead + "</div></div>" +
+      overall = '<section class="overall"><h2 class="section-h">Team totals</h2><div class="mp"><small>' + esc(g.name) + ", all " + ms.length + " matches" +
+        (ts.byMatch ? ", " + ts.decided + " finished" : "") + '</small><div class="big">' + lead + "</div></div>" +
         '<div class="board">' + tile("A", half(tot.A), label, tot.A > tot.B, ol("A")) + tile("B", half(tot.B), label, tot.B > tot.A, ol("B")) + "</div></section>" +
         '<h2 class="section-h">Matches</h2>';
     } else overall = '<h2 class="section-h">Team totals</h2><p class="msg-muted" style="margin:0 0 8px">' + esc(g.name) + "</p>";
+    if (singlesOn()) {
+      var sp = singlesPoints(ms);
+      if (sp.pairs) {
+        var sl = function () { return '<div class="sub2">' + sp.decided + " of " + sp.pairs + " decided</div>"; };
+        overall = '<section class="overall"><h2 class="section-h">Singles match play</h2><div class="board">' + tile("A", half(sp.A), "singles points", sp.A > sp.B, sl()) +
+          tile("B", half(sp.B), "singles points", sp.B > sp.A, sl()) + '</div><div class="mplist" style="margin-top:10px">' + sCards + "</div></section>" + overall;
+      }
+    }
     document.getElementById("overall").innerHTML = overall;
     document.getElementById("perMatch").innerHTML = blocks;
     var leg;
@@ -1574,8 +1738,12 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     else if (g.special === "vegas") leg = "On each hole, each pair’s net scores make a two-digit number, low score first (a score of 10 or more goes first). The lower number wins the difference.";
     else if (totals) leg = "Each match is won on team totals over the round: " + BASIS_LABEL[S().basis].toLowerCase() + ". Each team’s total adds up " +
       (g.ball === "shared" ? "its team ball’s scores" : S().count === "all" || S().count === undefined ? "all its players’ scores" : "the scores that count on each hole") +
-      ". A match is won once both teams have played all 18 holes." + (ms.length > 1 ? " The team score is matches won, ½ for a halved match." : "");
-    else leg = "Match play points: 1 for each hole won and ½ for each hole halved. Holes are decided on " + BASIS_LABEL[S().basis].toLowerCase() + ".";
+      ". A match is won once both teams have played all 18 holes." + (ms.length > 1 ? " The team score is match points: 1 for a match won and ½ for a halved match." : "");
+    else if (g.special === "nassau") leg = "Match play points: 1 for each hole won and ½ for each hole halved. Holes are decided on " + BASIS_LABEL[S().basis].toLowerCase() + ".";
+    else leg = "Each match is played hole by hole, decided on " + BASIS_LABEL[S().basis].toLowerCase() + ". The side that’s up, or has won, is filled in its team colour. " +
+      "HCP is the handicap each player plays off in the match: the lowest plays off 0." +
+      (ms.length > 1 ? " The team score is match points, as in the Ryder Cup: 1 for a match won and ½ for a halved match, once it’s decided. The holes won are shown underneath." : "");
+    if (singlesOn()) leg += " Singles match play: each pair plays hole by hole on net scores at full handicap, off the lower of the two (HCP is what each plays off); 1 point for a match won and ½ for a halved match.";
     document.getElementById("totLegend").textContent = leg;
   }
 
@@ -1638,6 +1806,19 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   });
   document.getElementById("sfCard").addEventListener("change", function (e) { if (e.target.id === "sfSel") { sfPick = e.target.value; renderStableford(); } });
   function toPar(t) { var d = 2 * t.thru - t.pts; return d === 0 ? "E" : d > 0 ? "+" + d : "−" + (-d); }
+  // A countback for players level on points after 18 holes: the points on the last 9 holes, then the last 6, the last 3
+  // and the last hole. null until all 18 holes have points.
+  var COUNTBACK_HOLES = [9, 6, 3, 1];
+  function countback(units) {
+    if (units.length !== 18 || !units.every(function (u) { return u.entered && u.val !== null; })) return null;
+    return COUNTBACK_HOLES.map(function (n) { return units.slice(18 - n).reduce(function (t, u) { return t + u.val; }, 0); });
+  }
+  // Does countback a beat countback b? The first of the last 9, 6, 3 and 1 that differs decides; level all the way is a tie.
+  function winsCountback(a, b) {
+    if (!a || !b) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+  }
   function renderStableford() {
     var g = G();
     document.getElementById("sfWarn").innerHTML = allParsSet() ? "" :
@@ -1647,23 +1828,31 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       matchNums().forEach(function (m) {
         TEAMS.forEach(function (t) {
           if (!keysOf(t, m).length) return;
-          entries.push({ key: tKey(t, m), team: t, name: TEAM_NAMES[t] + (matchNums().length > 1 ? ", match " + m : "") + ": " + teamNames(t, m), t: sfTotals(cardUnits(tKey(t, m), "stableford")) });
+          var us = cardUnits(tKey(t, m), "stableford");
+          entries.push({ key: tKey(t, m), team: t, name: TEAM_NAMES[t] + (matchNums().length > 1 ? ", match " + m : "") + ": " + teamNames(t, m), t: sfTotals(us), cb: countback(us) });
         });
       });
       document.getElementById("sfNote").textContent = "This game is played with one ball per team, so the leaderboard shows teams using their team handicap.";
     } else {
       state.roster.forEach(function (p) {
-        entries.push({ key: p.id, team: p.team, name: esc(displayName(p.id)), t: sfTotals(cardUnits(p.id, "stableford")) });
+        var us = cardUnits(p.id, "stableford");
+        entries.push({ key: p.id, team: p.team, name: esc(displayName(p.id)), t: sfTotals(us), cb: countback(us) });
       });
       document.getElementById("sfNote").textContent = ownAllow() === 100 ? "" : "Handicaps use this game’s " + ownAllow() + "% allowance.";
     }
     entries.forEach(function (e) { e.pts = e.t.thru === 0 || e.t.pts === null ? -1 : e.t.pts; });
-    entries.sort(function (x, y) { return y.pts - x.pts || x.t.thru - y.t.thru; });
+    // Ahead: more points, or the same points and a better countback. A countback only splits players on the same
+    // points once they've all finished 18 holes; until then they share the place.
+    var cbFor = function (pts) { return entries.every(function (o) { return o.pts !== pts || !!o.cb; }); };
+    var ahead = function (x, r) { return x.pts > r.pts || (x.pts === r.pts && cbFor(r.pts) && winsCountback(x.cb, r.cb)); };
+    var level = function (x, r) { return x.pts === r.pts && !ahead(x, r) && !ahead(r, x); };
+    entries.sort(function (x, y) { return ahead(x, y) ? -1 : ahead(y, x) ? 1 : x.t.thru - y.t.thru; });
+    var anyCb = entries.some(function (r) { return r.pts >= 0 && entries.some(function (o) { return o !== r && o.pts === r.pts && !level(o, r); }); });
     var html = '<thead><tr><th>Pos</th><th class="pl">' + (g.ball === "shared" ? "Team" : "Player") + '</th><th>Points</th><th>To par</th><th>Strokes</th><th>Thru</th></tr></thead><tbody>';
     entries.forEach(function (r) {
       var t = r.t, started = t.thru > 0 && t.pts !== null;
-      var tieCount = entries.filter(function (o) { return o.pts === r.pts; }).length;
-      var rank = entries.map(function (o) { return o.pts; }).indexOf(r.pts) + 1;
+      var tieCount = entries.filter(function (o) { return level(o, r); }).length;
+      var rank = 1 + entries.filter(function (o) { return ahead(o, r); }).length;
       var pos = !started ? "–" : (tieCount > 1 ? "T" : "") + rank;
       var tp = "", tpc = "";
       if (started) { var d = 2 * t.thru - t.pts; tp = toPar(t); tpc = d < 0 ? "under" : d > 0 ? "over" : ""; }
@@ -1676,6 +1865,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         '<td class="th">' + (t.thru === 0 ? "–" : t.thru === 18 ? "F" : t.thru) + "</td></tr>";
     });
     document.getElementById("sfTable").innerHTML = html + "</tbody>";
+    document.getElementById("sfCb").hidden = !anyCb;
     renderSfCard(entries);
   }
 
@@ -1989,6 +2179,82 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         check("Nassau with two a side, better ball: Blue’s 3 beats Red’s 4", winner(0), "Blue");
       });
 
+      group("Match play off the lowest handicap", function () {
+        // Practice tee: course handicap = index. Singles is at full handicap.
+        var ids = round("singles", [18], [20]), a = ids.A[0], b = ids.B[0];
+        var strokes = function (k) { var out = []; for (var h = 0; h < 18; h++) out.push(mStrokes(k, h)); return out; };
+        var on = function (k) { var out = []; strokes(k).forEach(function (x, h) { if (x) out.push(siOf(h) + (x > 1 ? " (" + x + ")" : "")); }); return out.sort(function (x, y) { return parseInt(x, 10) - parseInt(y, 10); }).join(", ") || "none"; };
+        check("Singles, 18 against 20: the 18 plays off 0", on(a), "none");
+        check("…and the 20 gets the difference, 2 strokes: on stroke index 1 and 2", on(b), "1, 2");
+        ids = round("singles", [10], [30]); a = ids.A[0]; b = ids.B[0];
+        check("Singles, 10 against 30: the 30 gets 20 strokes, 2 on stroke index 1 and 2 and 1 on the rest", [on(a), strokes(b).reduce(function (t, x) { return t + x; }, 0), on(b).split(", ").length], ["none", 20, 18]);
+        play(ids, 12, [5], [6]); // hole 13 is stroke index 1, par 5
+        check("…so on stroke index 1, the 30’s 6 is net 4 and beats the 10’s 5 (off their own handicaps, 6 net 4 against 5 net 4 would be halved)", winner(12), "Red");
+        play(ids, 0, [4], [5]); // hole 1 is stroke index 12, par 4: off their own handicaps the 10 gets no stroke there and the 30 gets two
+        check("…and on stroke index 12, the 30’s 5 is net 4 and halves with the 10’s 4 (off their own handicaps, 5 net 3 would have won it)", winner(0), "Halved");
+        check("…but their Stableford points use their own handicaps: the 10’s 4 on stroke index 12 is 2 points, the 30’s 5 is net 3, 3 points", [sfHole(a, 0).pts, sfHole(b, 0).pts], [2, 3]);
+        ids = round("better_ball", [10, 20], [14, 30]);
+        check("Four-ball at 90%: 9, 18, 13 and 27 play off 0, 9, 4 and 18", ["A", "B"].map(function (t) { return keysOf(t, 1).map(function (k) { return matchHcp(playingHcp(playerOf(k)), 1); }).join(" and "); }).join(" v "), "0 and 9 v 4 and 18");
+        ids = round("foursomes", [10, 20], [20, 30]);
+        check("Foursomes: team handicaps 15 and 25, so Blue plays off 0 and Red gets 10", [matchHcp(teamHcp("A", 1), 1), matchHcp(teamHcp("B", 1), 1)], [0, 10]);
+        ids = round("singles", ["+2"], [5]);
+        check("A plus 2 against a 5: the plus 2 plays off 0 and the 5 gets 7 strokes", [matchHcp(playingHcp(playerOf(ids.A[0])), 1), matchHcp(playingHcp(playerOf(ids.B[0])), 1)], [0, 7]);
+        ids = round("two_stc", [10, 20], [14, 30], { decide: "totals" });
+        check("A team game won on totals uses everyone’s own handicap", matchHcp(playingHcp(playerOf(ids.A[0])), 1), 10);
+        ids = round("stableford", [10], [30]);
+        check("So does Stableford", matchHcp(playingHcp(playerOf(ids.B[0])), 1), 29);
+        ids = round("nassau", [10], [30]);
+        check("Nassau is match play, so it’s off the lowest handicap: 9 and 27 at 90% play off 0 and 18", [matchHcp(playingHcp(playerOf(ids.A[0])), 1), matchHcp(playingHcp(playerOf(ids.B[0])), 1)], [0, 18]);
+      });
+
+      group("Singles match play with Stableford", function () {
+        // Practice tee: course handicap = index. Two a side: Blue 1 v Red 1 and Blue 2 v Red 2.
+        var ids = round("stableford", [10, 20], [14, 30], { singles: true });
+        check("The pairs: Blue’s first against Red’s first, and Blue’s second against Red’s second", singlesPairs(1).map(function (pr) { return pr.map(displayName).join(" v "); }), ["Blue 1 v Red 1", "Blue 2 v Red 2"]);
+        check("Full course handicaps, off the lower of each pair: 10 v 14 is 0 v 4, and 20 v 30 is 0 v 10", [singlesHcps(singlesPairs(1)[0]), singlesHcps(singlesPairs(1)[1])], [[0, 4], [0, 10]]);
+        // Hole 2 is stroke index 4 (par 4): Red 1 gets a stroke there, so his 5 is net 4 against Blue 1’s 4
+        play(ids, 1, [4, 4], [5, 5]);
+        check("Hole 2 (stroke index 4): Red 1’s 5 is net 4 with a stroke and halves Blue 1’s 4", singlesHole(singlesPairs(1)[0], 1), "H");
+        check("Hole 2: Red 2 (10 strokes) also gets one, so 5 against 4 is halved", singlesHole(singlesPairs(1)[1], 1), "H");
+        play(ids, 5, [4, 4], [5, 5]); // hole 6 is stroke index 18: nobody gets a stroke
+        check("Hole 6 (stroke index 18): no strokes, so Blue wins both", [singlesHole(singlesPairs(1)[0], 5), singlesHole(singlesPairs(1)[1], 5)], ["A", "A"]);
+        check("After two holes: Blue 1 is 1 up", plain(singlesStatus(singlesPairs(1)[0]).text), "Blue 1 1 up");
+        play(ids, 0, ["P", 4], [5, "P"]);
+        check("A pickup loses the hole", [singlesHole(singlesPairs(1)[0], 0), singlesHole(singlesPairs(1)[1], 0)], ["B", "A"]);
+        // The other holes: Blue 3 and 4, Red 4 and 4. Red 1 (4 strokes) halves only stroke index 1 to 3 and loses the rest;
+        // Red 2 (10 strokes) wins every hole up to stroke index 10 and halves the others.
+        for (var h = 2; h < 18; h++) if (h !== 5) play(ids, h, [3, 4], [4, 4]);
+        check("Blue 1 wins: Blue 1 is far ahead", singlesStatus(singlesPairs(1)[0]).winner, "A");
+        // Red 2: hole 1 lost (pickup), 2 and 3 halved, 4 and 5 won, 6 lost, then 7, 9, 12, 13 and 14 won: 5 up with 4 to play after hole 14
+        check("Red 2 wins 5 & 4: 5 up with 4 holes to play after hole 14", plain(singlesStatus(singlesPairs(1)[1]).text), "Red 2 wins 5 & 4");
+        var sp = singlesPoints([1]);
+        check("Singles points: 1 for each match won, so Blue 1 and Red 2 make 1 each, both decided", [sp.A, sp.B, sp.decided, sp.pairs], [1, 1, 2, 2]);
+        state.gs.stableford.singles = false;
+        check("Without singles match play there are none", singlesOn(), false);
+        round("better_ball", [10, 10], [10, 10], { singles: true });
+        check("Singles match play only goes with the individual games", singlesOn(), false);
+      });
+
+      group("Countback for players level on points", function () {
+        // Two players on 36 points: par on every hole is 2 points a hole
+        var ids = round("stableford", [0], [0], { allow: 100 }), a = ids.A[0], b = ids.B[0];
+        for (var h = 0; h < 18; h++) play(ids, h, [DEFAULT_PAR[h]], [DEFAULT_PAR[h]]);
+        var cb = function (k) { return countback(cardUnits(k, "stableford")); };
+        check("Par on every hole: 18 points on the last 9, 12 on the last 6, 6 on the last 3 and 2 on the last hole", cb(a), [18, 12, 6, 2]);
+        check("Level all the way: neither wins the countback", [winsCountback(cb(a), cb(b)), winsCountback(cb(b), cb(a))], [false, false]);
+        // Blue: a birdie on hole 1 and a bogey on hole 10. Still 36, but 17 on the last 9.
+        play(ids, 0, [DEFAULT_PAR[0] - 1], [DEFAULT_PAR[0]]); play(ids, 9, [DEFAULT_PAR[9] + 1], [DEFAULT_PAR[9]]);
+        check("Blue birdies hole 1 and bogeys hole 10: still 36 points, but 17 on the last 9", [sfTotals(cardUnits(a, "stableford")).pts, cb(a)[0]], [36, 17]);
+        check("…so Red (18 on the last 9) wins the countback", [winsCountback(cb(b), cb(a)), winsCountback(cb(a), cb(b))], [true, false]);
+        // Blue instead: a bogey on hole 10 and a birdie on hole 18. 18 on the last 9 and last 6 and 6 on the last 3, so the last hole decides.
+        play(ids, 0, [DEFAULT_PAR[0]], [DEFAULT_PAR[0]]); play(ids, 15, [DEFAULT_PAR[15] + 1], [DEFAULT_PAR[15]]); play(ids, 17, [DEFAULT_PAR[17] - 1], [DEFAULT_PAR[17]]);
+        play(ids, 9, [DEFAULT_PAR[9]], [DEFAULT_PAR[9]]);
+        check("Blue bogeys hole 16 and birdies hole 18: level on the last 9, 6 and 3, and the last hole’s 3 points beat Red’s 2", [cb(a), winsCountback(cb(a), cb(b))], [[18, 12, 6, 3], true]);
+        scoreArr(a)[17] = "";
+        check("A card without all 18 holes has no countback", cb(a), null);
+        check("The points on each hole go to the club with the card", roundCard(b).holePoints.length + " holes, adding up to " + roundCard(b).holePoints.reduce(function (t, x) { return t + x; }, 0), "18 holes, adding up to 36");
+      });
+
       group("Match result", function () {
         var ids = round("singles", [0], [0]); pattern(ids, rep(10, "A"));
         check("Blue wins the first 10 holes: Blue win 10 & 8", status(), "Blue win 10 & 8");
@@ -2003,6 +2269,23 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         check("Blue wins hole 1 and the rest are halved: Blue win 1 up", status(), "Blue win 1 up");
         ids = round("singles", [0], [0]); pattern(ids, rep(18, "H"));
         check("Every hole halved: the match is halved", status(), "Halved");
+        ids = round("singles", [0], [0]); pattern(ids, rep(10, "A"));
+        function card() { var s = matchStatus(1); return [s.lead, plain(s.short), s.foot]; }
+        check("The match card for Blue win 10 & 8: Blue’s side filled, 10&8, Final", card(), ["A", "10&8", "Final"]);
+        ids = round("singles", [0], [0]); pattern(ids, "AAA" + rep(12, "H"));
+        check("…for Blue 3 up with 3 to play: 3UP, Thru 15, dormie", card(), ["A", "3UP", "Thru 15, dormie"]);
+        ids = round("singles", [0], [0]); pattern(ids, "B" + rep(17, "H"));
+        check("…for Red winning 1 up on the 18th: Red’s side filled, 1UP, Final", card(), ["B", "1UP", "Final"]);
+        ids = round("singles", [0], [0]); pattern(ids, "AB");
+        check("…for all square after 2: nobody filled, AS, Thru 2", card(), [null, "AS", "Thru 2"]);
+        ids = round("singles", [0], [0]); pattern(ids, rep(18, "H"));
+        check("…for a halved match: AS, Final", card(), [null, "AS", "Final"]);
+        ids = round("better_ball", [10, 20], [14, 30]);
+        var sd = matchSides(1);
+        check("The card’s HCP is what each plays off in the match: Better ball at 90% off the lowest (9) gives Blue 0 and 9, Red 4 and 18",
+          [sd.A[0][1], sd.A[1][1], sd.B[0][1], sd.B[1][1]], [0, 9, 4, 18]);
+        ids = round("stableford", [10], [14], { singles: true });
+        check("A singles card: 10 against 14 gives HCP 0 and 4", [singlesSides(singlesPairs(1)[0]).A[0][1], singlesSides(singlesPairs(1)[0]).B[0][1]], [0, 4]);
         ids = round("singles", [0], [0]); pattern(ids, "AAABHH");
         var r = holesWon(1);
         check("Match play points: 3 holes won, 1 lost and 2 halved give Blue 4 and Red 2", [r.ptsA, r.ptsB], [4, 2]);
@@ -2010,6 +2293,44 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         check("A hole with only one score in doesn’t count yet: 1 hole played", holesWon(1).played, 1);
         ids = round("singles", [0], [0]); pattern(ids, rep(10, "A") + rep(8, "B"));
         check("Blue wins the first 10 holes and Red the 8 played after: still Blue win 10 & 8, decided after hole 10", status(), "Blue win 10 & 8");
+      });
+
+      group("Team score over all the matches", function () {
+        // 2 scores to count: a hole goes to the pair with the lower total of both net scores (7 against 8 wins it)
+        function addMatch(m) {
+          var out = { A: [], B: [] };
+          TEAMS.forEach(function (t) {
+            for (var i = 0; i < 2; i++) { var p = newPlayer("p" + state.nextId++, t, m); p.name = TEAM_NAMES[t] + " " + m + "." + (i + 1); p.index = "0"; p.tee = "T"; state.roster.push(p); out[t].push(p.id); }
+          });
+          return out;
+        }
+        function pairs(ids, s) { for (var h = 0; h < s.length; h++) { var c = s.charAt(h); play(ids, h, c === "A" ? [3, 4] : [4, 4], c === "B" ? [3, 4] : [4, 4]); } }
+        var m1 = round("two_stc", [0, 0], [0, 0]), m2 = addMatch(2), m3 = addMatch(3);
+        pairs(m1, rep(10, "A")); pairs(m2, "BB" + rep(16, "H")); pairs(m3, "A");
+        var ts = teamScore([1, 2, 3]);
+        check("Blue win match 1 by 10 & 8, Red win match 2 by 2 & 1, match 3 is on hole 2: 1 match each, not the 18 hole points to 10 the old total gave",
+          [ts.A, ts.B, ts.decided, ts.label], [1, 1, 2, "match points"]);
+        check("…with the holes won underneath: Blue 11 (10 and 1), Red 2", [ts.holesA, ts.holesB], [11, 2]);
+        m1 = round("two_stc", [0, 0], [0, 0]); pairs(m1, rep(18, "H"));
+        check("A halved match gives each team ½", [teamScore([1]).A, teamScore([1]).B], [0.5, 0.5]);
+        round("skins", [0], [0]);
+        check("Skins still adds up the skins from each match", teamScore([1]).byMatch, false);
+      });
+
+      group("Each player’s handicap on the Scores screen", function () {
+        // Practice tee: course handicap = index
+        var ids = round("stableford", [10], [14]);
+        check("Stableford at 95%: 14 × 0.95 = 13.3, so Handicap 14, 95%: 13", hcpLine(ids.B[0]), "Handicap 14, 95%: 13");
+        ids = round("better_ball", [10, 20], [14, 30]);
+        check("Better ball at 90%, off the lowest (10 × 0.9 = 9): the 20 plays off 18 − 9 = 9", hcpLine(ids.A[1]), "Handicap 20, 90%: 18, plays off 9");
+        check("…the 14 plays off 13 − 9 = 4", hcpLine(ids.B[0]), "Handicap 14, 90%: 13, plays off 4");
+        check("…and the lowest plays off 0", hcpLine(ids.A[0]), "Handicap 10, 90%: 9, plays off 0");
+        ids = round("two_stc", [10, 20], [14, 30]);
+        check("2 scores to count at 100%: the 30 plays off 30 − 10 = 20", hcpLine(ids.B[1]), "Handicap 30, plays off 20");
+        ids = round("stableford", [""], [14]);
+        check("No Handicap Index: No handicap", hcpLine(ids.A[0]), "No handicap");
+        ids = round("stableford", [10, 20], [14, 30], { singles: true });
+        check("Singles strokes: 14 against 10 gets 4, 30 against 20 gets 10", singlesPairs(1).map(function (pr) { return plain(singlesGets(pr)); }), ["Red 1 gets 4 strokes", "Red 2 gets 10 strokes"]);
       });
 
       group("Nassau: front 9, back 9 and overall", function () {
@@ -2571,6 +2892,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (!keepScores) {
       state.scores = {}; state.hole = {}; state.locked = false; delete state.lockedAt; state.closed = {};
       state.game = wanted; S();
+      if (G().grp === "ind") S().singles = !!d.game.matchPlay; // singles match play, as the organiser chose
     }
     state.roster = r.roster;
     // The course's card comes with the game; a course that isn't on the club's list keeps this phone's own card
