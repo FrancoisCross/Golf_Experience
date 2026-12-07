@@ -275,6 +275,12 @@ function vTablePoints(v, place) {
   if (!/^\d{1,5}(\.\d{1,2})?$/.test(t)) fail(400, `Enter the points for place ${place} as a number, for example 48.73.`);
   return Math.round(parseFloat(t) * 100);
 }
+// The strokes a rank gets in the final game's handicap adjustments: a whole number from 0 to 18
+function vAdjustStrokes(v, place) {
+  const t = typeof v === "number" || typeof v === "string" ? String(v).trim() : "";
+  if (!/^\d{1,2}$/.test(t) || +t > 18) fail(400, `Enter the strokes for rank ${place} as a whole number from 0 to 18.`);
+  return +t;
+}
 // Stableford points for one player: a whole number from 0 to 99, or empty for "not entered"
 function vPoints(v) {
   if (v === undefined || v === null || v === "") return null;
@@ -323,7 +329,8 @@ function gameFields(b, cur) {
     priceCart: pick("priceCart", "price_cart_cents", vMoney),
     notes: pick("notes", "notes", (v) => str(v, 1000, "Notes")),
     maxPlayers: pick("maxPlayers", "max_players", vMaxPlayers),
-    matchPlay: pick("matchPlay", "match_play", vFlag("Choose whether the players also play singles match play."))
+    matchPlay: pick("matchPlay", "match_play", vFlag("Choose whether the players also play singles match play.")),
+    final: pick("final", "final", vFlag("Choose whether this is the final game of the year."))
   };
   if (f.major && f.tour) fail(400, "A golf tour game can’t be a Major: golf tour games don’t count for the club champs.");
   return f;
@@ -891,12 +898,12 @@ function gameOut(g) {
     id: g.id, name: g.name, major: g.major, tour: g.tour, course: g.course, playDate: g.play_date, teeTime: g.tee_time, format: g.format,
     priceGameCents: g.price_game_cents, priceCartCents: g.price_cart_cents, notes: g.notes, status: g.status,
     maxPlayers: g.max_players, courseId: g.course_id ?? null, roundClosed: !!g.round_closed_at,
-    tee: g.tee ?? "", matchPlay: !!g.match_play
+    tee: g.tee ?? "", matchPlay: !!g.match_play, final: !!g.final
   };
 }
 async function gameById(id) {
   const rows = await db().sql`SELECT id, name, major, tour, course, course_id, to_char(play_date, 'YYYY-MM-DD') AS play_date, tee_time, format,
-    price_game_cents, price_cart_cents, notes, status, max_players, round_closed_at, tee, match_play FROM games WHERE id = ${id}`;
+    price_game_cents, price_cart_cents, notes, status, max_players, round_closed_at, tee, match_play, final FROM games WHERE id = ${id}`;
   return rows[0] || fail(404, "That game doesn’t exist. It may have been deleted.");
 }
 // The course a game is played on, from the form: courseId picks one from the list. Left out, a game keeps its course,
@@ -1025,7 +1032,7 @@ route("GET", "/games", async ({ me, url }) => {
   if (year !== null) { vYear(year); from = `${year}-01-01`; to = `${year}-12-31`; }
   const rows = await db().sql`
     SELECT g.id, g.name, g.major, g.tour, g.course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.format,
-      g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.course_id, g.round_closed_at, g.tee, g.match_play,
+      g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.course_id, g.round_closed_at, g.tee, g.match_play, g.final,
       (SELECT COUNT(*)::int FROM bookings b WHERE b.game_id = g.id AND b.answer = 'yes') AS yes_count,
       (SELECT COUNT(*)::int FROM bookings b WHERE b.game_id = g.id AND b.answer = 'wait') AS wait_count,
       (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id) AS guest_count,
@@ -1044,13 +1051,22 @@ route("GET", "/games", async ({ me, url }) => {
   });
 });
 
+// One event a year is the final game: another one that isn't cancelled is refused, and the organiser unticks it first
+async function checkOneFinal(f, id) {
+  if (!f.final) return;
+  const year = String(f.playDate).slice(0, 4);
+  const other = await db().sql`SELECT name, to_char(play_date, 'YYYY-MM-DD') AS play_date FROM games
+    WHERE final AND status <> 'cancelled' AND id <> ${id || 0} AND play_date >= ${year + "-01-01"}::date AND play_date <= ${year + "-12-31"}::date LIMIT 1`;
+  if (other.length) fail(400, `${other[0].name || "The event on " + other[0].play_date} is already the final game of ${year}. Untick it there first.`);
+}
 route("POST", "/games", async ({ me, body }) => {
   need(me, "organiser");
   const f = gameFields(body, null);
+  await checkOneFinal(f, null);
   const c = await gameCourse(body, f, null);
   const tee = await eventTee(body, c.courseId, null);
-  const rows = await db().sql`INSERT INTO games (name, major, tour, course, course_id, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, max_players, tee, match_play, created_by)
-    VALUES (${f.name}, ${f.major}, ${f.tour}, ${c.course}, ${c.courseId}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${f.maxPlayers}, ${tee}, ${f.matchPlay}, ${me.id}) RETURNING id`;
+  const rows = await db().sql`INSERT INTO games (name, major, tour, course, course_id, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, max_players, tee, match_play, final, created_by)
+    VALUES (${f.name}, ${f.major}, ${f.tour}, ${c.course}, ${c.courseId}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${f.maxPlayers}, ${tee}, ${f.matchPlay}, ${f.final}, ${me.id}) RETURNING id`;
   return json({ game: gameOut(await gameById(rows[0].id)) });
 });
 
@@ -1136,14 +1152,16 @@ route("GET", "/games/:id/lineup", async ({ me }, id) => {
   // course has it, else the course's usual tee
   const t = await teesFor(g);
   const teeOf = (...ts) => ts.find((x) => x && t.ids.includes(x)) || t.usual;
+  // In the final game of the year, members ranked on the leaderboard before it get extra strokes (adjust)
+  const adjust = g.final ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map();
   return json({
     game: gameOut(g),
     course: t.course ? courseOut(t.course) : null,
     players: [
       ...rows.map((r) => ({ key: "m" + r.id, name: r.name, handicapIndex: r.handicap_index, tee: teeOf(r.tee, g.tee, r.default_tee), team: r.team, matchNo: r.match_no, guest: false,
-        me: r.id === me.id, closed: !!r.round_closed_at })),
+        me: r.id === me.id, closed: !!r.round_closed_at, adjust: adjust.get(r.id) || 0 })),
       ...guests.map((x) => ({ key: "g" + x.id, name: x.name, handicapIndex: x.handicap_index, tee: teeOf(x.tee, g.tee), team: x.team, matchNo: x.match_no, guest: true, me: false,
-        closed: !!x.round_closed_at }))
+        closed: !!x.round_closed_at, adjust: 0 }))
     ]
   });
 });
@@ -1152,6 +1170,7 @@ route("PATCH", "/games/:id", async ({ me, body }, id) => {
   need(me, "organiser");
   const g = await gameById(+id);
   const f = gameFields(body, g);
+  await checkOneFinal(f, g.id);
   let status = g.status;
   if (body.status !== undefined) {
     if (!GAME_STATUSES.includes(body.status)) fail(400, "Choose open, closed or cancelled.");
@@ -1160,7 +1179,7 @@ route("PATCH", "/games/:id", async ({ me, body }, id) => {
   const c = await gameCourse(body, f, g);
   const tee = await eventTee(body, c.courseId, g);
   await db().sql`UPDATE games SET name = ${f.name}, major = ${f.major}, tour = ${f.tour}, course = ${c.course}, course_id = ${c.courseId}, play_date = ${f.playDate}, tee_time = ${f.teeTime}, format = ${f.format},
-    price_game_cents = ${f.priceGame}, price_cart_cents = ${f.priceCart}, notes = ${f.notes}, max_players = ${f.maxPlayers}, tee = ${tee}, match_play = ${f.matchPlay},
+    price_game_cents = ${f.priceGame}, price_cart_cents = ${f.priceCart}, notes = ${f.notes}, max_players = ${f.maxPlayers}, tee = ${tee}, match_play = ${f.matchPlay}, final = ${f.final},
     status = ${status}, updated_at = NOW() WHERE id = ${g.id}`;
   // Another course has other tees: the players' tees for this game go back to their usual ones
   if (c.courseId !== g.course_id) {
@@ -1530,7 +1549,7 @@ route("GET", "/rounds", async ({ me, url }) => {
   const today = nzToday();
   const { year, from, to } = yearRange(url, today);
   const games = await db().sql`SELECT g.id, g.name, g.major, g.tour, g.course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.format,
-      g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.course_id, g.round_closed_at, g.tee, g.match_play,
+      g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.course_id, g.round_closed_at, g.tee, g.match_play, g.final,
       (SELECT COUNT(*)::int FROM guests x WHERE x.game_id = g.id) AS guest_count
     FROM games g WHERE g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date
     ORDER BY g.play_date DESC, g.tee_time DESC, g.id DESC`;
@@ -1641,11 +1660,10 @@ route("POST", "/rounds/import", async ({ me, body }) => {
 // higher place when still level) and earn that place's points from the year's points table, from the Major column for a Major. A member's
 // best 7 games count, and their average is that total divided by 7. They qualify after playing 5 games.
 // Cancelled games, golf tour games and guests don't count.
-route("GET", "/leaderboard", async ({ me, url }) => {
-  need(me);
-  const today = nzToday();
-  const { year, from, to } = yearRange(url, today);
-  const games = await db().sql`SELECT id, name, major, tour, format, to_char(play_date, 'YYYY-MM-DD') AS play_date, round_closed_at FROM games
+// The standings for a year from its games played before the day `before` ('YYYY-MM-DD'), or all of them when it's null
+async function champsFor(year, meId, before) {
+  const from = `${year}-01-01`, to = before ? addDays(before, -1) : `${year}-12-31`;
+  const games = await db().sql`SELECT id, name, major, tour, format, to_char(play_date, 'YYYY-MM-DD') AS play_date, round_closed_at, final FROM games
     WHERE play_date >= ${from}::date AND play_date <= ${to}::date AND status <> 'cancelled' ORDER BY play_date, tee_time, id`;
   const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, b.hole_points, m.name FROM bookings b
     JOIN members m ON m.id = b.member_id JOIN games g ON g.id = b.game_id
@@ -1657,7 +1675,7 @@ route("GET", "/leaderboard", async ({ me, url }) => {
     const list = placeInGame(rows.filter((r) => r.game_id === g.id), (r) => r.place_override).filter((r) => r.place !== null);
     if (!g.tour) {
       for (const r of list) {
-        const p = byMember.get(r.member_id) || { name: r.name, me: r.member_id === me.id, scores: [], majors: 0, wins: 0, stableford: 0 };
+        const p = byMember.get(r.member_id) || { memberId: r.member_id, name: r.name, me: r.member_id === meId, scores: [], majors: 0, wins: 0, stableford: 0 };
         p.scores.push(pointsForPlace(table, g.major, r.place));
         p.stableford += r.points ?? 0;
         if (g.major) p.majors++;
@@ -1666,7 +1684,7 @@ route("GET", "/leaderboard", async ({ me, url }) => {
       }
     }
     return {
-      id: g.id, name: g.name, major: g.major, tour: g.tour, format: g.format, playDate: g.play_date, roundClosed: !!g.round_closed_at,
+      id: g.id, name: g.name, major: g.major, tour: g.tour, format: g.format, playDate: g.play_date, roundClosed: !!g.round_closed_at, final: !!g.final,
       entered: list.length, ...winnersOf(list)
     };
   });
@@ -1680,10 +1698,75 @@ route("GET", "/leaderboard", async ({ me, url }) => {
   const byTotal = (a, b) => b.hundredths - a.hundredths || a.name.localeCompare(b.name);
   const qualified = placeByPoints(all.filter((p) => p.qualified), (p) => p.hundredths).sort(byTotal);
   const notYet = all.filter((p) => !p.qualified).map((p) => ({ ...p, place: null })).sort(byTotal);
+  return { table, players: [...qualified, ...notYet].map(({ hundredths, ...p }) => p), games: gamesOut };
+}
+
+// The final game's handicap adjustments for a year (see migration 0015): its own table or the latest earlier year's.
+// strokes is the extra strokes for rank 1, 2, 3 and so on.
+async function adjustTableFor(year) {
+  const rows = await db().sql`SELECT year, place, strokes FROM adjust_table
+    WHERE year = (SELECT MAX(year) FROM adjust_table WHERE year <= ${+year}) ORDER BY place`;
+  return { fromYear: rows.length ? rows[0].year : null, strokes: rows.map((r) => r.strokes) };
+}
+// The year's final game, if an organiser has marked one (not cancelled)
+async function finalGameOf(year) {
+  const rows = await db().sql`SELECT id, name, to_char(play_date, 'YYYY-MM-DD') AS play_date FROM games
+    WHERE final AND status <> 'cancelled' AND play_date >= ${year + "-01-01"}::date AND play_date <= ${year + "-12-31"}::date
+    ORDER BY play_date DESC, id DESC LIMIT 1`;
+  return rows[0] ? { id: rows[0].id, name: rows[0].name, playDate: rows[0].play_date } : null;
+}
+// The ranks and strokes for the final game: qualified members by their place on the leaderboard from the games
+// before it (players level share the rank and its strokes). A Map of member id to strokes, and the ranked list.
+async function adjustmentsBefore(year, before, meId) {
+  const [c, adj] = await Promise.all([champsFor(year, meId, before), adjustTableFor(year)]);
+  const ranked = c.players.filter((p) => p.place && (adj.strokes[p.place - 1] || 0) > 0)
+    .map((p) => ({ memberId: p.memberId, name: p.name, me: p.me, place: p.place, average: p.average, strokes: adj.strokes[p.place - 1] }));
+  const map = new Map(ranked.map((p) => [p.memberId, p.strokes]));
+  map.ranked = ranked; map.table = adj;
+  return map;
+}
+
+route("GET", "/leaderboard", async ({ me, url }) => {
+  need(me);
+  const today = nzToday();
+  const { year } = yearRange(url, today);
+  const c = await champsFor(year, me.id, null);
+  // The final game's adjustments: from the standings before the final game once it's marked, else from today's
+  const fin = await finalGameOf(year);
+  const adjust = await adjustmentsBefore(year, fin ? fin.playDate : null, me.id);
   return json({
-    year, today, tableFrom: table.fromYear, minGames: CHAMPS_MIN_GAMES, bestOf: CHAMPS_BEST_OF,
-    players: [...qualified, ...notYet].map(({ hundredths, ...p }) => p), games: gamesOut
+    year, today, tableFrom: c.table.fromYear, minGames: CHAMPS_MIN_GAMES, bestOf: CHAMPS_BEST_OF, final: fin,
+    players: c.players.map((p) => ({ ...p, adjust: adjust.get(p.memberId) || 0 })), games: c.games
   });
+});
+
+// The final game's handicap adjustments for a year: the strokes for each rank, the final game, and who gets what
+route("GET", "/adjust-table/:id", async ({ me }, year) => {
+  need(me);
+  vYear(year);
+  const fin = await finalGameOf(+year);
+  const adjust = await adjustmentsBefore(+year, fin ? fin.playDate : null, me.id);
+  return json({
+    year: +year, fromYear: adjust.table.fromYear, places: adjust.table.strokes.map((x, i) => ({ place: i + 1, strokes: x })), final: fin,
+    players: adjust.ranked.map(({ memberId, ...p }) => p)
+  });
+});
+
+// Organisers set the adjustments for a year: places is [{ strokes }] for rank 1, 2, 3 and so on. That year and later
+// years without their own table use it; earlier years keep theirs.
+route("PUT", "/adjust-table/:id", async ({ me, body }, year) => {
+  need(me, "organiser");
+  vYear(year);
+  const places = body.places;
+  if (!Array.isArray(places) || places.length < 1 || places.length > 200) fail(400, "The adjustments need from 1 to 200 ranks.");
+  const rows = places.map((x, i) => ({ place: i + 1, strokes: vAdjustStrokes(x && x.strokes, i + 1) }));
+  await db().sql`WITH up AS (INSERT INTO adjust_table (year, place, strokes, updated_by)
+      SELECT ${+year}, (e->>'place')::int, (e->>'strokes')::int, ${me.id}
+      FROM jsonb_array_elements(${JSON.stringify(rows)}::jsonb) AS e
+      ON CONFLICT (year, place) DO UPDATE SET strokes = EXCLUDED.strokes, updated_by = EXCLUDED.updated_by
+      RETURNING 1)
+    DELETE FROM adjust_table WHERE year = ${+year} AND place > ${rows.length}::int`;
+  return json({ ok: true });
 });
 
 // The points table for a year: the points each finishing place earns, for normal games and Majors.

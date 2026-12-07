@@ -384,9 +384,9 @@ await step("A playing member gets the line-up with handicaps and tees, for the s
   const d = expect(await mem.get(`/games/${gameId}/lineup`), 200);
   assert.equal(d.game.format, "two_stc"); assert.equal(d.players.length, 3);
   assert.equal(d.course.name, "Wainui", "a new game is at Wainui, with its card"); assert.equal(d.course.si.length, 18);
-  assert.deepEqual(d.players.find((p) => p.name === "Mike"), { key: "m" + memId, name: "Mike", handicapIndex: "18.2", tee: "59", team: "blue", matchNo: 1, guest: false, me: true, closed: false });
+  assert.deepEqual(d.players.find((p) => p.name === "Mike"), { key: "m" + memId, name: "Mike", handicapIndex: "18.2", tee: "59", team: "blue", matchNo: 1, guest: false, me: true, closed: false, adjust: 0 });
   assert.equal(d.players.find((p) => p.name === "Fran").tee, "55", "the tee chosen for this game wins over the usual tee");
-  assert.deepEqual(d.players.find((p) => p.guest), { key: "g" + guestId, name: "Gus Guest", handicapIndex: "+0.4", tee: "65", team: "red", matchNo: 1, guest: true, me: false, closed: false });
+  assert.deepEqual(d.players.find((p) => p.guest), { key: "g" + guestId, name: "Gus Guest", handicapIndex: "+0.4", tee: "65", team: "red", matchNo: 1, guest: true, me: false, closed: false, adjust: 0 });
   expect(await stranger.get(`/games/${gameId}/lineup`), 401);
 });
 await step("Saying No takes a member out of the line-up and its handicaps; a cart change keeps their place", async () => {
@@ -1133,6 +1133,59 @@ await step("The same results again are already in the app, and nothing is added 
   assert.equal(rounds.length, 2);
   for (const r of rounds) expect(await org.del("/games/" + r.id), 200);
   expect(await admin.del("/members/" + reneeId), 200);
+});
+
+console.log("\nThe final game of the year and its handicap adjustments");
+// In 2002, so no other game is on that year's leaderboard
+let finalId;
+const adjusted = async (year) => Object.fromEntries(expect(await mem.get("/leaderboard?year=" + year), 200).players.map((p) => [p.name, p.adjust]));
+await step("The adjustments table: 4, 3, 3, 2, 2, 2, 1, 1, 1, 1 to start with; only organisers change it, for that year and later ones (2099, so no real year uses it)", async () => {
+  const d = expect(await mem.get("/adjust-table/2002"), 200);
+  assert.equal(d.fromYear, 2000); assert.deepEqual(d.places.map((x) => x.strokes), [4, 3, 3, 2, 2, 2, 1, 1, 1, 1]); assert.equal(d.final, null);
+  expect(await mem.put("/adjust-table/2099", { places: [{ strokes: 5 }] }), FORBIDDEN);
+  expect(await org.put("/adjust-table/2099", { places: [{ strokes: 19 }] }), 400);
+  expect(await org.put("/adjust-table/2099", { places: [{ strokes: "x" }] }), 400);
+  expect(await org.put("/adjust-table/2099", { places: [] }), 400);
+  expect(await org.put("/adjust-table/2099", { places: [{ strokes: 5 }, { strokes: "3" }] }), 200);
+  const later = expect(await mem.get("/adjust-table/2100"), 200);
+  assert.equal(later.fromYear, 2099); assert.deepEqual(later.places.map((x) => x.strokes), [5, 3]);
+  assert.equal(expect(await mem.get("/adjust-table/2002"), 200).fromYear, 2000);
+});
+await step("Qualified members get strokes for their rank, from the leaderboard before the final game", async () => {
+  // Five events: Fran 1st, Mike 2nd and Olivia 3rd in each, so all three qualify in that order
+  const events = ["02-01", "03-01", "04-01", "05-01", "06-01"].map((md) => ({ date: "2002-" + md, course: "Wainui",
+    results: [{ row: 2, name: "Fran", place: 1 }, { row: 3, name: "Mike", place: 2 }, { row: 4, name: "Olivia", place: 3 }] }));
+  assert.equal(expect(await org.post("/rounds/import", { events, add: true }), 200).added, 5);
+  assert.deepEqual(await adjusted(2002), { Fran: 4, Mike: 3, Olivia: 3 });
+  const d = expect(await mem.get("/adjust-table/2002"), 200);
+  assert.deepEqual(d.players.map((p) => [p.name, p.place, p.strokes]), [["Fran", 1, 4], ["Mike", 2, 3], ["Olivia", 3, 3]]);
+});
+await step("An organiser marks one event a year as the final game; its line-up gives each member their extra strokes", async () => {
+  const g = expect(await org.post("/games", { name: "Final", playDate: "2002-12-01", format: "stableford", final: true }), 200).game;
+  finalId = g.id; assert.equal(g.final, true);
+  const other = expect(await org.post("/games", { playDate: "2002-11-01", format: "stableford" }), 200).game;
+  assert.equal(other.final, false);
+  const refused = expect(await org.patch("/games/" + other.id, { final: true }), 400);
+  assert.match(refused.error, /already the final game of 2002/);
+  expect(await org.patch("/games/" + other.id, { final: "yes" }), 400);
+  expect(await org.del("/games/" + other.id), 200);
+  assert.deepEqual(expect(await mem.get("/leaderboard?year=2002"), 200).final, { id: finalId, name: "Final", playDate: "2002-12-01" });
+  expect(await org.put(`/games/${finalId}/bookings/${memId}`, { answer: "yes" }), 200);
+  expect(await org.post(`/games/${finalId}/guests`, { name: "Gail Guest", handicapIndex: "10" }), 200);
+  const lu = expect(await org.get(`/games/${finalId}/lineup`), 200);
+  assert.equal(lu.game.final, true);
+  assert.deepEqual(lu.players.map((p) => [p.name, p.adjust]), [["Mike", 3], ["Gail Guest", 0]]);
+});
+await step("Only games before the final count: moved to April, nobody has qualified yet, so nobody gets strokes", async () => {
+  expect(await org.patch("/games/" + finalId, { playDate: "2002-04-15" }), 200);
+  assert.deepEqual(await adjusted(2002), { Fran: 0, Mike: 0, Olivia: 0 });
+  assert.equal(expect(await org.get(`/games/${finalId}/lineup`), 200).players[0].adjust, 0);
+  expect(await org.patch("/games/" + finalId, { final: false }), 200);
+  assert.equal(expect(await org.get(`/games/${finalId}/lineup`), 200).players[0].adjust, 0, "a game that isn't the final has no adjustments");
+  assert.equal(expect(await mem.get("/leaderboard?year=2002"), 200).final, null);
+  assert.deepEqual(await adjusted(2002), { Fran: 4, Mike: 3, Olivia: 3 }, "without a final game, today's standings");
+  expect(await org.del("/games/" + finalId), 200);
+  for (const r of expect(await org.get("/rounds?year=2002"), 200).rounds) expect(await org.del("/games/" + r.id), 200);
 });
 
 console.log("\nRemoving a member");

@@ -160,6 +160,7 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .col-labels { display: grid; grid-template-columns: minmax(0, 1fr) 70px 82px 46px; gap: 6px; font-size: 0.78rem; color: var(--muted); padding: 0 10px 4px; }
 .col-labels span:last-child { text-align: center; }
 .field-err { color: var(--error); font-size: 0.82rem; margin: -2px 0 6px; }
+.adj-note { color: var(--green); font-size: 0.82rem; font-weight: 600; margin: -2px 0 6px; }
 
 .matches { margin-top: 28px; }
 .matches > h2, .section-h { font-size: 1.8rem; margin: 0 0 4px; font-weight: 700; }
@@ -706,7 +707,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (idx === null || isNaN(idx)) return null;
     var t = teeById(p.tee), cr = parseFloat(t.cr), sl = parseFloat(t.slope), par = parseFloat(t.par);
     if (isNaN(cr) || isNaN(sl) || isNaN(par)) return null;
-    return Math.round(idx * sl / 113 + (cr - par));
+    // In the club's final game of the year, members ranked on the leaderboard get extra strokes (p.adj)
+    return Math.round(idx * sl / 113 + (cr - par)) + (parseInt(p.adj, 10) || 0);
   }
   function playingHcp(p) { var ch = courseHandicap(p); return ch === null ? null : Math.round(ch * ownAllow() / 100); }
   function strokesOn(ch, si) {
@@ -803,7 +805,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function hcpLine(k) {
     var p = playerOf(k), ch = courseHandicap(p);
     if (ch === null) return "No handicap";
-    var ph = playingHcp(p), a = ownAllow(), s = "Handicap " + fmtCH(ch);
+    var ph = playingHcp(p), a = ownAllow(), s = "Handicap " + fmtCH(ch) + (p.adj ? " (+" + p.adj + " final)" : "");
     if (a !== 100) s += ", " + a + "%: " + fmtCH(ph);
     if (offLow()) s += ", plays off " + fmtCH(matchHcp(ph, p.match));
     return s;
@@ -1306,7 +1308,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         '<select data-k="' + id + '" data-f="match" aria-label="Match">' + matchOptions(pl.match) + '</select>' +
         '<div class="ch" id="ch-' + id + '"></div>' +
         '<button type="button" class="del" data-del="' + id + '" aria-label="Remove ' + esc(pl.name.trim() || "player " + (i + 1)) + '">×</button></div>' +
-        '<div class="field-err" id="err-' + id + '" hidden>Enter an index from +10.0 to 54.0, for example 12.4 or +2.1.</div>';
+        '<div class="field-err" id="err-' + id + '" hidden>Enter an index from +10.0 to 54.0, for example 12.4 or +2.1.</div>' +
+        (pl.adj ? '<div class="adj-note">' + esc(pl.name || "This player") + " gets " + pl.adj + (pl.adj === 1 ? " extra stroke" : " extra strokes") + ": the final game of the year’s adjustment.</div>" : "");
     });
     html += '<div class="roster-actions"><button type="button" class="btn" id="addMatch">Add a match (' + size * 2 + ' players)</button>' +
       '<button type="button" class="btn" id="addPlayer">Add one player</button></div>' +
@@ -2432,6 +2435,21 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         }).map(nm)), "all fine");
       });
 
+      group("Final game of the year: extra strokes", function () {
+        // Practice tee: course handicap = index. Ann (12) is 1st on the leaderboard and gets 4 extra strokes; Gus (12) gets none.
+        state = practice(); game("stableford");
+        var lineup = function (adj) {
+          return rosterFromLineup([{ key: "m1", name: "Ann", handicapIndex: "12", tee: "T", team: "blue", matchNo: 1, guest: false, adjust: adj },
+            { key: "g2", name: "Gus", handicapIndex: "12", tee: "T", team: "red", matchNo: 1, guest: true, adjust: 0 }], "stableford");
+        };
+        var r = lineup(4); state.roster = r.roster;
+        check("Ann’s course handicap is 12 + 4 = 16; Gus stays on 12", [courseHandicap(playerOf("m1")), courseHandicap(playerOf("g2"))], [16, 12]);
+        check("At 95%: 16 × 0.95 = 15.2, so Ann plays off 15", hcpLine("m1"), "Handicap 16 (+4 final), 95%: 15");
+        check("Playing off 15, Ann gets a stroke on stroke index 1 to 15, so one on hole 1 (stroke index 12)", strokesOn(playingHcp(playerOf("m1")), 12), 1);
+        check("A changed adjustment loads the line-up again", sameRoster(r.roster, lineup(3).roster), false);
+        check("…and the same one doesn’t", sameRoster(r.roster, lineup(4).roster), true);
+      });
+
       group("Players from a club line-up", function () {
         var r = rosterFromLineup([
           { key: "m1", name: "Ann", handicapIndex: "12.4", tee: "55", team: "blue", matchNo: 1, guest: false, me: false },
@@ -2793,8 +2811,10 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function rosterFromLineup(players, format, card) {
     var size = (GAME_BY[format] || G()).size, placed = [], waiting = [], autoPlaced = [], unplaced = [], myMatch = null;
     var toPlayer = function (p, team, m) {
-      return { id: String(p.key), name: String(p.name || ""), index: String(p.handicapIndex || ""),
+      var out = { id: String(p.key), name: String(p.name || ""), index: String(p.handicapIndex || ""),
         tee: card ? teeFor(p.tee, card) : state.tees.some(function (t) { return t.id === p.tee; }) ? p.tee : DEFAULT_TEE, team: team, match: m };
+      if (+p.adjust > 0) out.adj = +p.adjust; // extra strokes in the final game of the year
+      return out;
     };
     var count = function (team, m) { return placed.filter(function (x) { return x.team === team && x.match === m; }).length; };
     (players || []).forEach(function (p) {
@@ -2837,7 +2857,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function clubError(html) { var e = new Error(html); e.club = true; return e; }
   // Is the club's line-up the same as the players on this phone? Then there's nothing to load again.
   function sameRoster(a, b) {
-    var key = function (p) { return [p.id, p.name, p.index, p.tee, p.team, p.match].join("|"); };
+    var key = function (p) { return [p.id, p.name, p.index, p.tee, p.team, p.match, p.adj || 0].join("|"); };
     return a.length === b.length && a.map(key).sort().join("\n") === b.map(key).sort().join("\n");
   }
 

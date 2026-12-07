@@ -254,6 +254,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .tag { display: inline-block; vertical-align: 2px; margin-left: 8px; border-radius: 4px; padding: 1px 7px; font-family: "Barlow", "Segoe UI", sans-serif;
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; background: var(--flag); color: #1C2420; text-decoration: none; }
 .tag.tour { background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.tag.final { background: var(--green); color: var(--on-green); }
+.lb .adj { color: var(--green); font-weight: 700; }
 .lb { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .lb th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 4px 6px; }
 .lb td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
@@ -656,6 +658,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       if ((m = h.match(/^rounds(?:=(\d{4}))?$/))) return await showRounds(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^leaderboard(?:=(\d{4}))?$/))) return await showLeaderboard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^points(?:=(\d{4}))?$/))) return await showPoints(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^adjust(?:=(\d{4}))?$/))) return await showAdjust(m[1] ? +m[1] : new Date().getFullYear());
       if (h === "courses") return await showCourses();
       if ((m = h.match(/^course=(\d+)$/))) return await showCourse(+m[1]);
       if (h === "newcourse") return await showCourseForm(null);
@@ -809,7 +812,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   const hasSingles = (g) => !!g.matchPlay && IND_FORMATS.includes(g.format);
   const formatName = (g) => (FORMAT_NAME[g.format] || g.format) + (hasSingles(g) ? " + singles match play" : "");
   const gameTitle = (g) => g.name || formatName(g);
-  const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "");
+  const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") + (g.final ? '<span class="tag final">Final game</span>' : "");
   const listText = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
   // "1 guest", "3 guests"
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
@@ -997,10 +1000,10 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     // Everyone in one table: qualified members by place, then members still to qualify at the bottom, by total
     const row = (p) => `<tr class="${p.place === 1 ? "win" : ""}${p.qualified ? "" : " nq"}${p.me ? " me" : ""}"><td class="pos">${p.qualified ? placeText(p, q) : "–"}</td>
         <td><b>${esc(p.name)}</b><small>${esc(facts(p))}</small></td><td class="n">${p.games}</td><td class="n"><b>${fmtPts(p.total)}</b></td>
-        <td class="n">${fmtPts(p.average)}</td></tr>`;
+        <td class="n">${fmtPts(p.average)}</td><td class="n adj">${p.adjust ? "+" + p.adjust : ""}</td></tr>`;
     const everyone = d.players.length ? `<section class="panel"><h3>Everyone (${d.players.length})</h3><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th>
-        <th class="n">Games</th><th class="n">Total</th><th class="n">Average</th></tr></thead><tbody>` + q.map(row).join("") +
-        (nq.length ? `<tr class="sep"><td colspan="5">Still to qualify: fewer than ${d.minGames} games</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>" : "";
+        <th class="n">Games</th><th class="n">Total</th><th class="n">Average</th><th class="n" title="Extra strokes in the final game of the year">Final adj.</th></tr></thead><tbody>` + q.map(row).join("") +
+        (nq.length ? `<tr class="sep"><td colspan="6">Still to qualify: fewer than ${d.minGames} games</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>" : "";
     // The top three on a podium (1st in the middle, 2nd on the left, 3rd on the right), then everyone in the table
     const top = q.filter((p) => p.place <= 3).slice(0, 3);
     const step = (p, i) => `<li class="p${p.place}" style="grid-column:${[2, 1, 3][i]}"><span class="medal">${placeText(p, q)}</span>
@@ -1013,12 +1016,14 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         : g.playDate > d.today ? "Coming up" : !g.roundClosed ? "Results once the round is closed" : g.entered ? "No member has 1st place" : "No positions given yet") + (g.tour ? " · doesn’t count for the club champs" : "");
       return dayRow(g, "month", `<small>${esc(result)}</small>`);
     }).join("");
-    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("leaderboard", y, thisYear)}<a class="btn" href="#points=${y}">Points table</a></div></div>
+    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("leaderboard", y, thisYear)}<a class="btn" href="#points=${y}">Points table</a><a class="btn" href="#adjust=${y}">Final adjustments</a></div></div>
       <p class="hint" style="margin-top:0">Club champs: an event counts once an organiser has closed its round (it’s then under <a href="#rounds=${y}">Previous rounds</a>).
         Members earn the points for the position an organiser gives them, from the <a href="#points=${y}">points table</a> (Majors use the Major column).
         Until positions are given, places come from Stableford points, and players on the same points both get the higher place.
         Each member’s best ${d.bestOf} games count, and their average is that total divided by ${d.bestOf}. Members qualify after ${d.minGames} games.
         Golf tour games and guests don’t count.</p>
+      <p class="hint">Final adj.: in the final game of the year, the top 10 qualified members get extra strokes on their handicap, from the <a href="#adjust=${y}">final adjustments</a>.
+        ${d.final ? `They’re from the standings before the final game (${esc(d.final.name || longDate(d.final.playDate))}).` : "Until an organiser marks the final game, they’re from today’s standings."}</p>
       ${table}
       <h2 class="section-h" style="margin-top:22px">Event winners</h2>
       <section class="panel">${games || `<p class="empty">No events in ${y}.</p>`}</section>`, "leaderboard");
@@ -1058,6 +1063,49 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       if (b.dataset.pt === "add") cur.push({ regular: "0", major: "0" });
       else if (cur.length > 1) cur.pop();
       pointsDraft = { year: y, rows: cur };
+      refresh();
+    };
+  }
+
+  /* ---------- Final adjustments: extra strokes in the final game of the year, by rank on the leaderboard ---------- */
+  let adjustDraft = null; // ranks an organiser is changing, kept while ranks are added or removed: { year, rows }
+  async function showAdjust(y) {
+    const d = await api("GET", "/adjust-table/" + y);
+    const thisYear = new Date().getFullYear(), own = d.fromYear === y, edit = isOrg();
+    const about = own ? `This is the table for ${y}. Later years use it too, unless they get their own.`
+      : d.fromYear === 2000 ? `${y} uses the club’s original table.` : `${y} uses the table set for ${d.fromYear}.`;
+    const rows = adjustDraft && adjustDraft.year === y ? adjustDraft.rows : d.places.map((x) => String(x.strokes));
+    adjustDraft = null;
+    const cell = (i, v) => edit ? `<td class="n"><input name="s${i}" value="${esc(v)}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Extra strokes for rank ${i + 1}"></td>` : `<td class="n">${esc(v)}</td>`;
+    const table = `<table class="lb pt"><thead><tr><th>Rank</th><th class="n">Extra strokes</th></tr></thead><tbody>${rows.map((v, i) => `<tr><td class="pos">${i + 1}</td>${cell(i, v)}</tr>`).join("")}</tbody></table>`;
+    const fin = d.final ? `<p>The final game of ${y} is <a href="#game=${d.final.id}">${esc(d.final.name || "the event")} on ${esc(longDate(d.final.playDate))}</a>. Ranks come from the leaderboard before it.</p>`
+      : `<p class="warnbox">No event is marked as the final game of ${y} yet.${edit ? " Tick “Final game of the year” on the event’s form." : ""} Until then, the ranks below are from today’s leaderboard.</p>`;
+    const who = d.players.length ? `<table class="lb"><thead><tr><th>Rank</th><th>Player</th><th class="n">Average</th><th class="n">Extra strokes</th></tr></thead><tbody>` +
+      d.players.map((p) => `<tr class="${p.me ? "me" : ""}"><td class="pos">${p.place}</td><td><b>${esc(p.name)}</b></td><td class="n">${fmtPts(p.average)}</td><td class="n adj">+${p.strokes}</td></tr>`).join("") + "</tbody></table>"
+      : `<p class="empty">Nobody is ranked yet: nobody has qualified for the club champs.</p>`;
+    render(`<a class="back" href="#leaderboard=${y}">‹ Leaderboard</a>
+      <div class="head-row"><h2 class="section-h">${y} final adjustments</h2><div class="actions">${yearNav("adjust", y, thisYear)}</div></div>
+      <p class="hint" style="margin-top:0">In the final game of the year, the members ranked on the leaderboard before it get extra strokes added to their handicap, for that game only: the strokes for their rank in the table below. Players level share the rank. Only qualified members are ranked, and their Handicap Index doesn’t change. ${esc(about)}</p>
+      <section class="panel">${fin}<h3>Who gets extra strokes</h3>${who}</section>
+      <section class="panel"><h3>Extra strokes for each rank</h3>${edit ? `<form id="adjForm">${table}
+        <div class="actions" style="margin-top:12px"><button type="button" class="btn" data-adj="add">Add a rank</button>
+          <button type="button" class="btn" data-adj="remove"${rows.length > 1 ? "" : " disabled"}>Remove the last rank</button></div>
+        ${errP}<div class="actions" style="margin-top:12px"><button class="btn btn-primary" type="submit">Save the ${y} table</button></div>
+        <p class="hint">Ranks after the last row get nothing. ${own ? "" : `Saving gives ${y} its own table. `}Earlier years keep their own tables.</p></form>` : table}</section>`, "leaderboard");
+    if (!edit) return;
+    const form = document.getElementById("adjForm");
+    const readRows = () => rows.map((r, i) => form.elements["s" + i].value.trim());
+    wire("adjForm", async () => {
+      await api("PUT", "/adjust-table/" + y, { places: readRows().map((x) => ({ strokes: x })) });
+      flash(`Final adjustments saved for ${y}.`); refresh();
+    });
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-adj]");
+      if (!b) return;
+      const cur = readRows();
+      if (b.dataset.adj === "add") cur.push("0");
+      else if (cur.length > 1) cur.pop();
+      adjustDraft = { year: y, rows: cur };
       refresh();
     };
   }
@@ -1375,6 +1423,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
         ${g.major ? `<p class="hint">A Major: places earn points from the Major column of the points table.</p>` : ""}
         ${g.tour ? `<p class="hint">Golf tour: this game doesn’t count for the club champs.</p>` : ""}
+        ${g.final ? `<p class="hint">The final game of ${g.playDate.slice(0, 4)}: members ranked on the leaderboard before it get extra strokes on their handicap for this game. <a href="#adjust=${g.playDate.slice(0, 4)}">Final adjustments ›</a></p>` : ""}
         ${g.status === "cancelled" ? '<p class="warnbox">This event has been cancelled.</p>' : g.status === "closed" && !past ? '<p class="warnbox">Bookings are closed.</p>' : ""}
       </section>`;
     // Results (after your own booking): everyone sees them once points are in; organisers type them in from the day of the game
@@ -1612,7 +1661,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         <div class="row2">${courseField}${teeField}</div>
         <div class="row2">${formatSelect(g.format)}${singlesBox}</div>
         <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
-          "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}</div>
+          "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}
+          <div><label class="check"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
+            <span class="hint">Members ranked on the leaderboard before it get extra strokes on their handicap for this game, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>
         <div class="row2">${input("Price per game (NZ$)", "priceGame", centsText(g.priceGameCents), 'inputmode="decimal" placeholder="0"', "Leave empty if it’s free")}
           ${input("Price per cart (NZ$)", "priceCart", centsText(g.priceCartCents), 'inputmode="decimal" placeholder="0"', "Leave empty if there are no carts to pay for")}</div>
         <label>Notes<textarea name="notes" rows="3" maxlength="1000">${esc(g.notes)}</textarea><span class="hint">Optional, for example “Shotgun start” or “Prizegiving after”.</span></label>
@@ -1630,6 +1681,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     wire("f", async (v) => {
       v.major = v.kind === "major"; v.tour = v.kind === "tour"; delete v.kind;
       v.matchPlay = !!v.matchPlay && IND_FORMATS.includes(v.format);
+      v.final = !!v.final;
       const r = id ? await api("PATCH", "/games/" + id, v) : await api("POST", "/games", v);
       flash(id ? "Event saved." : "Event created. Now tell members about it.");
       go("game=" + r.game.id);
