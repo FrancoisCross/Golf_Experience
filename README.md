@@ -96,7 +96,7 @@ Without email, the club page gives you links to copy and share by WhatsApp or te
 
 ### Adding the club's members from a spreadsheet
 
-1. On the club page, open **Members > Add members from a spreadsheet** and choose the spreadsheet (Excel .xlsx, or CSV). It needs a row of headings with **Name** and **Email**; **Mobile**, **Membership #** and **Handicap Index** come in too.
+1. On the club page, open **Members > Add members from a spreadsheet** and choose the spreadsheet (Excel .xlsx, or CSV). It needs a row of headings with **Name** and **Email**; **Mobile**, **Membership #**, **Handicap Index**, **Suburb**, **Company** and **Title** (or **Job title**) come in too.
 2. Check the list: new members are ticked; anyone already on the list, or with something to fix, is shown separately and isn't added. Untick anyone you don't want, then press **Add**.
 3. They show as **Invited** until they set up. Send each one their invite link, or share the club join link: when they join with the same email, they take over their entry.
 

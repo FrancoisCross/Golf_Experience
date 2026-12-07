@@ -44,7 +44,6 @@ header.top { background-color: var(--banner); color: #FFFFFF; padding: calc(12px
 .top-in { max-width: 860px; margin: 0 auto; padding: 0 20px; }
 .top-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .crest { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--flag); color: #13261C; display: flex; align-items: center; justify-content: center; }
-.where { min-width: 0; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 0.95rem; letter-spacing: 0.16em; text-transform: uppercase; }
 .hdr-btn { margin-left: auto; flex-shrink: 0; }
 .hdr-btn[hidden] { display: none; }
 .top .btn { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; border-color: rgba(255, 255, 255, 0.5); }
@@ -351,7 +350,6 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   <div class="top-in">
     <div class="top-row">
       <span class="crest" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/></svg></span>
-      <span class="where">Playing at Wainui</span>
       <button type="button" class="btn hdr-btn" id="authBtn" hidden>Sign in</button>
     </div>
     <h1>AGA</h1>
@@ -542,13 +540,15 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     return `<label>Game format<select name="format">` + FORMAT_GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">` +
       list.map(([id, name]) => `<option value="${id}"${id === value ? " selected" : ""}>${esc(name)}</option>`).join("") + "</optgroup>").join("") + "</select></label>";
   }
-  // Name, email, phone, Golf NZ number, index and tee. other = an organiser entering someone else's details.
+  // Name, email, phone, Golf NZ number, index, suburb, company and title. other = an organiser entering someone else's details.
   function memberFieldsHtml(m, other) {
     const ac = (v) => `autocomplete="${other ? "off" : v}"`;
     return `<div class="row2">${input("Name", "name", m.name, `required maxlength="80" ${ac("name")}`)}${input("Email", "email", m.email, `type="email" required maxlength="254" ${ac("email")}`)}</div>` +
       `<div class="row2">${input("Phone", "phone", m.phone, `type="tel" maxlength="30" ${ac("tel")}`, "Optional")}${input("Golf NZ number", "golfNzNumber", m.golfNzNumber, 'maxlength="20" autocomplete="off"', "Optional, as on the card")}</div>` +
       `<div class="row2">${input("Handicap Index", "handicapIndex", m.handicapIndex, 'inputmode="decimal" maxlength="6" autocomplete="off"', "For example 12.4, or +2.1 for a plus handicap")}` +
-      `${select("Usual tee at Wainui", "defaultTee", [["", "Not set"]].concat(TEES), m.defaultTee || "", "Used at Wainui unless a tee is chosen for the game.")}</div>`;
+      `${input("Suburb", "suburb", m.suburb, `maxlength="60" ${ac("address-level2")}`, "Optional")}</div>` +
+      `<div class="row2">${input("Company", "company", m.company, `maxlength="80" ${ac("organization")}`, "Optional")}` +
+      `${input("Title", "title", m.title, `maxlength="80" ${ac("organization-title")}`, "Optional, for example their job title")}</div>`;
   }
   const errP = '<p class="form-err" role="alert" hidden></p>';
   function values(form) {
@@ -1397,7 +1397,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   // Everyone playing in a game, for organisers: members who said Yes, then guests. key is "m12" for member 12, "g3" for guest 3.
   const playingIn = (d) => [
     ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, tee: r.tee,
-      defaultTee: r.defaultTee, handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, countback: r.countback,
+      handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, countback: r.countback,
       knockout: r.knockout })),
     ...d.guests.map((x) => ({ key: "g" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, tee: x.tee,
       handicapIndex: x.handicapIndex, cart: x.cart, points: x.points, closed: x.roundClosed, sent: x.sentPoints, position: null }))
@@ -1420,9 +1420,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       for (let m = 1; m <= maxM; m++) for (const t of ["blue", "red"]) o += `<option value="${m}-${t}"${p.matchNo === m && p.team === t ? " selected" : ""}>Match ${m} · ${TEAM_NAME[t]}</option>`;
       return o;
     };
-    // The empty choice: a member's usual tee when this course has it, else the course's usual tee
-    const unset = (p) => (teeName[g.tee] ? `Event tee (${teeName[g.tee]})` : !p.guest && teeName[p.defaultTee] ? `Usual tee (${teeName[p.defaultTee]})` : usualName ? `Course’s usual tee (${usualName})` : p.guest ? "Tee not set" : "Usual tee");
-    const teeOptions = (p) => `<option value=""${p.tee ? "" : " selected"}>${esc(unset(p))}</option>` +
+    // The empty choice: the event's tee, else the course's usual tee
+    const unset = teeName[g.tee] ? `Event tee (${teeName[g.tee]})` : usualName ? `Course’s usual tee (${usualName})` : "Tee not set";
+    const teeOptions = (p) => `<option value=""${p.tee ? "" : " selected"}>${esc(unset)}</option>` +
       tees.map(([v, l]) => `<option value="${esc(v)}"${p.tee === v ? " selected" : ""}>${esc(l)}</option>`).join("");
     // On a computer (a mouse), players can also be dragged: onto a team, or onto another player to swap them
     const canDrag = matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -1579,7 +1579,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     note.textContent = out.length ? `Check: ${out.slice(0, 3).join("; ")}${out.length > 3 ? `, and ${out.length - 3} more` : ""}. That’s fine if it’s what you meant; otherwise press Positions from the points.` : "";
   }
 
-  // The name of the tee an event plays from ("" when each player plays their usual tee)
+  // The name of the tee an event plays from ("" for the course's usual tee)
   const eventTeeName = (d) => {
     const t = d.game.tee;
     if (!t) return "";
@@ -1831,12 +1831,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     let koYear = (g.playDate || String(new Date().getFullYear())).slice(0, 4);
     const ks = (await api("GET", "/knockouts?year=" + koYear)).knockouts;
     const other = g.courseId === null && g.course;
-    // The tee everyone plays from: one of the course's tees (its usual tee for a new event), or each player's usual tee
+    // The tee everyone plays from: one of the course's tees (its usual tee for a new event), or empty for the course's usual tee
     const teesOf = (courseId) => {
       const c = courses.find((x) => String(x.id) === String(courseId));
       return c ? { tees: c.tees.map((t) => [t.id, t.name]), usual: c.usualTee || "" } : { tees: TEES, usual: "59" };
     };
-    const teeChoices = (courseId) => teesOf(courseId).tees.concat([["", "Each player’s usual tee"]]);
+    const teeChoices = (courseId) => teesOf(courseId).tees.concat([["", "The course’s usual tee"]]);
     if (g.tee === undefined) g.tee = teesOf(g.courseId).usual;
     const teeField = select("Tee", "tee", teeChoices(g.courseId), g.tee || "", "Everyone plays from this tee. You can change a player’s tee in the line-up.");
     const singlesBox = `<div id="mpBox"${IND_FORMATS.includes(g.format) ? "" : " hidden"}><label class="check"><input type="checkbox" name="matchPlay"${g.matchPlay ? " checked" : ""}> Also play singles match play</label>
@@ -2057,7 +2057,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     }
   }
   function memberRow(m) {
-    const facts = [m.membership === "full" && MEMBERSHIP_NAME.full, m.email, m.phone, m.handicapIndex && "Index " + m.handicapIndex, TEE_NAME[m.defaultTee], m.joinedByLink && "joined with the link"].filter(Boolean);
+    const facts = [m.membership === "full" && MEMBERSHIP_NAME.full, m.email, m.phone, m.handicapIndex && "Index " + m.handicapIndex, m.suburb,
+      [m.title, m.company].filter(Boolean).join(", "), m.joinedByLink && "joined with the link"].filter(Boolean);
     return `<li><div><b>${esc(m.name)}</b> ${m.membership !== "full" ? `<span class="pill warn">${MEMBERSHIP_NAME[m.membership]}</span>` : ""} ${m.role !== "member" ? `<span class="pill">${ROLE_NAME[m.role]}</span>` : ""} ${m.status === "invited" ? '<span class="pill ask">Invited</span>' : ""}
         <small>${facts.map(esc).join(" · ")}</small></div>
       <div class="actions">${canManage(m) ? `<a class="btn" href="#member=${m.id}">Edit</a>` +
@@ -2149,7 +2150,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   // Which column is which, from the row of headings
   const SHEET_COLUMNS = [
     ["name", /^(full |member |player )?name$/], ["first", /^(first|given) ?name$/], ["last", /^(last ?name|surname|family name)$/],
-    ["email", /e-?mail/], ["phone", /mobile|phone|cell/], ["golfNzNumber", /golf ?nz|membership|member ?(#|no\b|number)/], ["handicapIndex", /handicap|^index$/]
+    ["email", /e-?mail/], ["phone", /mobile|phone|cell/], ["golfNzNumber", /golf ?nz|membership|member ?(#|no\b|number)/], ["handicapIndex", /handicap|^index$/],
+    ["suburb", /^(suburb|town)$/], ["company", /^(company|employer|business)( name)?$/], ["title", /^(job ?title|title|occupation)$/]
   ];
   // The first row of headings (in the first 20 rows) that has the columns needed, which column is which, and get(cells, key)
   function findHeadings(rows, columns, needed) {
@@ -2170,7 +2172,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const h = findHeadings(rows, SHEET_COLUMNS, (c) => c.email !== undefined && (c.name !== undefined || c.first !== undefined));
     return h && rows.filter((x) => x.r > h.head.r).map(({ r, cells }) => ({
       row: r, name: fullName(h, cells), email: h.get(cells, "email"),
-      phone: h.get(cells, "phone"), golfNzNumber: h.get(cells, "golfNzNumber"), handicapIndex: h.get(cells, "handicapIndex")
+      phone: h.get(cells, "phone"), golfNzNumber: h.get(cells, "golfNzNumber"), handicapIndex: h.get(cells, "handicapIndex"),
+      suburb: h.get(cells, "suburb"), company: h.get(cells, "company"), title: h.get(cells, "title")
     })).filter((m) => m.name || m.email);
   }
   // What read(rows) finds in the first sheet of an .xlsx or CSV file that has any; none is the message when nothing does
@@ -2204,7 +2207,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     const byRow = new Map(list.map((m) => [m.row, m]));
     const of = (st) => rows.filter((r) => r.status === st).map((r) => ({ ...byRow.get(r.row), ...r }));
     const ready = of("ready"), named = of("name");
-    const facts = (m) => [m.email, m.phone, m.golfNzNumber && "Golf NZ " + m.golfNzNumber, m.handicapIndex && "Index " + m.handicapIndex].filter(Boolean).join(" · ");
+    const facts = (m) => [m.email, m.phone, m.golfNzNumber && "Golf NZ " + m.golfNzNumber, m.handicapIndex && "Index " + m.handicapIndex, m.suburb,
+      [m.title, m.company].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
     const tick = (on) => (m) => `<li><label class="check"><input type="checkbox" data-row="${m.row}"${on ? " checked" : ""}>
       <span><b>${esc(m.name)}</b><small>${esc(facts(m))}</small>${m.why ? `<small>${esc(m.why)}</small>` : ""}</span></label></li>`;
     const plain = (m) => `<li><b>${esc(m.name || "No name")}</b><small>Row ${m.row}${m.email ? " · " + esc(m.email) : ""}</small><small>${esc(m.why)}</small></li>`;
@@ -2374,7 +2378,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add member</button></div>
         </form></details>
       <details class="panel addbox import"><summary>Add members from a spreadsheet</summary>
-        <p>Choose an Excel file (.xlsx) or a CSV file. It needs a row of headings with <b>Name</b> and <b>Email</b>, and can have <b>Mobile</b> or <b>Phone</b>, <b>Membership #</b> or <b>Golf NZ number</b>, and <b>Handicap Index</b>. You’ll see who’s new before anyone is added.</p>
+        <p>Choose an Excel file (.xlsx) or a CSV file. It needs a row of headings with <b>Name</b> and <b>Email</b>, and can have <b>Mobile</b> or <b>Phone</b>, <b>Membership #</b> or <b>Golf NZ number</b>, <b>Handicap Index</b>, <b>Suburb</b>, <b>Company</b> and <b>Title</b> (or <b>Job title</b>). You’ll see who’s new before anyone is added.</p>
         <div class="form"><label>Spreadsheet<input type="file" id="importFile" accept=".xlsx,.csv"></label></div>
         <div id="importOut" aria-live="polite"></div>
       </details>

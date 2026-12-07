@@ -223,7 +223,6 @@ function vIndex(v) {
   if (!(n >= -10 && n <= 54)) fail(400, "Enter a Handicap Index from +10.0 to 54.0, for example 12.4 or +2.1.");
   return v;
 }
-function vTee(v) { v = str(v, 4, "Tee"); if (v && !TEES.includes(v)) fail(400, "Choose a tee from the list."); return v; }
 function vRole(v) { if (!ROLES.includes(v)) fail(400, "Choose admin, organiser or member."); return v; }
 // The kind of membership: a full member, on the waiting list to join the club, or a guest member (organisers set it)
 const MEMBERSHIPS = ["full", "waiting", "guest"];
@@ -312,7 +311,9 @@ function memberFields(b, cur) {
     phone: pick("phone", "phone", vPhone),
     golfNz: pick("golfNzNumber", "golf_nz_number", vGolfNz),
     index: pick("handicapIndex", "handicap_index", vIndex),
-    tee: pick("defaultTee", "default_tee", vTee)
+    suburb: pick("suburb", "suburb", (v) => str(v, 60, "Suburb")),
+    company: pick("company", "company", (v) => str(v, 80, "Company")),
+    title: pick("title", "title", (v) => str(v, 80, "Title"))
   };
 }
 function gameFields(b, cur) {
@@ -346,7 +347,7 @@ function gameFields(b, cur) {
 function memberOut(m) {
   return {
     id: m.id, name: m.name, email: m.email, username: m.username, phone: m.phone, golfNzNumber: m.golf_nz_number,
-    handicapIndex: m.handicap_index, defaultTee: m.default_tee, role: m.role, status: m.status, hasPassword: !!m.password_hash,
+    handicapIndex: m.handicap_index, suburb: m.suburb ?? "", company: m.company ?? "", title: m.title ?? "", role: m.role, status: m.status, hasPassword: !!m.password_hash,
     joinedByLink: !!m.joined_by_link, membership: m.membership
   };
 }
@@ -545,7 +546,7 @@ route("PUT", "/me", async ({ me, body }) => {
   const username = body.username === undefined ? me.username : vUsername(body.username);
   await checkUnique(f.email, username, me.id);
   const rows = await db().sql`UPDATE members SET name = ${f.name}, email = ${f.email}, username = ${username}, phone = ${f.phone},
-    golf_nz_number = ${f.golfNz}, handicap_index = ${f.index}, default_tee = ${f.tee}, updated_at = NOW()
+    golf_nz_number = ${f.golfNz}, handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title}, updated_at = NOW()
     WHERE id = ${me.id} RETURNING *`;
   return json({ me: memberOut(rows[0]) });
 });
@@ -585,7 +586,7 @@ route("POST", "/invite/:token", async ({ body }, token) => {
   if ((await useToken(token, "invite")) !== m.id) fail(404, "This invite link has expired or has already been used. Ask an organiser for a new one.");
   const hash = password ? await hashPassword(password) : null;
   const rows = await db().sql`UPDATE members SET name = ${f.name}, email = ${f.email}, username = ${username}, password_hash = ${hash},
-    phone = ${f.phone}, golf_nz_number = ${f.golfNz}, handicap_index = ${f.index}, default_tee = ${f.tee},
+    phone = ${f.phone}, golf_nz_number = ${f.golfNz}, handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title},
     status = 'active', updated_at = NOW() WHERE id = ${m.id} RETURNING *`;
   await db().sql`DELETE FROM tokens WHERE member_id = ${m.id} AND kind = 'invite'`;
   return json({ me: memberOut(rows[0]) }, 200, await startSession(m.id));
@@ -605,13 +606,13 @@ route("POST", "/members", async (c) => {
   if (role !== "member" && me.role !== "admin") fail(403, "Only the admin can add organisers or admins.");
   const membership = c.body.membership === undefined ? "full" : vMembership(c.body.membership);
   await checkUnique(f.email, null, 0);
-  const rows = await db().sql`INSERT INTO members (name, email, phone, golf_nz_number, handicap_index, default_tee, role, membership)
-    VALUES (${f.name}, ${f.email}, ${f.phone}, ${f.golfNz}, ${f.index}, ${f.tee}, ${role}, ${membership}) RETURNING *`;
+  const rows = await db().sql`INSERT INTO members (name, email, phone, golf_nz_number, handicap_index, suburb, company, title, role, membership)
+    VALUES (${f.name}, ${f.email}, ${f.phone}, ${f.golfNz}, ${f.index}, ${f.suburb}, ${f.company}, ${f.title}, ${role}, ${membership}) RETURNING *`;
   return json({ member: memberOut(rows[0]), ...(await newInvite(c, rows[0], c.body.sendEmail !== false)) });
 });
 
 // Many members at once, from a spreadsheet the club page has read (organisers): { members: [{ row, name, email, phone,
-// golfNzNumber, handicapIndex }], add }. Each row comes back as { row, status, why }: ready (to add), name (a member
+// golfNzNumber, handicapIndex, suburb, company, title }], add }. Each row comes back as { row, status, why }: ready (to add), name (a member
 // with that name is already on the list, with another email: it may be them), member (that email is already a
 // member's) or problem (why says what to fix). With add true, the ready and name rows sent are added as members who
 // haven't set up yet, without sending anything: their invite link, or the club join link with the same email, sets them up.
@@ -631,7 +632,8 @@ route("POST", "/members/import", async ({ me, body }) => {
     const row = Number.isInteger(one.row) && one.row > 0 ? one.row : i + 1;
     let f;
     try {
-      f = memberFields({ name: one.name, email: one.email, phone: one.phone, golfNzNumber: one.golfNzNumber, handicapIndex: one.handicapIndex }, null);
+      f = memberFields({ name: one.name, email: one.email, phone: one.phone, golfNzNumber: one.golfNzNumber, handicapIndex: one.handicapIndex,
+        suburb: one.suburb, company: one.company, title: one.title }, null);
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
       return { row, status: "problem", why: e.message };
@@ -647,10 +649,10 @@ route("POST", "/members/import", async ({ me, body }) => {
   });
   if (body.add !== true) return json({ rows });
   if (!fields.length) fail(400, "There’s nobody new to add.");
-  const people = fields.map((f) => ({ name: f.name, email: f.email, phone: f.phone, golf: f.golfNz, idx: f.index }));
-  const added = await db().sql`INSERT INTO members (name, email, phone, golf_nz_number, handicap_index)
-    SELECT x.name, x.email, x.phone, x.golf, x.idx FROM jsonb_to_recordset(${JSON.stringify(people)}::jsonb)
-      AS x(name TEXT, email TEXT, phone TEXT, golf TEXT, idx TEXT)
+  const people = fields.map((f) => ({ name: f.name, email: f.email, phone: f.phone, golf: f.golfNz, idx: f.index, suburb: f.suburb, company: f.company, title: f.title }));
+  const added = await db().sql`INSERT INTO members (name, email, phone, golf_nz_number, handicap_index, suburb, company, title)
+    SELECT x.name, x.email, x.phone, x.golf, x.idx, x.suburb, x.company, x.title FROM jsonb_to_recordset(${JSON.stringify(people)}::jsonb)
+      AS x(name TEXT, email TEXT, phone TEXT, golf TEXT, idx TEXT, suburb TEXT, company TEXT, title TEXT)
     ON CONFLICT DO NOTHING RETURNING id`;
   return json({ rows, added: added.length });
 });
@@ -685,7 +687,7 @@ route("PATCH", "/members/:id", async ({ me, body }, id) => {
   const membership = body.membership === undefined ? m.membership : vMembership(body.membership);
   await checkUnique(f.email, null, m.id);
   const rows = await db().sql`UPDATE members SET name = ${f.name}, email = ${f.email}, phone = ${f.phone}, golf_nz_number = ${f.golfNz},
-    handicap_index = ${f.index}, default_tee = ${f.tee}, role = ${role}, membership = ${membership}, updated_at = NOW() WHERE id = ${m.id} RETURNING *`;
+    handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title}, role = ${role}, membership = ${membership}, updated_at = NOW() WHERE id = ${m.id} RETURNING *`;
   return json({ member: memberOut(rows[0]) });
 });
 
@@ -753,14 +755,15 @@ route("POST", "/join/:token", async ({ body }, token) => {
     // What they leave empty keeps what the organiser entered
     rows = await db().sql`UPDATE members SET name = ${f.name}, username = ${username}, password_hash = ${hash},
       phone = COALESCE(NULLIF(${f.phone}, ''), phone), golf_nz_number = COALESCE(NULLIF(${f.golfNz}, ''), golf_nz_number),
-      handicap_index = COALESCE(NULLIF(${f.index}, ''), handicap_index), default_tee = COALESCE(NULLIF(${f.tee}, ''), default_tee),
+      handicap_index = COALESCE(NULLIF(${f.index}, ''), handicap_index), suburb = COALESCE(NULLIF(${f.suburb}, ''), suburb),
+      company = COALESCE(NULLIF(${f.company}, ''), company), title = COALESCE(NULLIF(${f.title}, ''), title),
       status = 'active', joined_by_link = TRUE, updated_at = NOW()
       WHERE id = ${added.id} AND role = 'member' AND status = 'invited' RETURNING *`;
     if (!rows.length) fail(409, taken);
     await db().sql`DELETE FROM tokens WHERE member_id = ${added.id} AND kind = 'invite'`;
   } else {
-    rows = await db().sql`INSERT INTO members (name, email, username, password_hash, phone, golf_nz_number, handicap_index, default_tee, role, status, joined_by_link)
-      VALUES (${f.name}, ${f.email}, ${username}, ${hash}, ${f.phone}, ${f.golfNz}, ${f.index}, ${f.tee}, 'member', 'active', TRUE) RETURNING *`;
+    rows = await db().sql`INSERT INTO members (name, email, username, password_hash, phone, golf_nz_number, handicap_index, suburb, company, title, role, status, joined_by_link)
+      VALUES (${f.name}, ${f.email}, ${username}, ${hash}, ${f.phone}, ${f.golfNz}, ${f.index}, ${f.suburb}, ${f.company}, ${f.title}, 'member', 'active', TRUE) RETURNING *`;
   }
   return json({ me: memberOut(rows[0]) }, 200, await startSession(rows[0].id));
 });
@@ -937,7 +940,7 @@ async function teesFor(g) {
   return c ? { ids: c.tees.map((t) => t.id), usual: c.usual_tee, course: c } : { ids: TEES, usual: "", course: null };
 }
 function vGameTee(v, ids) { v = str(v, 24, "Tee"); if (v && !ids.includes(v)) fail(400, "Choose a tee from the list."); return v; }
-// The tee an event plays from: one of its course's tees, or empty for each player's usual tee. Left out, an event
+// The tee an event plays from: one of its course's tees, or empty for the course's usual tee. Left out, an event
 // keeps its tee, unless its course changes (another course has other tees).
 async function eventTee(body, courseId, cur) {
   if (body.tee === undefined) return cur && cur.course_id === courseId ? cur.tee : "";
@@ -1091,7 +1094,7 @@ route("POST", "/games", async ({ me, body }) => {
 route("GET", "/games/:id", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
-  const rows = await db().sql`SELECT m.id, m.name, m.status, m.handicap_index, m.default_tee, b.answer, b.cart, b.paid, b.team, b.match_no, b.tee, b.points, b.waiting_since,
+  const rows = await db().sql`SELECT m.id, m.name, m.status, m.handicap_index, b.answer, b.cart, b.paid, b.team, b.match_no, b.tee, b.points, b.waiting_since,
       b.round_closed_at, b.card_points, b.place_override, b.hole_points
     FROM members m LEFT JOIN bookings b ON b.member_id = m.id AND b.game_id = ${g.id}
     ORDER BY LOWER(m.name), m.id`;
@@ -1139,7 +1142,7 @@ route("GET", "/games/:id", async ({ me }, id) => {
   if (me.role !== "member") {
     out.bookings = rows.map((r) => ({
       memberId: r.id, name: r.name, memberStatus: r.status, answer: r.answer || null, cart: !!r.cart, paid: !!r.paid, owesCents: owes(r),
-      team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index, defaultTee: r.default_tee,
+      team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index,
       points: r.points, waitingPlace: waitPlace(r), knockout: r.answer === "yes" ? rival(r) : "",
       roundClosed: !!r.round_closed_at, sentPoints: r.card_points ?? null, position: r.place_override ?? null,
       // The countback on the card the phone sent (last 9, 6, 3 and 1), for positions from the points on the results form
@@ -1162,13 +1165,12 @@ route("GET", "/games/:id", async ({ me }, id) => {
 route("GET", "/games/:id/lineup", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
-  const rows = await db().sql`SELECT m.id, m.name, m.handicap_index, m.default_tee, b.team, b.match_no, b.tee, b.round_closed_at
+  const rows = await db().sql`SELECT m.id, m.name, m.handicap_index, b.team, b.match_no, b.tee, b.round_closed_at
     FROM bookings b JOIN members m ON m.id = b.member_id
     WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`;
   if (me.role === "member" && !rows.some((r) => r.id === me.id)) fail(403, "The line-up is for the players in this game. Say you’re playing first.");
   const guests = await guestsOf(g.id);
-  // Each player's tee: the one set for them in this game, else the event's tee, else a member's usual tee when the
-  // course has it, else the course's usual tee
+  // Each player's tee: the one set for them in this game, else the event's tee, else the course's usual tee
   const t = await teesFor(g);
   const teeOf = (...ts) => ts.find((x) => x && t.ids.includes(x)) || t.usual;
   // In the final game of the year, members ranked on the leaderboard before it get extra strokes (adjust)
@@ -1179,7 +1181,7 @@ route("GET", "/games/:id/lineup", async ({ me }, id) => {
     game: gameOut(g),
     course: t.course ? courseOut(t.course) : null,
     players: [
-      ...rows.map((r) => ({ key: "m" + r.id, name: r.name, handicapIndex: r.handicap_index, tee: teeOf(r.tee, g.tee, r.default_tee), team: r.team, matchNo: r.match_no, guest: false,
+      ...rows.map((r) => ({ key: "m" + r.id, name: r.name, handicapIndex: r.handicap_index, tee: teeOf(r.tee, g.tee), team: r.team, matchNo: r.match_no, guest: false,
         me: r.id === me.id, closed: !!r.round_closed_at, adjust: adjust.get(r.id) || 0, knockout: rivals.has(r.id) ? "m" + rivals.get(r.id) : "" })),
       ...guests.map((x) => ({ key: "g" + x.id, name: x.name, handicapIndex: x.handicap_index, tee: teeOf(x.tee, g.tee), team: x.team, matchNo: x.match_no, guest: true, me: false,
         closed: !!x.round_closed_at, adjust: 0, knockout: "" }))
