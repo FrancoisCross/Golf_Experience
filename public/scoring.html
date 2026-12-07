@@ -213,17 +213,42 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .team h3 { display: flex; align-items: center; gap: 8px; margin: 0 -14px; padding: 8px 14px; background: var(--gs); color: var(--gc); font-size: 1.15rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .team h3::before { content: ""; width: 12px; height: 12px; border-radius: 3px; background: var(--gc); }
 .team > .empty { margin: 12px 0; }
-.prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name step" "res step"; gap: 2px 10px; align-items: center; border-top: 1px solid var(--line); padding: 10px 0; }
+.prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name box" "res box"; gap: 2px 10px; align-items: center; border-top: 1px solid var(--line); padding: 10px 14px; margin: 0 -14px; cursor: pointer; }
+.prow.sel { background: var(--flag-soft); box-shadow: inset 5px 0 0 var(--flag); }
+.prow.off { cursor: default; }
 .team h3 + .prow { border-top: 0; }
 .pname { grid-area: name; font-weight: 600; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pres { grid-area: res; font-size: 0.88rem; color: var(--muted); }
-.stepper { grid-area: step; display: flex; align-items: center; gap: 4px; }
-.stepper button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 1.4rem; font-weight: 600; line-height: 1; }
-.stepper input { width: 54px; height: 44px; text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.8rem; font-weight: 800; padding: 0; background: var(--surface); }
-@media (max-width: 420px) {
-  .prow { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "res" "step"; }
-  .stepper { justify-content: flex-start; margin-top: 4px; }
+/* Each player's score for the hole: tap it (or their line), then the number on the pad below */
+.sbox { grid-area: box; width: 58px; height: 50px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 2rem; font-weight: 800; line-height: 1; padding: 0; }
+.sbox.empty { color: var(--muted); font-size: 1.3rem; font-weight: 600; }
+.prow.sel .sbox { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+.sbox:disabled { opacity: 0.45; }
+.pad { max-width: 460px; margin: 14px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pad .padfor { grid-column: 1 / -1; text-align: center; font-weight: 600; color: var(--muted); min-height: 1.45em; }
+.pad .padfor b { color: var(--ink); }
+.pad button { height: 58px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 2rem; font-weight: 800; line-height: 1; }
+.pad button.word { font-family: inherit; font-size: 1rem; font-weight: 600; }
+.pad button:active:not(:disabled) { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.pad button:disabled { opacity: 0.4; }
+/* On a phone the pad stays at the bottom of the screen, just above the tabs, and the players scroll above it */
+@media (max-width: 820px) {
+  .pad { position: sticky; bottom: calc(67px + env(safe-area-inset-bottom, 0px)); z-index: 10; background: var(--bg); gap: 6px; margin-top: 10px; padding: 8px 0 10px;
+    border-top: 1px solid var(--line); box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.12); }
+  .pad .padfor { font-size: 0.92rem; line-height: 1.3; }
+  .pad button { height: 46px; font-size: 1.8rem; }
+  .prow { padding-top: 7px; padding-bottom: 7px; }
+  .prow .pname { font-size: 1rem; }
+  .pres { font-size: 0.84rem; }
+  .sbox { height: 46px; }
+  .team h3 { padding-top: 5px; padding-bottom: 5px; font-size: 1.05rem; }
+  .holebar { padding: 6px 10px; }
+  .holebar h2 { font-size: 2.2rem; }
 }
+@media (max-width: 820px) and (max-height: 700px) { .pad button { height: 42px; } }
+@media (max-width: 820px) and (max-height: 600px) { .pad { padding-top: 6px; } .pad button { height: 40px; } .pad .padfor { font-size: 0.85rem; } }
 .holeres { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 14px 0; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
 .holeres strong { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.35rem; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
@@ -335,7 +360,10 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .closebox .cmsg { margin: 0 0 8px; font-weight: 600; }
 .closebox .cmsg.err { color: var(--error); }
 .rc { display: inline-block; background: var(--green-soft); color: var(--green); border-radius: 999px; font-size: 0.72rem; font-weight: 700; padding: 1px 8px; margin-left: 6px; vertical-align: middle; }
-.stepper button:disabled, .stepper input:disabled { opacity: 0.45; }
+/* Quick taps on a button never zoom the page (phones zoom on a double tap) */
+button, a, .prow { touch-action: manipulation; }
+/* An iPhone zooms in when a box with text under 16px is tapped, and the page is then out of line until zoomed out */
+@media (max-width: 820px) { input, select, textarea { font-size: max(16px, 1em); } }
 .csel { display: block; font-weight: 600; margin: 0 0 10px; }
 .csel select { display: block; width: 100%; margin-top: 4px; font-size: 1rem; }
 .card-ro td { text-align: center; }
@@ -455,7 +483,6 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   <section id="view-scores" hidden>
     <div class="picker" id="pickScores" aria-label="Choose a match"></div>
     <div id="scoreWarn"></div>
-    <div class="banner" id="matchBanner" aria-live="polite"></div>
     <div class="holebar">
       <button type="button" class="navbtn" id="prevHole" aria-label="Previous hole">‹</button>
       <div class="mid">
@@ -464,9 +491,11 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       </div>
       <button type="button" class="navbtn" id="nextHole" aria-label="Next hole">›</button>
     </div>
-    <div class="strip" id="strip" aria-label="Go to hole"></div>
-    <div class="teams" id="entry"></div>
+    <div class="teams" id="entry" style="margin-top:12px"></div>
+    <div class="pad" id="pad" aria-label="Number pad"></div>
     <div class="holeres" id="holeRes" aria-live="polite"></div>
+    <div class="banner" id="matchBanner" aria-live="polite"></div>
+    <div class="strip" id="strip" aria-label="Go to hole"></div>
     <section class="singles" id="singlesBox" aria-label="Singles match play" hidden></section>
     <section class="closebox" id="closeBox" aria-label="Close the round" hidden></section>
     <div class="foot">
@@ -931,10 +960,18 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // player plays Red's first, the second plays the second, and so on, hole by hole on net scores. Each pair plays at
   // full course handicap, off the lower of the two: the lower plays off 0 and the other gets the difference.
   function singlesOn() { return G().grp === "ind" && !!S().singles; }
+  // Two players with a match to play in the club's match play knockout (ko, from the line-up) play each other first,
+  // when they're in the same match on opposite teams; the others pair up in order.
+  function koPair(pr) { var a = playerOf(pr[0]), b = playerOf(pr[1]); return !!(a && b && a.ko === b.id && b.ko === a.id); }
   function singlesPairs(m) {
-    var a = keysOf("A", m), b = keysOf("B", m), out = [];
-    for (var i = 0; i < Math.min(a.length, b.length); i++) out.push([a[i], b[i]]);
-    return out;
+    var a = keysOf("A", m), b = keysOf("B", m), out = [], used = {};
+    a.forEach(function (k) {
+      var o = (playerOf(k) || {}).ko;
+      if (o && b.indexOf(o) >= 0 && !used[o] && koPair([k, o])) { out.push([k, o]); used[k] = used[o] = true; }
+    });
+    var ra = a.filter(function (k) { return !used[k]; }), rb = b.filter(function (k) { return !used[k]; });
+    for (var i = 0; i < Math.min(ra.length, rb.length); i++) out.push([ra[i], rb[i]]);
+    return out.sort(function (x, y) { return a.indexOf(x[0]) - a.indexOf(y[0]); });
   }
   function singlesHcps(pair) {
     var hs = pair.map(function (k) { return courseHandicap(playerOf(k)); }), known = hs.filter(function (x) { return x !== null; });
@@ -1387,20 +1424,38 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
 
   /* ---------- Scores view ---------- */
+  // The player (or team ball) whose score the number pad enters: chosen by tapping their line, and moved on to the
+  // next one after each score. padHigh shows 10 to 15 on the pad instead of 1 to 9.
+  var selKey = null, selAt = "", padHigh = false;
+  // The lines on the Scores screen that take a score, in order (Blue's, then Red's), leaving out closed rounds
+  function entryKeys(m) {
+    var out = [];
+    TEAMS.forEach(function (t) {
+      var ks = keysOf(t, m);
+      if (!ks.length) return;
+      if (G().ball === "shared") out.push(tKey(t, m)); else out = out.concat(ks);
+    });
+    return out.filter(function (k) { return !isClosedKey(k); });
+  }
+  // After a score: the next line down, else the first one above still without a score on this hole
+  function nextEntry(m, h, key) {
+    var ks = entryKeys(m), i = ks.indexOf(key);
+    if (i >= 0 && i < ks.length - 1) return ks[i + 1];
+    for (var j = 0; j < ks.length; j++) if (scoreArr(ks[j])[h] === "") return ks[j];
+    return key;
+  }
   function entryRow(key, label, sub, strokes, badge) {
     var c = unit(scoreArr(key)[holeOf(curMatch())], strokes, 0, "net"), dots = "", off = isClosedKey(key) ? " disabled" : "";
     if (off) badge = (badge || "") + '<span class="rc">Round closed</span>';
     for (var i = 0; i < strokes; i++) dots += '<span class="dot"></span>';
     if (strokes < 0) dots = ' <span class="giveback">−' + (-strokes) + "</span>";
     var sLabel = strokes > 0 ? strokes + (strokes === 1 ? " stroke" : " strokes") : strokes < 0 ? "gives back " + (-strokes) : "no stroke";
-    return '<div class="prow">' +
+    var sel = key === selKey;
+    return '<div class="prow' + (sel ? " sel" : "") + (off ? " off" : "") + '" data-row="' + key + '">' +
       '<div class="pname">' + label + (badge || "") + ' <span aria-hidden="true">' + dots + '</span><span class="sr">, ' + sLabel + "</span>" + (sub ? '<br><small class="count">' + sub + "</small>" : "") + "</div>" +
       '<div class="pres" id="res-' + key + '"></div>' +
-      '<div class="stepper">' +
-        '<button type="button" data-step="' + key + '" data-d="-1" aria-label="One fewer stroke for ' + label + '"' + off + '>−</button>' +
-        '<input data-score="' + key + '" value="' + esc(c.raw) + '" inputmode="numeric" autocomplete="off" aria-label="Strokes for ' + label + '"' + off + '>' +
-        '<button type="button" data-step="' + key + '" data-d="1" aria-label="One more stroke for ' + label + '"' + off + '>+</button>' +
-      "</div>" +
+      '<button type="button" class="sbox' + (c.raw === "" ? " empty" : "") + '" data-pick="' + key + '" aria-pressed="' + sel + '" aria-label="Strokes for ' + label.replace(/<[^>]*>/g, "") +
+        ": " + (c.raw === "" ? "none yet" : esc(c.raw)) + '"' + off + ">" + (c.raw === "" ? "–" : esc(c.raw)) + "</button>" +
     "</div>";
   }
   function renderScores() {
@@ -1412,6 +1467,12 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     document.getElementById("holeMeta").textContent = meta;
     document.getElementById("prevHole").disabled = h === 0;
     document.getElementById("nextHole").disabled = h === 17;
+    // Another hole or match: the pad starts on the first line without a score
+    var ks = entryKeys(m);
+    if (selAt !== m + ":" + h || ks.indexOf(selKey) < 0) {
+      selAt = m + ":" + h; padHigh = false;
+      selKey = ks.filter(function (k) { return scoreArr(k)[h] === ""; })[0] || ks[0] || null;
+    }
 
     var warns = [];
     if (!ready(m)) warns.push(esc(g.name) + " needs " + needText(g.side) + " on each team in match " + m + ', the same number on both. <a href="#players">Assign players</a>.');
@@ -1439,7 +1500,45 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       html += "</section>";
     });
     document.getElementById("entry").innerHTML = html;
+    renderPad(m, h);
     refreshScores();
+  }
+  function renderPad(m, h) {
+    var ks = entryKeys(m), none = !selKey ? " disabled" : "", label;
+    var name = function (k) { var t = /^T\d+([AB])$/.exec(k); return t ? TEAM_NAMES[t[1]] + " team ball" : displayName(k); };
+    var allIn = ks.length && ks.every(function (k) { return scoreArr(k)[h] !== ""; });
+    if (!selKey) label = ks.length ? "" : "No scores to enter in this match.";
+    else if (allIn && h < 17) label = "Every score is in. Tap › for hole " + (h + 2) + ", or a player to change a score.";
+    else label = "Score for <b>" + esc(name(selKey)) + "</b> on hole " + (h + 1) + (isLocked() ? "" : ". The first score locks in " + esc(G().name) + ".");
+    var nums = padHigh ? [10, 11, 12, 13, 14, 15] : [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    document.getElementById("pad").innerHTML = '<div class="padfor" aria-live="polite">' + label + "</div>" +
+      nums.map(function (n) { return '<button type="button" data-pad="' + n + '"' + none + ">" + n + "</button>"; }).join("") +
+      '<button type="button" class="word" data-pad="clear"' + none + ">Clear</button>" +
+      '<button type="button" class="word" data-pad="' + (padHigh ? "low" : "high") + '"' + none + ">" + (padHigh ? "1 to 9" : "10+") + "</button>" +
+      '<button type="button" class="word" data-pad="skip"' + (ks.length > 1 ? "" : " disabled") + ' aria-label="Next player">Next ›</button>';
+  }
+  // A number on the pad (or typed on a keyboard): the chosen line's score, then on to the next line
+  function padPress(v) {
+    var m = curMatch(), h = holeOf(m), ks = entryKeys(m);
+    if (!selKey || ks.indexOf(selKey) < 0) return;
+    if (v === "high" || v === "low") { padHigh = v === "high"; return renderPad(m, h); }
+    if (v === "skip") { selKey = ks[(ks.indexOf(selKey) + 1) % ks.length]; padHigh = false; renderScores(); return showChosen(); }
+    if (v === "clear") { setScore(selKey, ""); padHigh = false; return renderScores(); }
+    var n = +v; if (!(n >= 1 && n <= 15)) return;
+    setScore(selKey, String(n));
+    selKey = nextEntry(m, h, selKey); padHigh = false;
+    renderScores();
+    showChosen();
+  }
+  // The chosen player's line, scrolled into view above the pad when it's out of sight
+  function showChosen() {
+    var el = document.querySelector("#entry .prow.sel"); if (!el) return;
+    var r = el.getBoundingClientRect(), phone = window.matchMedia && matchMedia("(max-width: 820px)").matches;
+    var limit = phone ? document.getElementById("pad").getBoundingClientRect().top : window.innerHeight;
+    try {
+      if (r.bottom > limit - 6) window.scrollBy(0, r.bottom - limit + 6);
+      else if (r.top < 6) window.scrollBy(0, r.top - 6);
+    } catch (e) {}
   }
 
   /* ---------- Closing a round (club games) ---------- */
@@ -1585,7 +1684,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     sb.hidden = !prs.length;
     sb.innerHTML = prs.length ? "<h3>Singles match play</h3>" + prs.map(function (pr) {
       var sw = singlesHole(pr, h), st = singlesStatus(pr);
-      return '<div class="srow"><div><b>' + singlesName(pr, "A") + " v " + singlesName(pr, "B") + "</b><small>" + st.text + (st.sub ? " · " + st.sub : "") + " · " + singlesGets(pr) + "</small></div>" +
+      return '<div class="srow"><div><b>' + singlesName(pr, "A") + " v " + singlesName(pr, "B") + "</b><small>" + (koPair(pr) ? "Knockout match · " : "") + st.text + (st.sub ? " · " + st.sub : "") + " · " + singlesGets(pr) + "</small></div>" +
         '<div class="sh">' + (sw === null ? '<span class="empty">Hole ' + (h + 1) + ": not finished</span>" : sw === "H" ? "Hole halved" : singlesName(pr, sw) + " wins the hole") + "</div></div>";
     }).join("") : "";
     hrEl.className = "holeres" + (w === "A" ? " wa" : w === "B" ? " wb" : w === "H" ? " hv" : "");
@@ -2213,7 +2312,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       group("Singles match play with Stableford", function () {
         // Practice tee: course handicap = index. Two a side: Blue 1 v Red 1 and Blue 2 v Red 2.
         var ids = round("stableford", [10, 20], [14, 30], { singles: true });
-        check("The pairs: Blue’s first against Red’s first, and Blue’s second against Red’s second", singlesPairs(1).map(function (pr) { return pr.map(displayName).join(" v "); }), ["Blue 1 v Red 1", "Blue 2 v Red 2"]);
+        var pairNames = function () { return singlesPairs(1).map(function (pr) { return pr.map(displayName).join(" v "); }); };
+        check("The pairs: Blue’s first against Red’s first, and Blue’s second against Red’s second", pairNames(), ["Blue 1 v Red 1", "Blue 2 v Red 2"]);
+        playerOf(ids.A[0]).ko = ids.B[1]; playerOf(ids.B[1]).ko = ids.A[0];
+        check("Knockout opponents play each other first: Blue 1 v Red 2, and so Blue 2 v Red 1", pairNames(), ["Blue 1 v Red 2", "Blue 2 v Red 1"]);
+        check("Their singles is marked as a knockout match", [koPair(singlesPairs(1)[0]), koPair(singlesPairs(1)[1])], [true, false]);
+        delete playerOf(ids.B[1]).ko;
+        check("Only when each has the other as their knockout opponent", pairNames(), ["Blue 1 v Red 1", "Blue 2 v Red 2"]);
+        delete playerOf(ids.A[0]).ko;
         check("Full course handicaps, off the lower of each pair: 10 v 14 is 0 v 4, and 20 v 30 is 0 v 10", [singlesHcps(singlesPairs(1)[0]), singlesHcps(singlesPairs(1)[1])], [[0, 4], [0, 10]]);
         // Hole 2 is stroke index 4 (par 4): Red 1 gets a stroke there, so his 5 is net 4 against Blue 1’s 4
         play(ids, 1, [4, 4], [5, 5]);
@@ -2763,28 +2869,31 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 
   var entry = document.getElementById("entry");
   entry.addEventListener("click", function (e) {
-    var t = e.target.closest("button"); if (!t) return;
-    var focusSel, h = holeOf(curMatch());
-    if (t.dataset.step) {
-      var k = t.dataset.step, d = +t.dataset.d, cur = scoreArr(k)[h], base = parOf(h) || 4, next;
-      if (cur === "" || cur === "P") next = base;
-      else next = Math.min(15, Math.max(1, parseInt(cur, 10) + d));
-      setScore(k, String(next));
-      focusSel = '[data-step="' + k + '"][data-d="' + d + '"]';
-    } else return;
+    var row = e.target.closest(".prow[data-row]"); if (!row || e.target.closest("a")) return;
+    var k = row.getAttribute("data-row");
+    if (isClosedKey(k)) return;
+    selKey = k; padHigh = false;
     renderScores();
-    var f = entry.querySelector(focusSel); if (f) f.focus();
   });
-  entry.addEventListener("input", function (e) {
-    var t = e.target; if (!t.dataset.score) return;
-    var v = t.value.trim(), ok = true;
-    if (v === "") setScore(t.dataset.score, "");
-    else if (/^\d{1,2}$/.test(v) && +v >= 1 && +v <= 15) setScore(t.dataset.score, String(+v));
-    else ok = false;
-    t.classList.toggle("bad", !ok);
-    refreshScores();
+  document.getElementById("pad").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-pad]"); if (b && !b.disabled) padPress(b.getAttribute("data-pad"));
   });
-  entry.addEventListener("focusin", function (e) { if (e.target.dataset.score) e.target.select(); });
+  // On a computer: 1 to 9 enter a score, 0 enters 10, Backspace clears it, and the arrow keys change the player or the hole
+  document.addEventListener("keydown", function (e) {
+    if (document.getElementById("view-scores").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    if (!document.getElementById("cfm") || !document.getElementById("cfm").hidden) return;
+    var m = curMatch(), ks = entryKeys(m), i = ks.indexOf(selKey);
+    if (/^[1-9]$/.test(e.key)) padPress(e.key);
+    else if (e.key === "0") padPress("10");
+    else if (e.key === "Backspace" || e.key === "Delete") padPress("clear");
+    else if (e.key === "ArrowDown" && i >= 0 && i < ks.length - 1) { selKey = ks[i + 1]; renderScores(); }
+    else if (e.key === "ArrowUp" && i > 0) { selKey = ks[i - 1]; renderScores(); }
+    else if (e.key === "ArrowRight") goHole(holeOf(m) + 1);
+    else if (e.key === "ArrowLeft") goHole(holeOf(m) - 1);
+    else return;
+    e.preventDefault();
+  });
 
   function goHole(h) { state.hole[curMatch()] = Math.max(0, Math.min(17, h)); closeMsg = null; save(); renderScores(); }
   document.getElementById("prevHole").addEventListener("click", function () { goHole(holeOf(curMatch()) - 1); });
@@ -2814,6 +2923,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       var out = { id: String(p.key), name: String(p.name || ""), index: String(p.handicapIndex || ""),
         tee: card ? teeFor(p.tee, card) : state.tees.some(function (t) { return t.id === p.tee; }) ? p.tee : DEFAULT_TEE, team: team, match: m };
       if (+p.adjust > 0) out.adj = +p.adjust; // extra strokes in the final game of the year
+      if (p.knockout) out.ko = String(p.knockout); // their opponent in the club's match play knockout
       return out;
     };
     var count = function (team, m) { return placed.filter(function (x) { return x.team === team && x.match === m; }).length; };
@@ -2857,7 +2967,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function clubError(html) { var e = new Error(html); e.club = true; return e; }
   // Is the club's line-up the same as the players on this phone? Then there's nothing to load again.
   function sameRoster(a, b) {
-    var key = function (p) { return [p.id, p.name, p.index, p.tee, p.team, p.match, p.adj || 0].join("|"); };
+    var key = function (p) { return [p.id, p.name, p.index, p.tee, p.team, p.match, p.adj || 0, p.ko || ""].join("|"); };
     return a.length === b.length && a.map(key).sort().join("\n") === b.map(key).sort().join("\n");
   }
 
@@ -2952,6 +3062,12 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     else if (v === "test") renderTest();
     else { renderCourse(); renderGroups(); }
     try { window.scrollTo(0, 0); } catch (e) {}
+    // On a phone the Scores screen opens at the hole, so the players show above the number pad (the notes are just above)
+    if (v === "scores" && window.matchMedia && matchMedia("(max-width: 820px)").matches) scrollToHole();
+  }
+  function scrollToHole() {
+    var bar = document.querySelector("#view-scores .holebar");
+    if (bar) try { window.scrollTo(0, Math.max(0, bar.getBoundingClientRect().top + window.pageYOffset - 8)); } catch (e) {}
   }
   window.addEventListener("hashchange", show);
   // Opened from a club game ("Open in the scoring app"): scoring.html?game=ID

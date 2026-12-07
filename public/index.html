@@ -108,6 +108,32 @@ button:disabled { opacity: 0.5; cursor: default; }
 .form { display: grid; gap: 12px; }
 .form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .form .row2 { grid-template-columns: 1fr; } }
+.form .row3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+/* Match play knockout: each round's matches, the winner ticked and shaded */
+.ko-rounds { display: grid; gap: 14px; }
+@media (min-width: 900px) { .ko-rounds { grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); overflow-x: auto; align-items: start; } }
+.ko-round h4 { margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.ko-m { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; background: var(--surface); }
+.ko-m.final { border-color: var(--flag); }
+.ko-p { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.ko-p small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+.ko-p.won { background: var(--green-soft); font-weight: 700; }
+.ko-p.won b { color: var(--green); font-size: 1.1rem; }
+.ko-p.lost > span { color: var(--muted); text-decoration: line-through; }
+.ko-p.lost small { text-decoration: none; }
+.ko-res { padding: 6px 10px; font-size: 0.85rem; color: var(--muted); }
+.ko-res:empty { display: none; }
+.ko-edit { padding: 0 10px 10px; }
+.ko-edit summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 0.9rem; padding: 4px 0; }
+.ko-edit .form { margin-top: 8px; }
+.ko-win { border: 0; padding: 0; margin: 0; }
+.ko-win legend { font-weight: 600; font-size: 0.88rem; color: var(--muted); padding: 0; }
+.ko-list { list-style: none; padding: 0; margin: 0 0 10px; }
+.ko-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ko-list li label.check { margin-top: 0; font-weight: 500; }
+.ko-list small { color: var(--muted); }
+.ko-pick { max-height: 340px; overflow-y: auto; }
+.ko-champ { background: var(--flag-soft); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 1.1rem; }
 .form label { display: grid; gap: 4px; font-size: 0.88rem; font-weight: 600; color: var(--muted); align-content: start; }
 .form label input, .form label select, .form label textarea { font-weight: 500; width: 100%; }
 .form label .hint { font-weight: 400; font-size: 0.8rem; }
@@ -255,6 +281,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; background: var(--flag); color: #1C2420; text-decoration: none; }
 .tag.tour { background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .tag.final { background: var(--green); color: var(--on-green); }
+.tag.ko, .pill.ko { background: var(--flag-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--flag); }
 .lb .adj { color: var(--green); font-weight: 700; }
 .lb { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .lb th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 4px 6px; }
@@ -484,7 +511,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     f.innerHTML = pendingFlash ? `<p class="flash ${pendingFlash.kind}">${esc(pendingFlash.msg)}</p>` : "";
     pendingFlash = null;
     const drafts = keepScroll ? readDrafts() : {};
-    view.onclick = null; view.onchange = null; view.oninput = null;
+    view.onclick = null; view.onchange = null; view.oninput = null; view.onsubmit = null;
     view.innerHTML = html;
     restoreDrafts(drafts);
     ["games", "rounds", "leaderboard", "members", "me"].forEach((t) => document.getElementById("tab-" + t).setAttribute("aria-current", t === tab ? "page" : "false"));
@@ -659,6 +686,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       if ((m = h.match(/^leaderboard(?:=(\d{4}))?$/))) return await showLeaderboard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^points(?:=(\d{4}))?$/))) return await showPoints(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^adjust(?:=(\d{4}))?$/))) return await showAdjust(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^knockouts(?:=(\d{4}))?$/))) return await showKnockouts(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^knockout=(\d+)$/))) return await showKnockout(+m[1]);
       if (h === "courses") return await showCourses();
       if ((m = h.match(/^course=(\d+)$/))) return await showCourse(+m[1]);
       if (h === "newcourse") return await showCourseForm(null);
@@ -812,7 +841,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   const hasSingles = (g) => !!g.matchPlay && IND_FORMATS.includes(g.format);
   const formatName = (g) => (FORMAT_NAME[g.format] || g.format) + (hasSingles(g) ? " + singles match play" : "");
   const gameTitle = (g) => g.name || formatName(g);
-  const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") + (g.final ? '<span class="tag final">Final game</span>' : "");
+  const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") + (g.final ? '<span class="tag final">Final game</span>' : "") +
+    (g.knockoutId ? '<span class="tag ko">Knockout</span>' : "");
   const listText = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
   // "1 guest", "3 guests"
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
@@ -1016,7 +1046,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         : g.playDate > d.today ? "Coming up" : !g.roundClosed ? "Results once the round is closed" : g.entered ? "No member has 1st place" : "No positions given yet") + (g.tour ? " · doesn’t count for the club champs" : "");
       return dayRow(g, "month", `<small>${esc(result)}</small>`);
     }).join("");
-    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("leaderboard", y, thisYear)}<a class="btn" href="#points=${y}">Points table</a><a class="btn" href="#adjust=${y}">Final adjustments</a></div></div>
+    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("leaderboard", y, thisYear)}<a class="btn" href="#points=${y}">Points table</a><a class="btn" href="#adjust=${y}">Final adjustments</a><a class="btn" href="#knockouts=${y}">Match play knockout</a></div></div>
       <p class="hint" style="margin-top:0">Club champs: an event counts once an organiser has closed its round (it’s then under <a href="#rounds=${y}">Previous rounds</a>).
         Members earn the points for the position an organiser gives them, from the <a href="#points=${y}">points table</a> (Majors use the Major column).
         Until positions are given, places come from Stableford points, and players on the same points both get the higher place.
@@ -1110,6 +1140,159 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     };
   }
 
+  /* ---------- Match play knockout: divisions by handicap, the draw, results and each division's winner ---------- */
+  const koRange = (d) => (d.from === null && d.to === null ? "Any handicap" : d.from === null ? `Handicap up to ${d.to}` : d.to === null ? `Handicap ${d.from} and above` : `Handicap ${d.from} to ${d.to}`);
+  const koHcp = (p) => (p.handicapIndex ? `HI ${p.handicapIndex}` : "No Handicap Index");
+  async function showKnockouts(y) {
+    const d = await api("GET", "/knockouts?year=" + y);
+    const thisYear = new Date().getFullYear();
+    const state = (x) => (x.champion ? `won by ${x.champion}` : x.drawn ? "in play" : "draw not made yet");
+    const list = d.knockouts.map((k) => `<li><a href="#knockout=${k.id}"><b>${esc(k.name)}</b></a>
+        <small>${esc(plural(k.players, "player"))}${k.divisions.map((x) => ` · ${esc(x.name)}: ${esc(state(x))}`).join("")}</small></li>`).join("");
+    render(`<a class="back" href="#leaderboard=${y}">‹ Leaderboard</a>
+      <div class="head-row"><h2 class="section-h">${y} match play knockout</h2><div class="actions">${yearNav("knockouts", y, thisYear)}</div></div>
+      <p class="hint" style="margin-top:0">Singles match play in divisions by handicap. The players in each division play each other, round by round, until its final.</p>
+      ${list ? `<ul class="mlist panel">${list}</ul>` : `<section class="panel"><p class="empty">No knockout in ${y} yet.${isOrg() ? " Start one below." : ""}</p></section>`}
+      ${isOrg() ? `<section class="panel"><h3>New knockout</h3><form class="form" id="f">
+        ${input("Name", "name", d.knockouts.length ? "" : "Match play knockout", 'maxlength="80" required autocomplete="off"')}
+        <p class="hint">It starts with two divisions: A up to 18.0 and B from 18.1. You can change them.</p>
+        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Start the knockout</button></div></form></section>` : ""}`, "leaderboard");
+    if (isOrg()) wire("f", async (v) => { const r = await api("POST", "/knockouts", { name: v.name, year: y }); flash("Knockout started. Now add the players."); go("knockout=" + r.knockout.id); });
+  }
+
+  async function showKnockout(id) {
+    const d = await api("GET", "/knockouts/" + id);
+    const k = d.knockout, org = isOrg(), byEntry = new Map(d.entries.map((e) => [e.id, e]));
+    const members = org ? (await api("GET", "/members")).members : [];
+    const entered = new Set(d.entries.map((e) => e.memberId).filter(Boolean));
+    const playerName = (p) => (p ? esc(p.name) : '<span class="empty">To be decided</span>');
+    const entryOptions = (cur) => `<option value="">Nobody yet</option>` + d.entries.map((e) =>
+      `<option value="${e.id}"${e.id === (cur && cur.entryId) ? " selected" : ""}>${esc(e.name)}${e.handicapIndex ? ` (${esc(e.handicapIndex)})` : ""}${e.out ? " – out" : ""}</option>`).join("");
+    // One match: both players, who won and the score; organisers can enter the result or change the players
+    const matchCard = (m, last) => {
+      const side = (p, s) => `<div class="ko-p${m.winner === s ? " won" : m.winner ? " lost" : ""}"><span>${playerName(p)}${p ? `<small>${esc(koHcp(p))}</small>` : ""}</span>${m.winner === s ? '<b aria-label="Winner">✓</b>' : ""}</div>`;
+      const res = m.bye ? "Bye" : m.winner ? esc(m.score || "Won") + (m.playedOn ? ` · ${esc(longDate(m.playedOn))}` : "") : m.a && m.b ? "To play" : "";
+      let tools = "";
+      if (org && !m.bye) {
+        const both = m.a && m.b;
+        tools = `<details class="ko-edit"><summary>${m.winner ? "Change the result" : both ? "Enter the result" : "Choose the players"}</summary>
+          ${both || m.winner ? `<form class="form" data-ko-result="${m.id}"><fieldset class="ko-win"><legend>Winner</legend>
+              <label class="check"><input type="radio" name="winner" value="a"${m.winner === "a" ? " checked" : ""}${m.a ? "" : " disabled"}> ${playerName(m.a)}</label>
+              <label class="check"><input type="radio" name="winner" value="b"${m.winner === "b" ? " checked" : ""}${m.b ? "" : " disabled"}> ${playerName(m.b)}</label></fieldset>
+            <div class="row2">${input("Score", "score", m.score, 'maxlength="20" placeholder="3&2 or 1 up" autocomplete="off"')}${input("Played on", "playedOn", m.playedOn || "", 'type="date"', "Optional")}</div>
+            ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save the result</button>${m.winner ? `<button class="btn" type="button" data-ko-clear="${m.id}">Clear the result</button>` : ""}</div></form>` : ""}
+          ${m.winner ? `<p class="hint">To change the players, clear the result first.</p>` : `<form class="form" data-ko-players="${m.id}">
+            <p class="hint">Put anyone into this match: a player who went out, or someone new.</p>
+            <div class="row2"><label>Player 1<select name="a">${entryOptions(m.a)}</select></label><label>Player 2<select name="b">${entryOptions(m.b)}</select></label></div>
+            <div class="row2">${input("Or someone new", "newName", "", 'maxlength="80" autocomplete="off" placeholder="Name"', "Replaces player 2 when given")}${input("Their Handicap Index", "newIndex", "", 'inputmode="decimal" maxlength="6" autocomplete="off"')}</div>
+            ${errP}<div class="actions"><button class="btn" type="submit">Save the players</button></div></form>`}
+        </details>`;
+      }
+      return `<div class="ko-m${last ? " final" : ""}">${side(m.a, "a")}${m.bye ? "" : side(m.b, "b")}<div class="ko-res">${res}</div>${tools}</div>`;
+    };
+    const divisionHtml = (div) => {
+      const players = d.entries.filter((e) => e.divisionId === div.id);
+      const sorted = players.slice().sort((a, b) => hiNum(a.handicapIndex) - hiNum(b.handicapIndex) || a.name.localeCompare(b.name));
+      const played = div.rounds.some((r) => r.matches.some((m) => m.winner && !m.bye));
+      let body;
+      if (div.drawn) {
+        body = `<div class="ko-rounds">` + div.rounds.map((r, i) => `<section class="ko-round"><h4>${esc(r.name)}</h4>${r.matches.map((m) => matchCard(m, i === div.rounds.length - 1)).join("")}</section>`).join("") + "</div>" +
+          (org && !played ? `<div class="actions" style="margin-top:10px"><button class="btn" type="button" data-ko-undraw="${div.id}">Undo the draw</button></div>` : "");
+      } else {
+        const size = players.length > 1 ? 2 ** Math.ceil(Math.log2(players.length)) : 0, byes = size - players.length;
+        const list = sorted.length ? `<ul class="ko-list">${sorted.map((e) => `<li>${org && byes ? `<label class="check"><input type="checkbox" name="bye" value="${e.id}"> ` : ""}<span>${esc(e.name)} <small>${esc(koHcp(e))}</small></span>${org && byes ? "</label>" : ""}</li>`).join("")}</ul>` : '<p class="empty">No players in this division yet.</p>';
+        body = !org ? `<p class="hint">The draw hasn’t been made yet.</p>${list}` : players.length < 2 ? `${list}<p class="hint">The draw needs at least 2 players.</p>` :
+          `<form data-ko-draw="${div.id}"><p class="hint">${plural(players.length, "player")}: a draw of ${size}.${byes ? ` Tick the ${plural(byes, "player")} who ${byes === 1 ? "gets a bye" : "get byes"} (straight into round 2). The others play lowest handicap against highest.` : " Players play lowest handicap against highest."}</p>
+            ${list}${errP}<div class="actions"><button class="btn btn-primary" type="submit">Make the draw</button></div></form>`;
+      }
+      return `<section class="panel ko-div"><h3>${esc(div.name)}</h3><p class="hint" style="margin-top:0">${esc(koRange(div))} · ${esc(plural(div.players, "player"))}</p>
+        ${div.champion ? `<p class="ko-champ">🏆 Winner: <b>${esc(div.champion.name)}</b></p>` : ""}${body}</section>`;
+    };
+    let html = `<a class="back" href="#knockouts=${k.year}">‹ ${k.year} knockout</a>
+      <div class="head-row"><h2 class="section-h">${esc(k.name)}</h2></div>
+      <p class="hint" style="margin-top:0">Singles match play, ${k.year}: full handicap, off the lower of the two, as in the club’s events. Each division plays round by round until its final.</p>
+      ${d.divisions.map(divisionHtml).join("")}`;
+    if (org) {
+      const noDiv = d.entries.filter((e) => !e.divisionId);
+      const divOptions = (e) => `<option value="">No division</option>` + d.divisions.map((x) => `<option value="${x.id}"${x.id === e.divisionId ? " selected" : ""}>${esc(x.name)}</option>`).join("");
+      const rows = d.entries.map((e) => `<tr><td><b>${esc(e.name)}</b><small>${e.memberId ? "Member" : "Not a member"}${e.out ? " · out" : ""}</small></td><td>${esc(e.handicapIndex || "–")}</td>
+          <td><select data-ko-div="${e.id}" aria-label="Division for ${esc(e.name)}">${divOptions(e)}</select></td>
+          <td>${e.inDraw ? "" : `<button class="btn danger" type="button" data-ko-remove="${e.id}" aria-label="Remove ${esc(e.name)}">Remove</button>`}</td></tr>`).join("");
+      const free = members.filter((m) => !entered.has(m.id)).sort((a, b) => a.name.localeCompare(b.name));
+      html += `<section class="panel"><h3>Players (${d.entries.length})</h3>
+        ${noDiv.length ? `<p class="warnbox">${esc(listText(noDiv.map((e) => e.name)))} ${noDiv.length === 1 ? "isn’t" : "aren’t"} in a division: give ${noDiv.length === 1 ? "them" : "each"} a Handicap Index or choose a division.</p>` : ""}
+        ${rows ? `<div class="scroll"><table class="lb"><thead><tr><th>Player</th><th>Index</th><th>Division</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="empty">No players yet.</p>'}
+        <h4>Add members</h4>${free.length ? `<form id="koAdd"><ul class="ko-list ko-pick">${free.map((m) => `<li><label class="check"><input type="checkbox" name="m" value="${m.id}"> <span>${esc(m.name)} <small>${esc(m.handicapIndex ? "HI " + m.handicapIndex : "No Handicap Index")}</small></span></label></li>`).join("")}</ul>
+          ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add the ticked members</button></div></form>` : '<p class="empty">Every member is in.</p>'}
+        <h4>Add someone else</h4><form class="form" id="koOther"><div class="row2">${input("Name", "name", "", 'maxlength="80" required autocomplete="off"')}${input("Handicap Index", "handicapIndex", "", 'inputmode="decimal" maxlength="6" autocomplete="off"', "For example 12.4, or +2.1")}</div>
+          ${errP}<div class="actions"><button class="btn" type="submit">Add</button></div></form></section>
+        <section class="panel"><h3>Divisions</h3><p class="hint" style="margin-top:0">Each division has a lowest and highest Handicap Index (leave one empty for no limit). Players go to the first division their index fits.</p>
+          <form class="form" id="koDivs"><div class="ko-divs">${(koDivDraft && koDivDraft.id === k.id ? koDivDraft.rows : d.divisions).map((x, i) => `<div class="row3" data-row="${i}">
+            <input type="hidden" name="id${i}" value="${x.id || ""}">${input("Name", "name" + i, x.name, 'maxlength="40" required autocomplete="off"')}${input("From", "from" + i, x.from || "", 'inputmode="decimal" maxlength="6" autocomplete="off" placeholder="No limit"')}${input("To", "to" + i, x.to || "", 'inputmode="decimal" maxlength="6" autocomplete="off" placeholder="No limit"')}</div>`).join("")}</div>
+          <div class="actions"><button type="button" class="btn" data-ko-divs="add">Add a division</button><button type="button" class="btn" data-ko-divs="remove">Remove the last division</button></div>
+          ${errP}<div class="actions" style="margin-top:12px"><button class="btn btn-primary" type="submit">Save the divisions</button></div></form></section>
+        <section class="panel"><h3>The knockout</h3><form class="form" id="koName">${input("Name", "name", k.name, 'maxlength="80" required autocomplete="off"')}
+          ${errP}<div class="actions"><button class="btn" type="submit">Save the name</button><button class="btn danger" type="button" id="koDelete">Delete the knockout</button></div></form></section>`;
+    }
+    koDivDraft = null;
+    render(html, "leaderboard");
+    if (!org) return;
+    const save = async (fn, msg) => { await fn(); if (msg) flash(msg); refresh(); };
+    // The draw, results and players of a match: one handler for every form on the page
+    view.onsubmit = async (e) => {
+      const f = e.target, err = f.querySelector(".form-err");
+      const run = async (fn) => {
+        e.preventDefault(); if (err) err.hidden = true;
+        try { await fn(); } catch (x) { if (!x.stale && err) { err.textContent = x.message; err.hidden = false; } }
+      };
+      if (f.dataset.koDraw) return run(() => save(() => api("POST", `/knockouts/${k.id}/divisions/${f.dataset.koDraw}/draw`,
+        { byes: [...f.querySelectorAll('input[name="bye"]:checked')].map((x) => +x.value) }), "Draw made."));
+      if (f.dataset.koResult) return run(() => {
+        const w = f.querySelector('input[name="winner"]:checked');
+        if (!w) throw new Error("Choose the winner.");
+        return save(() => api("PATCH", `/knockouts/${k.id}/matches/${f.dataset.koResult}`, { winner: w.value, score: f.score.value.trim(), playedOn: f.playedOn.value }), "Result saved.");
+      });
+      if (f.dataset.koPlayers) return run(async () => {
+        let b = f.b.value ? +f.b.value : null;
+        if (f.newName.value.trim()) b = (await api("POST", `/knockouts/${k.id}/entries`, { name: f.newName.value.trim(), handicapIndex: f.newIndex.value.trim() })).added[0];
+        await save(() => api("PATCH", `/knockouts/${k.id}/matches/${f.dataset.koPlayers}`, { a: f.a.value ? +f.a.value : null, b }), "Players saved.");
+      });
+    };
+    wire("koOther", async (v) => save(() => api("POST", `/knockouts/${k.id}/entries`, { name: v.name, handicapIndex: v.handicapIndex }), `${v.name} added.`));
+    if (document.getElementById("koAdd")) wire("koAdd", async (v, form) => {
+      const ids = [...form.querySelectorAll('input[name="m"]:checked')].map((x) => +x.value);
+      if (!ids.length) throw new Error("Tick the members to add.");
+      await save(() => api("POST", `/knockouts/${k.id}/entries`, { memberIds: ids }), `${plural(ids.length, "member")} added.`);
+    });
+    const divForm = document.getElementById("koDivs");
+    const readDivs = () => [...divForm.querySelectorAll("[data-row]")].map((r, i) => ({ id: divForm.elements["id" + i].value ? +divForm.elements["id" + i].value : null,
+      name: divForm.elements["name" + i].value.trim(), from: divForm.elements["from" + i].value.trim(), to: divForm.elements["to" + i].value.trim() }));
+    wire("koDivs", async () => save(() => api("PUT", `/knockouts/${k.id}/divisions`, { divisions: readDivs() }), "Divisions saved."));
+    wire("koName", async (v) => save(() => api("PATCH", `/knockouts/${k.id}`, { name: v.name }), "Name saved."));
+    view.onchange = (e) => {
+      const s = e.target.closest("[data-ko-div]");
+      if (s) act(() => api("PATCH", `/knockouts/${k.id}/entries/${s.dataset.koDiv}`, { divisionId: s.value ? +s.value : null }), "Division changed.");
+    };
+    view.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.koDivs) {
+        const rows = readDivs();
+        if (b.dataset.koDivs === "add") rows.push({ id: null, name: "Division " + String.fromCharCode(65 + rows.length), from: "", to: "" });
+        else if (rows.length > 1) rows.pop();
+        koDivDraft = { id: k.id, rows }; refresh();
+      } else if (b.dataset.koClear) act(() => api("PATCH", `/knockouts/${k.id}/matches/${b.dataset.koClear}`, { winner: null }), "Result cleared.");
+      else if (b.dataset.koUndraw) ask("Undo this division’s draw? Its players stay in the knockout, ready for a new draw.", "Undo the draw",
+        () => act(() => api("DELETE", `/knockouts/${k.id}/divisions/${b.dataset.koUndraw}/draw`), "Draw undone."));
+      else if (b.dataset.koRemove) act(() => api("DELETE", `/knockouts/${k.id}/entries/${b.dataset.koRemove}`), "Player removed.");
+      else if (b.id === "koDelete") ask(`Delete ${k.name}, with its draw and results? This can’t be undone.`, "Delete",
+        () => act(async () => { await api("DELETE", "/knockouts/" + k.id); location.hash = "knockouts=" + k.year; }, "Knockout deleted."));
+    };
+  }
+  let koDivDraft = null; // divisions an organiser is changing, kept while divisions are added or removed
+  // A Handicap Index as a number for sorting (plus handicaps first; none last)
+  const hiNum = (v) => { const m = String(v || "").match(/^(\+?)(\d{1,2}(?:\.\d)?)$/); return m ? (m[1] ? -1 : 1) * parseFloat(m[2]) : 99; };
+
   function shareText(g) {
     const when = `${longDate(g.playDate)}${g.teeTime ? ", " + fmtTime(g.teeTime) : ""} at ${g.course}: ${formatName(g)}.`;
     return (g.name ? `AGA golf: ${g.name}. ${when}` : `AGA golf on ${when}`) + (g.major ? " It’s a Major." : g.tour ? " It’s part of the golf tour." : "") +
@@ -1198,10 +1381,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     return `Blue has ${a} and Red has ${b}. ${FORMAT_NAME[format] || "This game"} needs ${need} on each team, the same number on both.`;
   }
 
+  // A player's knockout match in this event: who they play
+  const koPill = (p) => (p.knockout ? ` <span class="pill ko">Knockout v ${esc(p.knockout)}</span>` : "");
   // What members see: who's playing, by match once the organiser has placed them
   function lineupForMembers(going) {
     if (!going.length) return '<p class="empty">Nobody yet.</p>';
-    const name = (p) => esc(p.name) + (p.guest ? " <small>guest</small>" : "") + (p.cart ? ' <span class="pill cart">Cart</span>' : "");
+    const name = (p) => esc(p.name) + (p.guest ? " <small>guest</small>" : "") + (p.cart ? ' <span class="pill cart">Cart</span>' : "") + koPill(p);
     const ms = matchesOf(going), rest = going.filter((p) => !isPlaced(p));
     if (!ms.length) return `<ul class="names">${going.map((p) => `<li>${name(p)}</li>`).join("")}</ul>`;
     return ms.map((mt) => `<div class="mline"><b>Match ${mt.m}</b><div>` +
@@ -1212,7 +1397,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   // Everyone playing in a game, for organisers: members who said Yes, then guests. key is "m12" for member 12, "g3" for guest 3.
   const playingIn = (d) => [
     ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, tee: r.tee,
-      defaultTee: r.defaultTee, handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, countback: r.countback })),
+      defaultTee: r.defaultTee, handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, countback: r.countback,
+      knockout: r.knockout })),
     ...d.guests.map((x) => ({ key: "g" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, tee: x.tee,
       handicapIndex: x.handicapIndex, cart: x.cart, points: x.points, closed: x.roundClosed, sent: x.sentPoints, position: null }))
   ];
@@ -1248,7 +1434,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       }
       const facts = p.handicapIndex ? "Index " + p.handicapIndex : "No Handicap Index";
       return `<div class="lp" data-team="${p.team}" data-key="${p.key}"${canDrag ? ' draggable="true"' : ""}><div>${canDrag ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ""}<b>${esc(p.name)}</b>` +
-        `${p.guest ? ' <span class="pill">Guest</span>' : ""}${p.cart ? ' <span class="pill cart">Cart</span>' : ""}<small>${esc(facts)}</small></div>
+        `${p.guest ? ' <span class="pill">Guest</span>' : ""}${p.cart ? ' <span class="pill cart">Cart</span>' : ""}${koPill(p)}<small>${esc(facts)}</small></div>
         <div class="lp-ctl"><select data-place="${p.key}" aria-label="Match and team for ${esc(p.name)}">${placeOptions(p)}</select>
           <select data-tee="${p.key}" aria-label="Tee for ${esc(p.name)}">${teeOptions(p)}</select>
           ${p.guest ? `<button type="button" class="btn" data-gedit="${p.id}">Edit</button><button type="button" class="btn danger" data-gdel="${p.id}" data-name="${esc(p.name)}">Remove</button>` : ""}</div></div>`;
@@ -1261,7 +1447,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. Matches tee off in order, Match 1 first: use ↑ and ↓ to change the order.
         ${canDrag && players.length ? "You can also drag a player onto a team, or onto another player to swap them. " : ""}Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
     if (players.length >= 2) html += `<div class="actions"><button type="button" class="btn btn-primary" data-act="draw">Random draw</button></div>
-      <p class="hint">Puts everyone playing into ${GROUP_WORD[drawSide(g.format)]}, at random. Players who asked for a cart are paired up as partners. You can move anyone afterwards.</p>`;
+      <p class="hint">Puts everyone playing into ${GROUP_WORD[drawSide(g.format)]}, at random.${g.knockoutId ? " Knockout opponents who are both playing go first, in the same group, one on each team." : ""}
+        Players who asked for a cart are paired up as partners. You can move anyone afterwards.</p>`;
     if (!players.length) html += '<p class="empty">Nobody is playing yet. Members appear here when they say Yes, and you can add guests below.</p>';
     if (rest.length || (canDrag && ms.length)) html += `<div class="mhead"><h4>Not in a match yet (${rest.length})</h4></div>` + zone("", "Drag a player here to take them out of their match", rest);
     ms.forEach((mt, i) => {
@@ -1423,6 +1610,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
         ${g.major ? `<p class="hint">A Major: places earn points from the Major column of the points table.</p>` : ""}
         ${g.tour ? `<p class="hint">Golf tour: this game doesn’t count for the club champs.</p>` : ""}
+        ${g.knockoutId ? `<p class="hint">Part of the <a href="#knockout=${g.knockoutId}">${esc(g.knockoutName || "match play knockout")}</a>: players with a knockout match still to play against each other are drawn in the same group.</p>` : ""}
         ${g.final ? `<p class="hint">The final game of ${g.playDate.slice(0, 4)}: members ranked on the leaderboard before it get extra strokes on their handicap for this game. <a href="#adjust=${g.playDate.slice(0, 4)}">Final adjustments ›</a></p>` : ""}
         ${g.status === "cancelled" ? '<p class="warnbox">This event has been cancelled.</p>' : g.status === "closed" && !past ? '<p class="warnbox">Bookings are closed.</p>' : ""}
       </section>`;
@@ -1521,7 +1709,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       else if (a === "draw") {
         const draw = () => act(async () => {
           const r = await api("POST", `/games/${id}/draw`, { perSide: drawSide(g.format) });
-          flash(`Drawn: ${r.players} players in ${plural(r.matches, "match", "matches")}. Move anyone you need to.`);
+          const ko = r.knockout && r.knockout.matches ? ` ${r.knockout.together} of ${plural(r.knockout.matches, "knockout match", "knockout matches")} in the same group.` : "";
+          flash(`Drawn: ${r.players} players in ${plural(r.matches, "match", "matches")}.${ko} Move anyone you need to.`);
         });
         if (playingIn(d).some((p) => p.team)) ask("Draw the groups again? Everyone’s match and team will be replaced by a new random draw.", "Draw again", draw);
         else draw();
@@ -1628,6 +1817,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
     if (cur && !list.includes(cur)) { list.push(cur); list.sort(); }
     return [["", "No tee time"]].concat(list.map((t) => [t, fmtTime(t)]));
   }
+  // The knockouts an event can be part of: that year's, and the one it's part of already
+  const koChoices = (ks, g) => [["", "Not part of the knockout"]].concat(ks.map((k) => [String(k.id), k.name]),
+    g.knockoutId && !ks.some((k) => k.id === g.knockoutId) ? [[String(g.knockoutId), g.knockoutName || "Match play knockout"]] : []);
   async function showGameForm(id) {
     if (!isOrg()) return go("games");
     const [g, { courses }] = await Promise.all([
@@ -1636,6 +1828,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
       api("GET", "/courses")]);
     // The course: one from the list (Wainui for a new game). An older game's course typed by hand stays as "Other".
     if (g.courseId === undefined) { const w = courses.find((c) => c.name === "Wainui") || courses[0]; g.courseId = w ? w.id : null; }
+    let koYear = (g.playDate || String(new Date().getFullYear())).slice(0, 4);
+    const ks = (await api("GET", "/knockouts?year=" + koYear)).knockouts;
     const other = g.courseId === null && g.course;
     // The tee everyone plays from: one of the course's tees (its usual tee for a new event), or each player's usual tee
     const teesOf = (courseId) => {
@@ -1660,6 +1854,9 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         <div class="row2">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("Tee time", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}</div>
         <div class="row2">${courseField}${teeField}</div>
         <div class="row2">${formatSelect(g.format)}${singlesBox}</div>
+        <div class="row2">${select("Match play knockout", "knockoutId", koChoices(ks, g), String(g.knockoutId || ""),
+          "Part of the knockout: players with a knockout match still to play against each other are drawn in the same group, one on each team. Tick “Also play singles match play” so the scoring app scores their match.")}
+          <p class="hint" id="koNone"${ks.length ? " hidden" : ""}>No knockout in <span id="koYear">${koYear}</span> yet. <a href="#knockouts=${koYear}">Start one</a> to make events part of it.</p></div>
         <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
           "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}
           <div><label class="check"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
@@ -1677,11 +1874,25 @@ details.addbox[open] > summary { margin-bottom: 12px; }
         form.tee.innerHTML = teeChoices(e.target.value).map(([v, l]) => `<option value="${esc(v)}"${v === t.usual ? " selected" : ""}>${esc(l)}</option>`).join("");
       }
       if (e.target.name === "format") document.getElementById("mpBox").hidden = !IND_FORMATS.includes(e.target.value);
+      // Another year: that year's knockouts
+      const y = e.target.name === "playDate" && /^\d{4}-/.test(e.target.value) ? e.target.value.slice(0, 4) : null;
+      if (y && y !== koYear) {
+        koYear = y;
+        api("GET", "/knockouts?year=" + y).then((r) => {
+          if (koYear !== y) return;
+          const keep = form.knockoutId.value;
+          form.knockoutId.innerHTML = koChoices(r.knockouts, g).map(([v, l]) => `<option value="${esc(v)}"${v === keep ? " selected" : ""}>${esc(l)}</option>`).join("");
+          document.getElementById("koNone").hidden = r.knockouts.length > 0;
+          document.getElementById("koYear").textContent = y;
+          document.querySelector("#koNone a").href = "#knockouts=" + y;
+        }).catch(() => {});
+      }
     });
     wire("f", async (v) => {
       v.major = v.kind === "major"; v.tour = v.kind === "tour"; delete v.kind;
       v.matchPlay = !!v.matchPlay && IND_FORMATS.includes(v.format);
       v.final = !!v.final;
+      v.knockoutId = v.knockoutId ? +v.knockoutId : null;
       const r = id ? await api("PATCH", "/games/" + id, v) : await api("POST", "/games", v);
       flash(id ? "Event saved." : "Event created. Now tell members about it.");
       go("game=" + r.game.id);
