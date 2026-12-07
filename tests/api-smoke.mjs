@@ -115,15 +115,21 @@ await step("The admin adds an organiser and gets an invite link", async () => {
   assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/#invite=[A-Za-z0-9_-]{43}$/);
   orgId = d.member.id; orgInvite = tokenOf(d.link, "invite");
 });
-await step("The admin adds a member", async () => {
-  const d = expect(await admin.post("/members", { name: "Mike", email: "mike@example.com", handicapIndex: "18.2", defaultTee: "59" }), 200);
+await step("The admin adds a member, with their suburb, company and title", async () => {
+  const d = expect(await admin.post("/members", { name: "Mike", email: "mike@example.com", handicapIndex: "18.2", suburb: " Kumeu ", company: "Fairway Ltd", title: "Director" }), 200);
   memId = d.member.id; memInvite = tokenOf(d.link, "invite");
+  assert.deepEqual([d.member.suburb, d.member.company, d.member.title], ["Kumeu", "Fairway Ltd", "Director"]);
+  assert.equal(d.member.defaultTee, undefined, "no usual tee any more");
 });
 await step("The same email can't be used twice, whatever the capitals", async () => {
   expect(await admin.post("/members", { name: "Mike 2", email: "MIKE@example.com" }), 409);
 });
 await step("A Handicap Index of 55 is refused", async () => { expect(await admin.post("/members", { name: "Zed", email: "zed@example.com", handicapIndex: "55" }), 400); });
-await step("An unknown tee is refused", async () => { expect(await admin.post("/members", { name: "Zed", email: "zed@example.com", defaultTee: "99" }), 400); });
+await step("A suburb, company or title that's too long is refused", async () => {
+  expect(await admin.post("/members", { name: "Zed", email: "zed@example.com", suburb: "x".repeat(61) }), 400);
+  expect(await admin.post("/members", { name: "Zed", email: "zed@example.com", company: "x".repeat(81) }), 400);
+  expect(await admin.post("/members", { name: "Zed", email: "zed@example.com", title: "x".repeat(81) }), 400);
+});
 await step("Someone signed out can't see the members list", async () => { expect(await stranger.get("/members"), 401); });
 await step("An invite link shows the member their details", async () => {
   const d = expect(await stranger.get("/invite/" + memInvite), 200);
@@ -183,13 +189,13 @@ await step("Someone new opens the link, enters their details without a password,
   expect(await stranger.get("/join/" + joinToken), 200);
   const nina = new Person();
   const d = expect(await nina.post("/join/" + joinToken, { name: "Nina", email: "Nina@Example.com", phone: "021 777 0000", golfNzNumber: "1234567",
-    handicapIndex: "22.1", defaultTee: "55", username: "nina", password: "" }), 200);
+    handicapIndex: "22.1", suburb: "Huapai", username: "nina", password: "" }), 200);
   assert.equal(d.me.role, "member"); assert.equal(d.me.status, "active"); assert.equal(d.me.email, "nina@example.com");
   assert.equal(d.me.hasPassword, false); assert.equal(d.me.joinedByLink, true); assert.ok(nina.cookie, "not signed in");
   assert.equal(expect(await nina.get("/status"), 200).me.name, "Nina");
   ninaId = d.me.id;
   const m = expect(await org.get("/members"), 200).members.find((x) => x.id === ninaId);
-  assert.equal(m.handicapIndex, "22.1"); assert.equal(m.defaultTee, "55"); assert.equal(m.joinedByLink, true);
+  assert.equal(m.handicapIndex, "22.1"); assert.equal(m.suburb, "Huapai"); assert.equal(m.company, ""); assert.equal(m.joinedByLink, true);
 });
 await step("Joining checks the details, and an email or username already in use is refused", async () => {
   const p = new Person();
@@ -222,7 +228,7 @@ await step("The admin can remove someone who joined with the link", async () => 
 
 console.log("\nAdding members from a spreadsheet");
 const sheet = [
-  { row: 2, name: "Pita Ngata", email: "Pita@Example.com", phone: "+64 21 555 0202", golfNzNumber: "123-4567" },
+  { row: 2, name: "Pita Ngata", email: "Pita@Example.com", phone: "+64 21 555 0202", golfNzNumber: "123-4567", suburb: "Waimauku", company: "Ngata Builders", title: "Owner" },
   { row: 3, name: "Mike Again", email: "MIKE@example.com" },                    // already a member
   { row: 4, name: "olivia", email: "olivia2@example.com" },                      // the organiser's name, another email
   { row: 5, name: "Rua", email: "not an email" },
@@ -252,6 +258,7 @@ await step("Adding puts the new ones (and a same-name one, when it's sent) on th
   const pita = all.find((m) => m.email === "pita@example.com");
   assert.equal(pita.status, "invited"); assert.equal(pita.role, "member"); assert.equal(pita.name, "Pita Ngata");
   assert.equal(pita.golfNzNumber, "123-4567"); assert.equal(pita.phone, "+64 21 555 0202");
+  assert.deepEqual([pita.suburb, pita.company, pita.title], ["Waimauku", "Ngata Builders", "Owner"]);
   pitaId = pita.id; olivia2Id = all.find((m) => m.email === "olivia2@example.com").id;
   assert.equal(expect(await org.post("/members/import", { members: sheet.slice(0, 1) }), 200).rows[0].status, "member");
   expect(await org.post("/members/import", { members: sheet.slice(0, 1), add: true }), 400); // nobody new
@@ -951,20 +958,20 @@ await step("An event plays from one tee unless a player's tee is changed in the 
   const wainui = courses.find((c) => c.name === "Wainui"), other = courses.find((c) => c.name !== "Wainui" && c.tees.length);
   assert.ok(wainui && other, "Wainui and another course are on the list");
   const plain = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford" }), 200).game;
-  assert.deepEqual([plain.tee, plain.matchPlay], ["", false], "left out: each player's usual tee, and no singles");
+  assert.deepEqual([plain.tee, plain.matchPlay], ["", false], "left out: the course's usual tee, and no singles");
+  expect(await org.put(`/games/${plain.id}/bookings/${memId}`, { answer: "yes" }), 200);
+  assert.equal(expect(await org.get(`/games/${plain.id}/lineup`), 200).players.find((p) => p.key === "m" + memId).tee, "59", "no event tee: Wainui's usual tee");
   const g = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford", courseId: wainui.id, tee: "50W", matchPlay: true }), 200).game;
   assert.deepEqual([g.tee, g.matchPlay], ["50W", true]);
   expect(await org.post("/games", { playDate: nzDate(3), format: "stableford", courseId: wainui.id, tee: "XX" }), 400);
   expect(await org.post("/games", { playDate: nzDate(3), format: "stableford", matchPlay: "yes" }), 400);
-  const usual = expect(await org.get("/members"), 200).members.find((m) => m.id === memId).defaultTee;
-  expect(await org.patch("/members/" + memId, { defaultTee: "65" }), 200);
   expect(await org.put(`/games/${g.id}/bookings/${memId}`, { answer: "yes" }), 200);
   expect(await org.put(`/games/${g.id}/bookings/${orgId}`, { answer: "yes" }), 200);
   expect(await org.put(`/games/${g.id}/bookings/${orgId}`, { tee: "55" }), 200);
   const gst = expect(await org.post(`/games/${g.id}/guests`, { name: "Tee guest" }), 200).guest;
   let l = expect(await org.get(`/games/${g.id}/lineup`), 200);
   const teeOf = (key) => l.players.find((p) => p.key === key).tee;
-  assert.deepEqual([teeOf("m" + memId), teeOf("m" + orgId), teeOf("g" + gst.id)], ["50W", "55", "50W"], "the event's tee (not Mike's usual 65), Olivia's own tee, and the guest on the event's tee");
+  assert.deepEqual([teeOf("m" + memId), teeOf("m" + orgId), teeOf("g" + gst.id)], ["50W", "55", "50W"], "the event's tee, Olivia's own tee, and the guest on the event's tee");
   assert.deepEqual([l.game.tee, l.game.matchPlay], ["50W", true], "the scoring app gets the event's tee and singles");
   // Another course has other tees: the event's tee goes back to empty unless one is sent
   assert.equal(expect(await org.patch("/games/" + g.id, { courseId: other.id }), 200).game.tee, "");
@@ -972,7 +979,6 @@ await step("An event plays from one tee unless a player's tee is changed in the 
   expect(await org.patch("/games/" + g.id, { tee: "not a tee" }), 400);
   assert.equal(expect(await org.patch("/games/" + g.id, { name: "Renamed" }), 200).game.tee, other.tees[0].id, "left out, the tee stays");
   assert.equal(expect(await org.patch("/games/" + g.id, { matchPlay: false }), 200).game.matchPlay, false);
-  expect(await org.patch("/members/" + memId, { defaultTee: usual || "" }), 200);
   for (const id of [plain.id, g.id]) expect(await org.del("/games/" + id), 200);
 });
 await step("Players level on points are placed on a countback of the cards the phones sent: the last 9, 6, 3 and last hole", async () => {
@@ -1008,9 +1014,11 @@ await step("Players level on points are placed on a countback of the cards the p
 });
 
 console.log("\nMy details");
-await step("A member updates their own handicap and tee", async () => {
-  const d = expect(await mem.put("/me", { handicapIndex: "+1.2", defaultTee: "65" }), 200);
-  assert.equal(d.me.handicapIndex, "+1.2"); assert.equal(d.me.defaultTee, "65"); assert.equal(d.me.phone, "022 123 4567");
+await step("A member updates their own handicap, suburb, company and title", async () => {
+  const d = expect(await mem.put("/me", { handicapIndex: "+1.2", suburb: "Riverhead", company: "", title: "Retired" }), 200);
+  assert.equal(d.me.handicapIndex, "+1.2"); assert.equal(d.me.phone, "022 123 4567");
+  assert.deepEqual([d.me.suburb, d.me.company, d.me.title], ["Riverhead", "", "Retired"]);
+  assert.equal(expect(await mem.put("/me", { phone: "022 123 4567" }), 200).me.suburb, "Riverhead", "left out, they stay");
 });
 await step("A member can't take someone else’s username", async () => { expect(await mem.put("/me", { username: "Olivia" }), 409); });
 await step("Changing a password needs the current one", async () => { expect(await mem.post("/me/password", { current: "wrong-one", password: "newpass123" }), 400); });
