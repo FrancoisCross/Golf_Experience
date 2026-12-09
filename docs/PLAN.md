@@ -66,7 +66,7 @@ Growing the scoring page into a club app on Netlify's free plan: a members area,
 ### Joining and signing in
 1. An organiser adds a member's name and email.
 2. The app creates a one-time invite link (valid 14 days) and emails it. If email isn't set up, the organiser copies the link and sends it by WhatsApp or text.
-3. The member opens the link, checks their details (phone, Golf NZ number, Handicap Index, usual tee), picks a username and optionally a password.
+3. The member opens the link, checks their details (phone, Golf NZ number, Handicap Index; a usual tee until December 2026, see below), picks a username and optionally a password.
 4. Signing in later: username or email plus password, or a sign-in link (emailed, or copied by an organiser for members without a password).
 5. The very first person to open a brand-new site creates the admin account. A password is optional for the admin too; without one, signing out warns that they can’t get back in until they add a password or email is set up.
 
@@ -75,7 +75,7 @@ Without a domain name, Resend can probably only send to your own email address, 
 ### Database tables (Postgres via Netlify Database)
 
 The exact tables are in `netlify/database/migrations/0001_members.sql`.
-- `members`: name, email, username, password hash, phone, Golf NZ number, Handicap Index, usual tee, role (admin, organiser or member) and status (invited or active). Emails and usernames are unique, ignoring capitals.
+- `members`: name, email, username, password hash, phone, Golf NZ number, Handicap Index, usual tee (unused since December 2026), role (admin, organiser or member) and status (invited or active). Emails and usernames are unique, ignoring capitals.
 - `tokens`: invite links (14 days), sign-in links (30 minutes emailed, 24 hours shared by an organiser) and sessions (extended when used, ending after 60 days without use). Only a SHA-256 hash of each is stored.
 - `login_failures`: wrong passwords. After 10 for the same username or email in 15 minutes, sign-in waits.
 
@@ -166,7 +166,7 @@ In `netlify/database/migrations/0002_games_and_bookings.sql`:
 
 ### The line-up
 - Everyone playing is in the game's line-up: members who said Yes, and guests.
-- An organiser puts each player in a match (1 to 8) and a team (Blue or Red) with one choice, for example "Match 2 · Red", and can choose a tee for this game (otherwise the member's usual tee).
+- An organiser puts each player in a match (1 to 8) and a team (Blue or Red) with one choice, for example "Match 2 · Red", and can choose a tee for this game (otherwise the event's tee, else the course's usual tee; it was the member's usual tee until December 2026).
 - The club page warns when a match doesn't suit the game format, for example "2 scores to count (pairs) needs 2 players on each team". The team sizes copy the scoring app's.
 - Members see the line-up on the game page (names only, by match) and which match they're in.
 - A member who says No leaves the line-up. Changing a Yes (adding a cart) keeps their place.
@@ -202,7 +202,7 @@ In `netlify/database/migrations/0003_lineup_and_guests.sql`: `bookings` gains `t
 ## The club join link
 
 - An organiser makes the link on the Members screen, then shares it with **Share on WhatsApp**, **Email** (opens their own email app with a message ready) or **Copy link**. The same link can be copied again later.
-- Anyone who opens it sees **Join AGA**. They enter their name, email, phone, Golf NZ number, Handicap Index and usual tee (only name and email are required), choose a username and, optionally, a password. They become a member straight away and are signed in.
+- Anyone who opens it sees **Join AGA**. They enter their name, email, phone, Golf NZ number, Handicap Index (and a usual tee until December 2026; only name and email are required), choose a username and, optionally, a password. They become a member straight away and are signed in.
 - An email or username already in use is refused, with a pointer to signing in instead. At most 30 people can join with the link in an hour.
 - **Make a new link** replaces it, so the old one stops working (for when it has gone further than meant). **Turn the link off** stops joining until a new link is made. People who joined stay members, marked "joined with the link" in the Members list.
 - The link's token is stored as it is, not only as a hash, so organisers can copy the same link again. It can only create new members, never sign in as an existing one.
@@ -249,7 +249,7 @@ Database: `netlify/database/migrations/0006_majors_and_points.sql` adds `games.m
 
 ## The main page and the scoring app's club games
 
-- The club page is the site's main page (`/`). The scoring app is `scoring.html`, under the **Scoring** tab. Old `club.html` links still work.
+- The club page is the site's main page (`/`). The scoring app is `scoring.html`, under the **Play** tab (called Scoring until December 2026). Old `club.html` links still work.
 - The scoring app's Game screen lists the club's games from three days ago onwards (organisers see all of them; members see the ones they said Yes to). Each has **Start round**, which loads the players and opens the Scores screen (**Continue round** once scores are in), and **Set up the groups** for organisers (the game's line-up on the club page) or **See the players** for members (the Players screen). Loading adds everyone who said Yes and the guests: players the organiser has placed keep their match and team, and anyone not placed yet is put in a match automatically (filling gaps first, at the game's usual team size, such as 2 a side). Players can then change any team or match on the Players screen. When nothing has changed at the club since the game was loaded on the phone, Start round just carries on.
 - **Start a new game** (in its own box under the club games) clears the phone's players and scores for a game that isn't a club game.
 
@@ -258,7 +258,7 @@ Database: `netlify/database/migrations/0006_majors_and_points.sql` adds `games.m
 - **Events:** the club page's Games tab and screen are called **Events**: the tab, the list (Next event, Recent events), the year calendar, **New event** and the event form (Event name, Create event), **Edit event**, cancelling and deleting. The addresses stay `#games`, `#newgame` and `#editgame=ID`, and inside an event the words about the game played (format, game type) stay.
 - **One round at a time:** a phone holds one round. It is open once a score is entered, until every player with scores has finished: in a club game when their round is closed, in a game of your own when they have all 18 holes. While it's open, the scoring app opens on the Game screen with **Round in progress** (holes played, rounds closed), **Continue round** (the Scores screen) and **End this round** (clears the phone's players and scores, after asking); the other club games' Start round and **Start a new game** are switched off, and a Start round from the club page for another game comes back to the Game screen with a message. When everyone has finished, the card says **Round finished**, and the next game can be started.
 - **Stableford screen:** a **Strokes** column, the total strokes played so far, and a card under the table for one player (or team, in shared-ball games), chosen by tapping their name or from the list: each hole's par, stroke index, the strokes received, the score, the net score and the points, with Out, In and Total rows and the points, strokes and holes played at the top.
-- **No pickups:** the Scores screen's **Pick up** button is gone, and typing P isn't accepted: every hole needs a score from 1 to 15. A pickup already saved on a phone before the change still counts as it did (0 Stableford points), and the first + or − on that hole puts in the par.
+- **No pickups:** the Scores screen's **Pick up** button is gone, and typing P isn't accepted: every hole needs a score from 1 to 15. A pickup already saved on a phone before the change still counts as it did (0 Stableford points). (The + and − buttons have since given way to a number pad: the pad puts in the score.)
 
 ## Number of players, the waiting list and the groups (December 2026)
 
