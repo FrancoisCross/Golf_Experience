@@ -1762,13 +1762,16 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (!units.some(function (u, i) { return isClosedKey(u.key) || cards[i].ready; })) { el.hidden = true; el.innerHTML = ""; return; }
     var html = "<h3>Close the round</h3><p class=\"gdesc\">Once all 18 holes have a score, close the round: the scores lock on this phone and the Stableford points go to the club page. Only an organiser or the admin can reopen it.</p>";
     if (closeMsg) html += '<p class="cmsg' + (closeMsg.err ? " err" : "") + '" role="status">' + esc(closeMsg.text) + "</p>";
+    // Closed for everyone on the club page: nothing changes until an organiser makes the round active again there
+    var allShut = !!state.club.roundClosed;
+    if (allShut) html += '<p class="cmsg" role="status">An organiser has closed the round for everyone, so the scores can’t change. To change them, they make the round active again on the club page.</p>';
     units.forEach(function (u, i) {
       var c = cards[i], closed = allClosedKey(u.key), some = u.members.filter(function (k) { return closedOf(k); }), act = "";
       var sent = some.length ? closedOf(some[0]).points : null;
       var state1 = closed ? '<span class="done">Round closed</span>' + (sent === null ? "" : " · " + pointsText(sent) + " sent")
         : some.length ? '<span class="done">Closed for ' + esc(listText(some.map(displayName))) + "</span>"
         : c.ready ? "All 18 holes" + (c.points === null ? "" : " · " + pointsText(c.points)) : c.thru + " of 18 holes";
-      if (some.length && canReopen()) act = '<button type="button" class="btn" data-reopen="' + esc(u.key) + '">Reopen</button>';
+      if (some.length && canReopen() && !allShut) act = '<button type="button" class="btn" data-reopen="' + esc(u.key) + '">Reopen</button>';
       if (closed) { /* nothing more to send */ }
       else if (c.ready && !u.members.every(clubKey)) state1 += "<small>Not on the club’s line-up, so this round can’t be sent. Add them on the club page.</small>";
       else if (c.ready && c.points === null) state1 += "<small>The points need a par on every hole of the course card.</small>";
@@ -2965,6 +2968,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       });
 
       group("Players from a club line-up", function () {
+        var al = function (format, allowance) { return clubAllow({ game: { format: format, allowance: allowance } }); };
+        check("A club game plays off the event's handicap allowance, else the format's usual one; shared-ball games keep their team handicaps",
+          [al("stableford", 100), al("stableford", null), al("better_ball", undefined), al("stableford", 0), al("foursomes", 80)], [100, 95, 90, 0, null]);
         var r = rosterFromLineup([
           { key: "m1", name: "Ann", handicapIndex: "12.4", tee: "55", team: "blue", matchNo: 1, guest: false, me: false },
           { key: "g2", name: "Gus", handicapIndex: "+0.4", tee: "", team: "red", matchNo: 1, guest: true, me: false },
@@ -3507,7 +3513,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       }
       var apply = function () { applyLineup(d, r, same && scores, label, card); };
       // Nothing has changed at the club since it was loaded: carry on (rounds closed or reopened there still count)
-      if (same && sameRoster(state.roster, r.roster) && sameCard(card) && (scores || state.game === clubFormat(d))) { syncClosed(d.players); state.club = clubInfo(d, label); save(); clubNote(""); show(); syncScores(); return; }
+      if (same && sameRoster(state.roster, r.roster) && sameCard(card) && (scores || (state.game === clubFormat(d) && (clubAllow(d) === null || parseFloat(S().allow) === clubAllow(d))))) { syncClosed(d.players); state.club = clubInfo(d, label); save(); clubNote(""); show(); syncScores(); return; }
       // Nothing is lost, so no question: the same game keeps its scores, and another club game's scores are at the club
       // (its rounds are closed, or it couldn't be left). Only the scores of a game set up on this phone would be lost.
       if (same || !scores || state.club) return apply();
@@ -3520,11 +3526,18 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     });
   }
   function clubFormat(d) { return GAME_BY[d.game.format] ? d.game.format : state.game; }
+  // The handicap allowance a club game plays off: the one chosen on the event, else the format's usual one. null for the
+  // shared-ball games, whose team handicaps are set on the Game screen.
+  function clubAllow(d) {
+    var g = GAME_BY[clubFormat(d)], a = d.game.allowance;
+    if (g.ball === "shared") return null;
+    return a === null || a === undefined || a === "" || !okPct(+a) ? g.allow : +a;
+  }
   // The club game on this phone: its name, date, tee time and course (for the groups), and who uses the phone (you)
   function clubInfo(d, label) {
     var g = d.game;
     return { id: g.id, what: label, name: g.name || "", date: g.playDate || "", teeTime: g.teeTime || "", course: g.course || "", you: d.you || null,
-      koResults: !!d.knockoutResults };
+      koResults: !!d.knockoutResults, roundClosed: !!g.roundClosed };
   }
   function applyLineup(d, r, keepScores, label, card) {
     var wanted = clubFormat(d);
@@ -3532,6 +3545,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       state.scores = {}; state.hole = {}; state.locked = false; delete state.lockedAt; state.closed = {}; state.koSent = {}; state.synced = {};
       state.game = wanted; S();
       if (G().grp === "ind") S().singles = !!d.game.matchPlay; // singles match play, as the organiser chose
+      if (clubAllow(d) !== null) S().allow = clubAllow(d); // and the handicap allowance
     }
     state.roster = r.roster;
     // The course's card comes with the game; a course that isn't on the club's list keeps this phone's own card
