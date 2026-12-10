@@ -3,42 +3,34 @@
 A golf app for AGA, who play at Wainui: Blue v Red matches, live scoring, team totals and a Stableford leaderboard. It is growing into a full club app with members, bookings and a season championship (see `docs/PLAN.md`).
 
 The app has two pages:
-- `public/index.html`: the club page, and the site's main page. Organisers share one join link (by WhatsApp or email) and people add themselves with their own details; organisers set up the year's games (normal, Major or golf tour, each on a course from the club's list of courses, which only the admin changes) and line-ups, members say whether they're playing, players close their round in the scoring app when they finish, and organisers close the round for everyone and check the final Stableford points for the club champs leaderboard, which uses the club's points table (editable on the leaderboard). This part keeps its information in a database on Netlify, so everyone sees the same thing.
+- `public/index.html`: the club page, and the site's main page. Organisers share one join link (by WhatsApp or email) and people add themselves with their own details; organisers set up the year's events (normal, Major or golf tour, each on a course from the club's list of courses, which only the admin changes) and line-ups, members say whether they're playing and see their four-ball, players close their round in the scoring app when they finish, and organisers close the round for everyone and give each member their position for the club champs leaderboard, which uses the club's points table (editable on the leaderboard). The leaderboard also sets the extra strokes for the final game of the year, and the club runs a match play knockout in divisions. Events can be split into divisions by handicap: the results show the overall winner and each player's place in their division, and the leaderboard has Overall and Divisional tabs. This part keeps its information in a database on Netlify, so everyone sees the same thing.
 - `public/scoring.html`: the scoring app. It lists the club's games to load (everyone who said Yes is added, with the course's card), or you can start a game yourself. Scores are saved on each phone; when a player has finished all 18 holes, **Close round** sends their Stableford points to the club page.
 
 The club page used to be `club.html`; old links to it still work.
 
 ---
 
-## Part 1: Put these files into your GitHub repository with Visual Studio Code
+## Part 1: Get the code on your computer with Visual Studio Code
 
 You need:
 - A GitHub account (you have one: **FrancoisCross**)
 - [Visual Studio Code](https://code.visualstudio.com/)
 - [Git](https://git-scm.com/downloads) (VS Code uses it behind the scenes)
 
-### 1. Create an empty repository on GitHub
+The code is in the GitHub repository **FrancoisCross/Golf_Experience**. It's public, so never put members' details in it (see below).
 
-1. Go to [github.com/new](https://github.com/new).
-2. **Repository name:** `wainui-golf` (or any name you like).
-3. Choose **Private** if you don't want anyone else to see the code.
-4. Leave "Add a README file", ".gitignore" and "license" **unticked**, so the repository starts empty.
-5. Click **Create repository**.
-
-### 2. Clone it in VS Code
+### 1. Clone it in VS Code
 
 1. Open VS Code.
 2. Press **Ctrl+Shift+P** (Windows) or **Cmd+Shift+P** (Mac) and type **Git: Clone**.
-3. Choose **Clone from GitHub**, sign in to GitHub if asked, and pick **FrancoisCross/wainui-golf**.
-   (Or paste `https://github.com/FrancoisCross/wainui-golf.git`.)
+3. Choose **Clone from GitHub**, sign in to GitHub if asked, and pick **FrancoisCross/Golf_Experience**.
+   (Or paste `https://github.com/FrancoisCross/Golf_Experience.git`.)
 4. Choose a folder on your computer to keep it in, then click **Open** when VS Code asks.
 
-### 3. Copy the files in
+### 2. What's in it
 
-1. Unzip **wainui-club.zip**.
-2. Copy everything inside it into the cloned `wainui-golf` folder, including the hidden `.gitignore` file:
    ```
-   wainui-golf/
+   Golf_Experience/
    ├── .gitignore
    ├── CLAUDE.md
    ├── README.md
@@ -55,17 +47,14 @@ You need:
    └── tests/
        └── api-smoke.mjs            (the club server check)
    ```
-   On a Mac, press **Cmd+Shift+.** in Finder to see hidden files. On Windows, tick **View > Hidden items** in File Explorer.
-
-### 4. Commit and push
+### 3. Saving a change
 
 1. In VS Code, click the **Source Control** icon on the left (it looks like a branch).
-2. You'll see the new files listed. Type a message such as `Add Wainui scoring app` in the box at the top.
+2. You'll see the changed files listed. Type a message about the change in the box at the top.
 3. Click **Commit**. If VS Code asks whether to stage all changes, click **Yes**.
-4. Click **Sync Changes** (or **Publish Branch**) to push to GitHub.
-5. Refresh your repository page on GitHub to check the files are there.
+4. Click **Sync Changes** to push to GitHub.
 
-From now on, every change follows the same steps: edit, commit, sync.
+Every change follows the same steps: edit, commit, sync.
 
 ---
 
@@ -73,7 +62,7 @@ From now on, every change follows the same steps: edit, commit, sync.
 
 1. Sign in at [app.netlify.com](https://app.netlify.com) (sign up free with your GitHub account).
 2. Click **Add new project > Import an existing project**.
-3. Choose **GitHub**, allow Netlify access, and pick **wainui-golf**.
+3. Choose **GitHub**, allow Netlify access, and pick **Golf_Experience**.
 4. Netlify reads `netlify.toml`, so you don't need to change any settings. Click **Deploy**.
 5. After a minute you get a link ending in `netlify.app`. Open it on your phone and use **Add to Home Screen**.
 6. Open that link straight away and create the admin account: the first person to open the club page on a new site becomes the admin.
@@ -133,10 +122,10 @@ The club page needs Netlify's local server, which runs the server code and a loc
 
 The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
 
-To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "143 passed, 0 failed".
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "148 passed, 0 failed".
 
 ---
 
 ## What's next
 
-The plan for the full club app (members, bookings, live shared scoring, history and the season championship) is in `docs/PLAN.md`. Stages 1 and 2 (members, games and bookings) are built, and so is the first part of stage 3: each game has a line-up (members who said Yes, plus guests) that organisers arrange into matches and teams, by hand or with a random draw that keeps cart players together, and **Start round** fills in the scoring app’s players from it and opens the scores. A game can have a number of players, with a waiting list once it's full. Each game is played on a course from the club's list, and players close their rounds in the scoring app so the results come in for the organisers to check. Next: scores shared between phones.
+The plan for the full club app (members, bookings, live shared scoring, history and the season championship) is in `docs/PLAN.md`. Stages 1 and 2 (members, events and bookings) are built, and so is the first part of stage 3: each event has a line-up (members who said Yes, plus guests) that organisers arrange into matches and teams, by hand or with a random draw that keeps cart players together, and **Start round** fills in the scoring app’s players from it and opens the scores. Members see their four-ball, and in the scoring app they enter scores for their own group only. An event can have a number of players, with a waiting list once it's full. Each event is played on a course from the club's list, and players close their rounds in the scoring app so the results come in for the organisers. Since then: previous rounds and positions, the final game's extra strokes, and the match play knockout. Next: scores shared between phones.
