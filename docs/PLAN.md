@@ -21,7 +21,7 @@ Growing the scoring page into a club app on Netlify's free plan: a members area,
 | 0 | Scoring app on one page (`public/scoring.html`, `index.html` until December 2026): 19 game formats, Blue v Red, totals, Stableford leaderboard. Saves on each phone only. | Done |
 | 1. Foundation | Database, organiser login, adding and inviting members, member setup page (`public/index.html`, the main page; `club.html` until December 2026) | Built, tested locally |
 | 2. Events and bookings | Create games, email and WhatsApp links, Yes/No, carts, money owed | Built, tested locally. Email waits for Resend and a domain |
-| 3. Pairing and scoring | Part 1: line-ups (players from bookings and guests, placed in matches and teams) loaded into the scoring app. Part 2: live shared scoring in the database | Part 1 built, tested locally. Part 2 next |
+| 3. Pairing and scoring | Part 1: line-ups (players from bookings and guests, placed in matches and teams) loaded into the scoring app. Part 2: live shared scoring in the database | Built, tested locally |
 | 4. History and season | Majors, Stableford points typed in after each game, the club champs leaderboard and game winners (built, tested locally). Each member's rounds still to come | Part built |
 | 5. Later | Individual WhatsApp messages (a paid business service) | |
 
@@ -179,7 +179,7 @@ In `netlify/database/migrations/0002_games_and_bookings.sql`:
 - **Open in the scoring app** (for members playing, and organisers) opens `scoring.html?game=ID`. The scoring app reads the line-up and fills in its players: name, Handicap Index, tee, team and match, with the game's format.
 - Players keep the same id each time (`m12` for member 12, `g3` for guest 3). Loading the same game again after scoring has started keeps the scores. Loading a different game clears them, after asking.
 - Players not yet in a match are left out and listed. The phone opens at its owner's match.
-- Scores are still kept on each phone. Sharing them between phones is part 2.
+- Part 2 (December 2026): each phone keeps its scores and shares them through the club server. A phone sends the scores entered on it a moment after they're entered and gets every score in the game back; an open screen asks again every 15 seconds. A player who opens the game later, on another phone, gets the scores already entered. Members change scores only in their own group, and closed rounds don't change. Without a connection, scores stay on the phone and go when it's back.
 
 ### Who sees handicaps
 Handicap Indexes and tees are shared with the other players in a game you play, because the scoring needs them. Phone numbers and emails stay with the organisers. The invite page and My details say so.

@@ -1052,6 +1052,42 @@ await step("Players level on points are placed on a countback of the cards the p
   expect(await org.del("/games/" + gid), 200);
 });
 
+await step("Scores are shared between the phones in a game: each sends its changes and gets every score back", async () => {
+  const gid = expect(await org.post("/games", { name: "Shared scores", playDate: nzDate(0), format: "stableford" }), 200).game.id;
+  const send = (who, changes) => who.post(`/games/${gid}/scores`, { changes });
+  expect(await mem.get(`/games/${gid}/scores`), FORBIDDEN); // not playing yet
+  // Olivia and Mike in match 1, Fran in match 2
+  for (const [id, team, matchNo] of [[orgId, "blue", 1], [memId, "red", 1], [adminId, "blue", 2]]) {
+    expect(await org.put(`/games/${gid}/bookings/${id}`, { answer: "yes" }), 200);
+    expect(await org.put(`/games/${gid}/bookings/${id}`, { team, matchNo }), 200);
+  }
+  const M = "m" + memId, O = "m" + orgId, F = "m" + adminId;
+  for (const bad of [[{ key: M, hole: 1, score: "16" }], [{ key: M, hole: 19, score: "4" }], [{ key: "x1", hole: 1, score: "4" }], [{ key: M, hole: "1", score: "4" }], [{ key: M, hole: 1, score: 4 }], [null], "4"]) {
+    expect(await send(mem, bad), 400);
+  }
+  // Mike scores his group; Fran is in another group, so his score for her is left out
+  let d = expect(await send(mem, [{ key: M, hole: 1, score: "4" }, { key: O, hole: 1, score: "5" }, { key: F, hole: 1, score: "3" }, { key: "T1A", hole: 1, score: "6" }, { key: "T2A", hole: 1, score: "6" }]), 200);
+  assert.deepEqual([d.saved, d.refused], [3, 2]);
+  // Another phone (the organiser's) sees them, and adds Fran's
+  d = expect(await send(org, [{ key: F, hole: 1, score: "3" }, { key: F, hole: 2, score: "12" }]), 200);
+  assert.deepEqual([d.scores[M][0], d.scores[O][0], d.scores.T1A[0], d.scores[F].slice(0, 3)], ["4", "5", "6", ["3", "12", ""]]);
+  assert.equal(d.scores[M].length, 18);
+  // A change, and a cleared hole, reach every phone
+  expect(await send(mem, [{ key: O, hole: 1, score: "" }, { key: M, hole: 1, score: "5" }, { key: M, hole: 1, score: "6" }]), 200);
+  d = expect(await mem.get(`/games/${gid}/scores`), 200);
+  assert.deepEqual([d.scores[M][0], d.scores[O]], ["6", undefined], "the last change to a hole counts; a player without scores has none");
+  // A closed round's scores stay as they were closed; once the round is closed for everyone, none change
+  expect(await close(org, gid, M, 36), 200);
+  assert.equal(expect(await send(mem, [{ key: M, hole: 2, score: "4" }]), 200).refused, 1);
+  expect(await org.post(`/games/${gid}/close-round`), 200);
+  d = expect(await send(org, [{ key: F, hole: 3, score: "4" }]), 200);
+  assert.deepEqual([d.refused, d.scores[F][2]], [1, ""]);
+  // Someone who isn't playing can't see or send them
+  expect(await org.put(`/games/${gid}/bookings/${memId}`, { answer: "no" }), 200);
+  expect(await send(mem, []), FORBIDDEN);
+  expect(await org.del("/games/" + gid), 200);
+});
+
 await step("An event can have divisions by handicap: the overall winner, each member's place in their division, and a leaderboard for each division", async () => {
   for (const divisions of [[{ name: "" }], [{ name: "A", from: "20", to: "10" }], [{ name: "A" }, { name: "a" }], [{ name: "A", to: "60" }],
     Array.from({ length: 9 }, (_, i) => ({ name: "D" + i })), "A"]) expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", divisions }), 400);

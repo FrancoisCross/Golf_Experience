@@ -193,6 +193,10 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .holebar { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
 .holebar .mid { text-align: center; }
 .holebar h2 { margin: 0; font-size: 2.6rem; line-height: 1; font-weight: 800; }
+.syncline { margin: 8px 0 0; text-align: center; font-size: 0.85rem; color: var(--muted); }
+.syncline.off { color: var(--warn); font-weight: 600; }
+.syncline a, .syncfoot a { color: inherit; }
+.syncfoot { flex-basis: 100%; }
 .holebar .meta { color: var(--muted); font-weight: 600; }
 .navbtn { width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 1.4rem; font-weight: 600; }
 #nextHole { background: var(--green); color: var(--on-green); border-color: var(--green); }
@@ -545,6 +549,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       </div>
       <button type="button" class="navbtn" id="nextHole" aria-label="Next hole">›</button>
     </div>
+    <p class="syncline" id="syncLine" role="status" hidden></p>
     <div class="teams" id="entry" style="margin-top:12px"></div>
     <div class="pad" id="pad" aria-label="Number pad"></div>
     <div class="holeres" id="holeRes" aria-live="polite"></div>
@@ -555,6 +560,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     <div class="foot">
       <button class="btn" id="clearScores" type="button">Clear scores for this match</button>
       <span class="saveState">Scores are saved on this device.</span>
+      <span class="syncfoot" id="syncFoot" hidden></span>
     </div>
   </section>
 
@@ -1631,6 +1637,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
   function renderScores() {
     renderPicker("pickScores");
+    renderSyncLine();
     var g = G(), m = curMatch(), h = holeOf(m), par = parOf(h);
     document.getElementById("holeTitle").textContent = "Hole " + (h + 1);
     var meta = (matchNums().length > 1 ? "Match " + m + ", " : "") + "par " + (par === null ? "not set" : par) + ", stroke index " + state.si[h];
@@ -1931,7 +1938,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   document.getElementById("roundCard").addEventListener("click", function (e) {
     if (!e.target.closest("#endRound")) return;
     ask("End this round? Every player and score on this phone is cleared, so it can’t be continued." +
-      (state.club ? " Rounds already closed have been sent to the club; the others haven’t." : ""), "End round", function () {
+      (state.club ? " The scores stay at the club: load the game again to see them." : ""), "End round", function () {
       clearEverything(); clubNote(""); show();
     });
   });
@@ -1946,7 +1953,102 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (!canScoreKey(key)) return; // a member enters scores in their own group only
     if (val !== "" && !state.locked) { state.locked = true; state.lockedAt = new Date().toISOString(); }
     scoreArr(key)[holeOf(curMatch())] = val; save();
+    syncSoon();
   }
+
+  /* ---------- Scores shared between the phones in a club game ---------- */
+  // Every phone scoring a club game sends the scores entered on it and gets back every score in the game, so each
+  // phone shows the same scores: a player who opens the game later, or the organiser, sees what's already in.
+  // state.synced is the scores as the club last sent them: a score that differs from it was changed on this phone and
+  // is still to send. A score changed on another phone comes in, unless this phone changed the same hole meanwhile.
+  // Only scores this phone may enter are sent (its own group for a member, not closed rounds), and only for players
+  // in its line-up. SYNC_EVERY: how often an open screen asks the club for the other phones' scores.
+  var SYNC_EVERY = 15000, syncBusy = false, syncAgain = false, syncTimer = null, syncState = { ok: null, at: null, signin: false };
+  var scoreKeyOk = function (k) { return clubKey(k) || /^T\d{1,2}[AB]$/.test(k); };
+  // The players (keys) in any of the score sets given
+  function keysIn() { var out = []; for (var i = 0; i < arguments.length; i++) Object.keys(arguments[i] || {}).forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); }); return out; }
+  function cellOf(o, k, h) { var a = o && o[k]; return a && a[h] !== undefined && a[h] !== null ? String(a[h]) : ""; }
+  // The scores changed on this phone and not sent yet: [{ key, hole (1 to 18), score ("" clears it) }]
+  function pendingChanges() {
+    var base = state.synced || {}, out = [];
+    keysIn(state.scores, base).forEach(function (k) {
+      if (!scoreKeyOk(k) || (clubKey(k) && !rosterPlayer(k)) || isClosedKey(k) || !canScoreKey(k)) return;
+      for (var h = 0; h < 18; h++) { var v = cellOf(state.scores, k, h); if (v !== cellOf(base, k, h)) out.push({ key: k, hole: h + 1, score: v }); }
+    });
+    return out;
+  }
+  // The scores once the club answers: srv is the club's, cur this phone's now, sent this phone's when it asked. A hole
+  // changed here since it asked keeps its score (it goes next time); every other hole takes the club's. base is the
+  // club's scores, for state.synced. Scores that aren't a club game's (a game of your own) are left as they are.
+  function mergedScores(srv, cur, sent) {
+    var out = { scores: {}, base: {}, changed: false };
+    keysIn(srv, cur, sent).forEach(function (k) {
+      if (!scoreKeyOk(k)) { if (cur[k]) out.scores[k] = cur[k]; return; }
+      var b = [], v = [];
+      for (var h = 0; h < 18; h++) {
+        var club = cellOf(srv, k, h), now = cellOf(cur, k, h), x = now !== cellOf(sent, k, h) ? now : club;
+        b.push(club); v.push(x);
+        if (x !== now) out.changed = true;
+      }
+      out.base[k] = b;
+      if (cur[k] || v.some(function (x) { return x !== ""; })) out.scores[k] = v;
+    });
+    return out;
+  }
+  function syncScores() {
+    if (!state.club || testing) return;
+    if (syncBusy) { syncAgain = true; return; }
+    clearTimeout(syncTimer);
+    var gameId = state.club.id, sent = JSON.parse(JSON.stringify(state.scores));
+    syncBusy = true;
+    clubApi("POST", "/games/" + gameId + "/scores", { changes: pendingChanges() }).then(function (d) {
+      if (!state.club || state.club.id !== gameId) return; // another game was loaded meanwhile
+      var r = mergedScores(d.scores || {}, state.scores, sent);
+      state.scores = r.scores; state.synced = r.base;
+      if (anyScores() && !state.locked) { state.locked = true; state.lockedAt = new Date().toISOString(); }
+      save();
+      syncState = { ok: true, at: new Date(), signin: false };
+      if (r.changed) showSharedScores();
+    }, function (e) {
+      syncState = { ok: false, at: syncState.at, signin: e.status === 401 };
+    }).then(function () {
+      syncBusy = false; renderSyncLine();
+      if (syncAgain) { syncAgain = false; syncScores(); }
+    });
+  }
+  // Soon after a score is entered (a few quick taps go together)
+  function syncSoon() { if (!state.club || testing) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncScores, 1200); }
+  // Scores from another phone: the screen showing them is drawn again (not Players, where something may be being typed)
+  function showSharedScores() {
+    var v = location.hash.slice(1);
+    if (v === "scores") renderScores(); else if (v === "totals") renderTotals(); else if (v === "stableford") renderStableford();
+    else if (v === "game" || v === "") renderRoundCard();
+  }
+  // Under the hole bar only when the scores can't be shared (so the players still fit above the number pad on a phone);
+  // at the foot of the Scores screen always, for a club game
+  function renderSyncLine() {
+    var el = document.getElementById("syncLine"), foot = document.getElementById("syncFoot");
+    if (!state.club) { el.hidden = foot.hidden = true; el.innerHTML = foot.innerHTML = ""; return; }
+    var waiting = pendingChanges().length, t = syncState.at;
+    var when = t ? clubTime(("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2)) : "";
+    el.hidden = syncState.ok !== false; foot.hidden = false;
+    el.className = "syncline" + (syncState.ok === false ? " off" : "");
+    el.innerHTML = syncState.ok === false
+      ? (syncState.signin ? 'You’re not signed in, so the scores aren’t shared with the other phones. Sign in on the <a href="./">club page</a>, then come back.'
+        : "Can’t reach the club: the scores are kept on this phone" + (waiting ? " and sent when it’s back" : "") + ".")
+      : syncState.ok ? "Scores shared with the other phones · updated " + esc(when) + (waiting ? " · sending…" : "")
+      : "Getting the scores from the other phones…";
+    foot.innerHTML = el.innerHTML;
+  }
+  // While a club game's screen is open, ask the club now and then; not once the game is two days past
+  setInterval(function () {
+    if (!state.club || testing || document.hidden) return;
+    var d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+    if (state.club.date && shiftDate(state.club.date, 1) < today) return;
+    if (["scores", "totals", "stableford", "game", ""].indexOf(location.hash.slice(1)) >= 0) syncScores();
+  }, SYNC_EVERY);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) syncSoon(); });
+  window.addEventListener("online", syncSoon);
 
   /* ---------- Totals view ---------- */
   // Each side of match m: its players (or its team ball) with the handicap they play off in the match
@@ -2931,6 +3033,31 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         check("Rounds closed at the club are closed here; a reopened one opens", [closedOf(t.A[1]).points, closedOf(t.B[0]).points, closedOf(t.A[0])], [30, null, null]);
       });
 
+      group("Scores shared between phones", function () {
+        var row = function (h, v) { var a = blank18(); a[h] = v; return a; };
+        var m = mergedScores({ m1: row(0, "4") }, {}, {});
+        check("A score entered on another phone comes in", [m.scores.m1[0], m.changed], ["4", true]);
+        m = mergedScores({}, { m1: row(1, "6") }, {});
+        check("A score entered here while the club was answering stays, still to send", [m.scores.m1[1], m.base.m1[1]], ["6", ""]);
+        m = mergedScores({ m1: row(2, "3") }, { m1: row(2, "3") }, { m1: row(2, "3") });
+        check("A score sent from here comes back as the club has it: nothing to send", [m.scores.m1[2], m.base.m1[2], m.changed], ["3", "3", false]);
+        m = mergedScores({ m1: row(2, "5") }, { m1: row(2, "7") }, { m1: row(2, "7") });
+        check("A score the club didn’t take (a closed round) goes back to the club’s", m.scores.m1[2], "5");
+        m = mergedScores({}, { g2: row(4, "4") }, { g2: row(4, "4") });
+        check("A score cleared on another phone is cleared here", m.scores.g2[4], "");
+        m = mergedScores({ T1A: row(0, "5") }, { p1: row(0, "4") }, {});
+        check("Team balls come in too, and a game of your own’s scores aren’t touched", [m.scores.T1A[0], m.scores.p1[0], "p1" in m.base], ["5", "4", false]);
+        state.roster = [newPlayer("m1", "A", 1), newPlayer("m2", "B", 1)];
+        state.closed = {};
+        state.scores = { m1: row(0, "4"), m2: row(0, "5"), m9: row(0, "6") };
+        state.synced = { m1: row(0, "4"), m2: blank18() };
+        check("Only scores changed here are sent, for players in the line-up", pendingChanges(), [{ key: "m2", hole: 1, score: "5" }]);
+        state.scores.m1 = blank18();
+        check("Clearing a score sends it cleared", pendingChanges(), [{ key: "m1", hole: 1, score: "" }, { key: "m2", hole: 1, score: "5" }]);
+        state.closed = { m2: { points: 30 } };
+        check("A closed round’s scores aren’t sent", pendingChanges(), [{ key: "m1", hole: 1, score: "" }]);
+      });
+
       group("Stableford card, hole by hole", function () {
         // Blue (18, full handicap) gets a shot on every hole. Hole 1 (par 4): 5 is net 4, 2 points. Hole 2: a pickup, 0.
         // Hole 3 (par 3): 3 is net 2, 3 points. Strokes played: 5 + 3 = 8, plus a pickup.
@@ -3283,7 +3410,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     ask("Clear every score in match " + m + "?" + (allKeys(m).some(function (k) { return closedOf(k); }) ? " Closed rounds keep theirs." : ""), "Clear scores", function () {
       allKeys(m).forEach(function (k) { if (!closedOf(k)) delete state.scores[k]; });
       TEAMS.forEach(function (t) { if (!isClosedKey(tKey(t, m))) delete state.scores[tKey(t, m)]; });
-      state.hole[m] = 0; save(); renderScores();
+      state.hole[m] = 0; save(); renderScores(); syncSoon();
     });
   });
 
@@ -3382,7 +3509,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       var named = state.roster.some(function (p) { return String(p.name).trim(); });
       var apply = function () { applyLineup(d, r, same && scores, label, card); };
       // Nothing has changed at the club since it was loaded: carry on (rounds closed or reopened there still count)
-      if (same && sameRoster(state.roster, r.roster) && sameCard(card) && (scores || state.game === clubFormat(d))) { syncClosed(d.players); state.club = clubInfo(d, label); save(); clubNote(""); show(); return; }
+      if (same && sameRoster(state.roster, r.roster) && sameCard(card) && (scores || state.game === clubFormat(d))) { syncClosed(d.players); state.club = clubInfo(d, label); save(); clubNote(""); show(); syncScores(); return; }
       if (!scores && !named) return apply();
       clubNote("");
       ask(same && scores ? "Update the players from the club line-up for " + label + "? Scores entered so far are kept."
@@ -3404,7 +3531,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function applyLineup(d, r, keepScores, label, card) {
     var wanted = clubFormat(d);
     if (!keepScores) {
-      state.scores = {}; state.hole = {}; state.locked = false; delete state.lockedAt; state.closed = {}; state.koSent = {};
+      state.scores = {}; state.hole = {}; state.locked = false; delete state.lockedAt; state.closed = {}; state.koSent = {}; state.synced = {};
       state.game = wanted; S();
       if (G().grp === "ind") S().singles = !!d.game.matchPlay; // singles match play, as the organiser chose
     }
@@ -3426,6 +3553,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (r.tooMany) notes.push("The app holds up to " + MAX_PLAYERS + " players, so the last " + r.tooMany + " weren’t added.");
     clubNote(notes.join(" "));
     show();
+    syncScores();
   }
 
   /* ---------- Routing ---------- */
@@ -3460,6 +3588,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   var clubGameId = (location.search.match(/[?&]game=(\d{1,9})(?:&|$)/) || [])[1];
   if (clubGameId) loadClubGame(+clubGameId, location.hash === "#scores" ? "scores" : "players");
   show();
+  if (state.club && !clubGameId) syncScores();
 })();
 </script>
 </body>
