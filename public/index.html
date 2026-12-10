@@ -355,6 +355,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; }
 .subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
+.warnbox.ko-away p { margin: 0; }
+.warnbox.ko-away form { margin-top: 10px; }
 .evdivs { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .evdivs > b { display: block; margin-bottom: 2px; }
 .evdivs > .hint { display: block; margin-bottom: 8px; }
@@ -1760,6 +1762,22 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
     const found = d.course ? d.course.tees.find((x) => x.id === t) : null;
     return found ? found.name : TEE_NAME[t] || "";
   };
+  // Knockout players who said No to this event: their match can't be played in it. Organisers can put someone else in
+  // their place: a member playing in the event, or anyone else, who hasn't a knockout match of their own to play.
+  // A round, as one match in it: "quarter-final", "semi-final", "final", "round 2"
+  const oneRound = (r) => (r === "Final" ? "final" : r.replace(/s$/, "").toLowerCase());
+  function koAwayHtml(d) {
+    const list = d.knockoutAway || [];
+    if (!list.length) return "";
+    const busy = new Set(d.knockoutBusy || []), people = (d.bookings || []).filter((b) => !busy.has(b.memberId));
+    const choices = '<option value="">Choose a member</option>' +
+      [["Playing in this event", people.filter((b) => b.answer === "yes")], ["Everyone else", people.filter((b) => b.answer !== "yes")]].filter(([, l]) => l.length)
+        .map(([label, l]) => `<optgroup label="${label}">${l.map((b) => `<option value="${b.memberId}">${esc(b.name)}</option>`).join("")}</optgroup>`).join("");
+    return list.map((x, i) => `<div class="warnbox ko-away"><p><b>${esc(x.name)}</b> isn’t available for the knockout: they said No to this event, so their ${esc(x.division)} ${esc(oneRound(x.round))} match${x.opponent ? ` against ${esc(x.opponent)}` : ""} can’t be played in it.${isOrg() ? " You can put someone else in their place." : ""}</p>` +
+      (isOrg() && d.bookings ? `<form class="form" id="koAway${i}"><label>Put someone else in ${esc(x.name)}’s place<select name="in" required>${choices}</select>
+          <span class="hint">They take ${esc(x.name)}’s place in the knockout${x.opponent ? ` and play ${esc(x.opponent)}` : ""}. Someone who isn’t playing in this event yet also needs to say Yes.</span></label>
+        ${errP}<div class="actions"><button class="btn" type="submit">Put them in the match</button></div></form>` : "") + "</div>").join("");
+  }
   async function showGame(id) {
     const d = await api("GET", "/games/" + id);
     if (shownGame !== id) { editGuest = null; guestFormOpen = false; shownGame = id; }
@@ -1788,6 +1806,7 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
         ${g.divisions && g.divisions.length ? `<p class="hint">Divisions by handicap: ${esc(g.divisions.map((x) => `${x.name} (${koRange(x).replace(/^Handicap/, "handicap")})`).join(", "))}.
           Each division has its own places${g.tour ? "" : ` and its own <a href="#divisions=${g.playDate.slice(0, 4)}">leaderboard</a>`}.</p>` : ""}
         ${g.knockoutId ? `<p class="hint">Part of the <a href="#knockout=${g.knockoutId}">${esc(g.knockoutName || "match play knockout")}</a>: players with a knockout match still to play against each other are drawn in the same group.</p>` : ""}
+        ${koAwayHtml(d)}
         ${g.final ? `<p class="hint">The final game of ${g.playDate.slice(0, 4)}: members ranked on the leaderboard before it get extra strokes on their handicap for this game. <a href="#adjust=${g.playDate.slice(0, 4)}">Final adjustments ›</a></p>` : ""}
         ${g.status === "cancelled" ? '<p class="warnbox">This event has been cancelled.</p>' : g.status === "closed" && !past ? '<p class="warnbox">Bookings are closed.</p>' : ""}
       </section>`;
@@ -1832,6 +1851,12 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
     else if (g.status !== "cancelled" && matchesOf(d.going).length) html += groupsBoard(g, d.going, mine) + (d.waiting.length ? `<section class="panel">${waitingForMembers(d.waiting)}</section>` : "");
     else html += `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>`;
     render(html, tab);
+    (d.knockoutAway || []).forEach((x, i) => {
+      if (document.getElementById("koAway" + i)) wire("koAway" + i, async (v) => {
+        const r = await api("POST", `/games/${id}/knockout-replace`, { match: x.match, out: x.memberId, in: +v.in });
+        flash(`${r.name} takes ${x.name}’s place in the knockout.`); refresh();
+      });
+    });
     if (d.bookings) {
       wire("guestForm", async (v) => {
         await api("POST", `/games/${id}/guests`, v);

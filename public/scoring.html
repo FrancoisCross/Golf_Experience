@@ -225,7 +225,7 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .prow.off { cursor: default; }
 .team h3 + .prow { border-top: 0; }
 .pname { grid-area: name; font-weight: 600; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pres { grid-area: res; font-size: 0.88rem; color: var(--muted); }
+.psub { grid-area: res; font-size: 0.84rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Each player's score for the hole: tap it (or their line), then the number on the pad below */
 .sbox { grid-area: box; width: 58px; height: 50px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 2rem; font-weight: 800; line-height: 1; padding: 0; }
@@ -233,29 +233,30 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .prow.sel .sbox { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
 .sbox:disabled { opacity: 0.45; }
 .pad { max-width: 460px; margin: 14px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.pad .padfor { grid-column: 1 / -1; text-align: center; font-weight: 600; color: var(--muted); min-height: 1.45em; }
-.pad .padfor b { color: var(--ink); }
 .pad button { height: 58px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 2rem; font-weight: 800; line-height: 1; }
-.pad button.word { font-family: inherit; font-size: 1rem; font-weight: 600; }
 .pad button:active:not(:disabled) { background: var(--green); color: var(--on-green); border-color: var(--green); }
 .pad button:disabled { opacity: 0.4; }
 /* On a phone the pad stays at the bottom of the screen, just above the tabs, and the players scroll above it */
 @media (max-width: 820px) {
   .pad { position: sticky; bottom: calc(67px + env(safe-area-inset-bottom, 0px)); z-index: 10; background: var(--bg); gap: 6px; margin-top: 10px; padding: 8px 0 10px;
     border-top: 1px solid var(--line); box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.12); }
-  .pad .padfor { font-size: 0.92rem; line-height: 1.3; }
-  .pad button { height: 46px; font-size: 1.8rem; }
-  .prow { padding-top: 7px; padding-bottom: 7px; }
-  .prow .pname { font-size: 1rem; }
-  .pres { font-size: 0.84rem; }
-  .sbox { height: 46px; }
-  .team h3 { padding-top: 5px; padding-bottom: 5px; font-size: 1.05rem; }
-  .holebar { padding: 6px 10px; }
-  .holebar h2 { font-size: 2.2rem; }
+  .pad button { height: 44px; font-size: 1.5rem; }
+  .prow { padding-top: 5px; padding-bottom: 5px; gap: 0 10px; }
+  .prow .pname { font-size: 0.92rem; }
+  .psub { font-size: 0.76rem; }
+  .sbox { width: 50px; height: 40px; font-size: 1.6rem; }
+  .sbox.empty { font-size: 1.1rem; }
+  .team h3 { padding-top: 3px; padding-bottom: 3px; font-size: 0.8rem; }
+  .team h3::before { width: 9px; height: 9px; }
+  .holebar { padding: 4px 8px; gap: 8px; }
+  .holebar h2 { font-size: 1.6rem; }
+  .holebar .meta { font-size: 0.8rem; }
+  .navbtn { width: 40px; height: 40px; }
+  #view-scores .teams { gap: 8px; }
 }
-@media (max-width: 820px) and (max-height: 700px) { .pad button { height: 42px; } }
-@media (max-width: 820px) and (max-height: 600px) { .pad { padding-top: 6px; } .pad button { height: 40px; } .pad .padfor { font-size: 0.85rem; } }
+@media (max-width: 820px) and (max-height: 700px) { .pad button { height: 40px; } }
+@media (max-width: 820px) and (max-height: 600px) { .pad { padding-top: 6px; } .pad button { height: 36px; } }
 .holeres { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 14px 0; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
 .holeres strong { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.35rem; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
@@ -550,7 +551,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       <button type="button" class="navbtn" id="nextHole" aria-label="Next hole">›</button>
     </div>
     <p class="syncline" id="syncLine" role="status" hidden></p>
-    <div class="teams" id="entry" style="margin-top:12px"></div>
+    <div class="teams" id="entry" style="margin-top:8px"></div>
     <div class="pad" id="pad" aria-label="Number pad"></div>
     <div class="holeres" id="holeRes" aria-live="polite"></div>
     <div class="banner" id="matchBanner" aria-live="polite"></div>
@@ -1219,10 +1220,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
 
   /* ---------- Match pickers ---------- */
+  // A member playing in a club game: the Scores screen shows only their own match
+  function ownMatchOnly() { return !canManage() && !!clubYou() && myGroup() > 0; }
   function renderPicker(id) {
     var el = document.getElementById(id); if (!el) return;
+    if (ownMatchOnly() && matchNums().indexOf(myGroup()) >= 0) state.cur = myGroup();
     var ms = matchNums(), cur = curMatch();
-    if (ms.length < 2) { el.hidden = true; el.innerHTML = ""; return; }
+    if (ms.length < 2 || ownMatchOnly()) { el.hidden = true; el.innerHTML = ""; return; }
     el.hidden = false;
     el.innerHTML = ms.map(function (m) { return '<button type="button" data-m="' + m + '" aria-pressed="' + (m === cur ? "true" : "false") + '">Match ' + m + "</button>"; }).join("");
   }
@@ -1556,10 +1560,12 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // match, or four-ball, they play in) and can't change the game, the players or the course card. A game of your own,
   // set up on this phone, has no limits. state.club.you is { key: "m12", role } from the club's line-up.
   function clubYou() { return state.club && state.club.you ? state.club.you : null; }
-  function canManage() { var y = clubYou(); return !y || y.role === "admin" || y.role === "organiser"; }
+  // A club game loaded before the app knew who uses the phone: scores can be entered, but the game and the groups only
+  // change once the club says it's an organiser (fetchYou)
+  function canManage() { var y = clubYou(); return y ? y.role === "admin" || y.role === "organiser" : !state.club; }
   // The match the member plays in on this phone (0: they aren't playing in this game)
   function myGroup() { var y = clubYou(), p = y ? rosterPlayer(y.key) : null; return p ? p.match : 0; }
-  function canScoreMatch(m) { return canManage() || (myGroup() > 0 && myGroup() === m); }
+  function canScoreMatch(m) { return canManage() || !clubYou() || (myGroup() > 0 && myGroup() === m); }
   function canScoreKey(key) { var t = /^T(\d+)[AB]$/.exec(key), p = t ? null : rosterPlayer(key); return canScoreMatch(t ? +t[1] : p ? p.match : 0); }
   // A club game loaded before the app knew who uses the phone: ask the club once
   var youAsked = false;
@@ -1602,8 +1608,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 
   /* ---------- Scores view ---------- */
   // The player (or team ball) whose score the number pad enters: chosen by tapping their line, and moved on to the
-  // next one after each score. padHigh shows 10 to 15 on the pad instead of 1 to 9.
-  var selKey = null, selAt = "", padHigh = false;
+  // next one after each score
+  var selKey = null, selAt = "";
   // The lines on the Scores screen that take a score, in order (Blue's, then Red's), leaving out closed rounds
   function entryKeys(m) {
     var out = [];
@@ -1629,8 +1635,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var sLabel = strokes > 0 ? strokes + (strokes === 1 ? " stroke" : " strokes") : strokes < 0 ? "gives back " + (-strokes) : "no stroke";
     var sel = key === selKey;
     return '<div class="prow' + (sel ? " sel" : "") + (off ? " off" : "") + '" data-row="' + key + '">' +
-      '<div class="pname">' + label + (badge || "") + ' <span aria-hidden="true">' + dots + '</span><span class="sr">, ' + sLabel + "</span>" + (sub ? '<br><small class="count">' + sub + "</small>" : "") + "</div>" +
-      '<div class="pres" id="res-' + key + '"></div>' +
+      '<div class="pname">' + label + (badge || "") + ' <span aria-hidden="true">' + dots + '</span><span class="sr">, ' + sLabel + "</span></div>" +
+      '<div class="psub">' + (sub ? sub + '<span aria-hidden="true"> · </span>' : "") + '<span class="pres" id="res-' + key + '"></span></div>' +
       '<button type="button" class="sbox' + (c.raw === "" ? " empty" : "") + '" data-pick="' + key + '" aria-pressed="' + sel + '" aria-label="Strokes for ' + label.replace(/<[^>]*>/g, "") +
         ": " + (c.raw === "" ? "none yet" : esc(c.raw)) + '"' + off + ">" + (c.raw === "" ? "–" : esc(c.raw)) + "</button>" +
     "</div>";
@@ -1648,7 +1654,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     // Another hole or match: the pad starts on the first line without a score
     var ks = entryKeys(m);
     if (selAt !== m + ":" + h || ks.indexOf(selKey) < 0) {
-      selAt = m + ":" + h; padHigh = false;
+      selAt = m + ":" + h;
       selKey = ks.filter(function (k) { return scoreArr(k)[h] === ""; })[0] || ks[0] || null;
     }
 
@@ -1683,30 +1689,22 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     renderPad(m, h);
     refreshScores();
   }
+  // The number pad: 1 to 9 for the chosen line (a computer's keyboard also has 0 for 10 and Backspace to clear)
   function renderPad(m, h) {
-    var ks = entryKeys(m), none = !selKey ? " disabled" : "", label;
+    var pad = document.getElementById("pad"), none = !selKey ? " disabled" : "";
     var name = function (k) { var t = /^T\d+([AB])$/.exec(k); return t ? TEAM_NAMES[t[1]] + " team ball" : displayName(k); };
-    var allIn = ks.length && ks.every(function (k) { return scoreArr(k)[h] !== ""; });
-    if (!selKey) label = ks.length ? "" : !canScoreMatch(m) ? "The scores in group " + m + " are entered by its players." : "No scores to enter in this match.";
-    else if (allIn && h < 17) label = "Every score is in. Tap › for hole " + (h + 2) + ", or a player to change a score.";
-    else label = "Score for <b>" + esc(name(selKey)) + "</b> on hole " + (h + 1) + (isLocked() ? "" : ". The first score locks in " + esc(G().name) + ".");
-    var nums = padHigh ? [10, 11, 12, 13, 14, 15] : [1, 2, 3, 4, 5, 6, 7, 8, 9];
-    document.getElementById("pad").innerHTML = '<div class="padfor" aria-live="polite">' + label + "</div>" +
-      nums.map(function (n) { return '<button type="button" data-pad="' + n + '"' + none + ">" + n + "</button>"; }).join("") +
-      '<button type="button" class="word" data-pad="clear"' + none + ">Clear</button>" +
-      '<button type="button" class="word" data-pad="' + (padHigh ? "low" : "high") + '"' + none + ">" + (padHigh ? "1 to 9" : "10+") + "</button>" +
-      '<button type="button" class="word" data-pad="skip"' + (ks.length > 1 ? "" : " disabled") + ' aria-label="Next player">Next ›</button>';
+    pad.setAttribute("aria-label", selKey ? "Number pad: score for " + name(selKey) + " on hole " + (h + 1) : "Number pad");
+    pad.hidden = !entryKeys(m).length;
+    pad.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button type="button" data-pad="' + n + '"' + none + ">" + n + "</button>"; }).join("");
   }
   // A number on the pad (or typed on a keyboard): the chosen line's score, then on to the next line
   function padPress(v) {
     var m = curMatch(), h = holeOf(m), ks = entryKeys(m);
     if (!selKey || ks.indexOf(selKey) < 0) return;
-    if (v === "high" || v === "low") { padHigh = v === "high"; return renderPad(m, h); }
-    if (v === "skip") { selKey = ks[(ks.indexOf(selKey) + 1) % ks.length]; padHigh = false; renderScores(); return showChosen(); }
-    if (v === "clear") { setScore(selKey, ""); padHigh = false; return renderScores(); }
+    if (v === "clear") { setScore(selKey, ""); return renderScores(); }
     var n = +v; if (!(n >= 1 && n <= 15)) return;
     setScore(selKey, String(n));
-    selKey = nextEntry(m, h, selKey); padHigh = false;
+    selKey = nextEntry(m, h, selKey);
     renderScores();
     showChosen();
   }
@@ -3162,7 +3160,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         state.club.you = { key: "m9", role: "organiser" };
         check("An organiser enters scores in every group and changes the game", [canScoreKey("m5"), canManage()], [true, true]);
         state.club.you = null;
-        check("Not known yet (loaded by an older version of the app): no limits until the club answers", [canScoreKey("m5"), canManage()], [true, true]);
+        check("Not known yet (loaded by an older version of the app): scores can be entered, but the game and the groups don’t change until the club answers", [canScoreKey("m5"), canManage()], [true, false]);
         state.club = { id: 1, what: "Test day", teeTime: "12:10" };
         check("Groups tee off 8 minutes apart from the game’s tee time", [groupTime("12:10", 1), groupTime("12:10", 2), groupTime("11:56", 3)], ["12:10 pm", "12:18 pm", "12:12 pm"]);
         state.club = null;
@@ -3376,13 +3374,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var row = e.target.closest(".prow[data-row]"); if (!row || e.target.closest("a")) return;
     var k = row.getAttribute("data-row");
     if (isClosedKey(k) || !canScoreKey(k)) return;
-    selKey = k; padHigh = false;
+    selKey = k;
     renderScores();
   });
   document.getElementById("pad").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-pad]"); if (b && !b.disabled) padPress(b.getAttribute("data-pad"));
   });
   // On a computer: 1 to 9 enter a score, 0 enters 10, Backspace clears it, and the arrow keys change the player or the hole
+  // (the pad on the screen has 1 to 9 only)
   document.addEventListener("keydown", function (e) {
     if (document.getElementById("view-scores").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
@@ -3506,16 +3505,15 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         clubNote("Nobody has said they’re playing in " + esc(label) + " yet. Try again once players have said Yes on the club page.");
         return;
       }
-      var named = state.roster.some(function (p) { return String(p.name).trim(); });
       var apply = function () { applyLineup(d, r, same && scores, label, card); };
       // Nothing has changed at the club since it was loaded: carry on (rounds closed or reopened there still count)
       if (same && sameRoster(state.roster, r.roster) && sameCard(card) && (scores || state.game === clubFormat(d))) { syncClosed(d.players); state.club = clubInfo(d, label); save(); clubNote(""); show(); syncScores(); return; }
-      if (!scores && !named) return apply();
+      // Nothing is lost, so no question: the same game keeps its scores, and another club game's scores are at the club
+      // (its rounds are closed, or it couldn't be left). Only the scores of a game set up on this phone would be lost.
+      if (same || !scores || state.club) return apply();
       clubNote("");
-      ask(same && scores ? "Update the players from the club line-up for " + label + "? Scores entered so far are kept."
-        : scores ? "Load the players for " + label + "? This clears every score on this phone and replaces its players."
-        : "Load the players for " + label + "? This replaces the players on this phone.",
-        same && scores ? "Update players" : "Load players", apply);
+      ask("This phone has scores from a game set up on it, not from the club. Starting " + label + " clears them and its players. Start " + label + "?",
+        "Start round", apply);
     }).catch(function (e) {
       if (!(e && e.club)) { try { console.error(e); } catch (x) {} }
       clubNote(e && e.club ? e.message : "Can’t reach the club server. Check your internet connection, then try again from the club page.");
@@ -3548,7 +3546,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var n = r.autoPlaced.length, side = G().size + " a side";
     if (n && n === r.roster.length) notes.push("Nobody was in a match yet, so the app put everyone in matches, " + side + ".");
     else if (n) notes.push((n === 1 ? esc(r.autoPlaced[0]) + " wasn’t in a match yet, so the app put them in one" : n + " players weren’t in a match yet, so the app put them in matches") + ", " + side + ".");
-    if (n) notes.push("Check the teams and matches below, and change any you need to.");
+    if (n) notes.push(canManage() ? "Check the teams and matches below, and change any you need to." : "An organiser can change the groups on the club page.");
     if (r.unplaced.length) notes.push("There’s no room in " + MAX_MATCHES + " matches for " + esc(listText(r.unplaced)) + ".");
     if (r.tooMany) notes.push("The app holds up to " + MAX_PLAYERS + " players, so the last " + r.tooMany + " weren’t added.");
     clubNote(notes.join(" "));
