@@ -355,6 +355,8 @@ details.addbox[open] > summary { margin-bottom: 12px; }
   background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; }
 .subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
+fieldset.lock { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.lock:disabled { opacity: 0.7; }
 .warnbox.ko-away p { margin: 0; }
 .warnbox.ko-away form { margin-top: 10px; }
 .evdivs { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
@@ -363,6 +365,58 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
 .evdivs .row3 + .row3 { margin-top: 6px; }
 .evdivs > .actions { margin-top: 12px; }
 /* Courses: the card (front and back nine) and the tees */
+/* A previous round's scorecards: the same cards as the scoring app (public/scoring.html), a nine to a table. Scores are
+   marked against par: a red circle under par (ringed for an eagle or better), light blue for a bogey, dark blue for a
+   double bogey or worse; dots are strokes received. Match play cards circle the side that won each hole. */
+.scards [data-g="A"] { --gc: var(--a); } .scards [data-g="B"] { --gc: var(--b); }
+.scards h4 { margin: 18px 0 6px; font-size: 1.05rem; }
+.scards .lb td { vertical-align: middle; }
+.scards .lb .pl { font-weight: 600; }
+.cardbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; font-weight: 600; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.cardbtn::after { content: " ▾"; font-size: 0.75em; color: var(--muted); }
+.cardbtn[aria-expanded="true"] { text-decoration: none; }
+.cardbtn[aria-expanded="true"]::after { content: " ▴"; }
+.scards .lb tr.picked td { background: var(--surface-2); }
+.scards .lb tr.cx > td { padding: 0 0 8px; border-top: 0; }
+.cardbox { border: 1px solid var(--line); border-left: 6px solid var(--green); border-radius: 12px; padding: 10px 8px 6px; background: var(--surface); }
+.cardbox[data-g] { border-left-color: var(--gc); }
+.hcard { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; font-size: 0.85rem; margin: 0 0 10px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.hcard th, .hcard td { position: relative; border-bottom: 1px solid var(--line); border-top: 0; vertical-align: middle; padding: 7px 0; text-align: center; font-weight: 500; }
+.hcard tr:last-child th, .hcard tr:last-child td { border-bottom: 0; }
+.hcard th[scope="row"] { width: 4.6em; text-align: left; padding-left: 8px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hcard .tot { width: 2.5em; font-weight: 700; padding-right: 4px; background: var(--surface-2); }
+.hcard .tot small { display: inline; font-size: 0.7em; font-weight: 500; color: inherit; }
+.hcard tr.hd th { background: var(--green); color: var(--on-green); font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1rem; font-weight: 700; }
+.hcard[data-g] tr.hd th { background: var(--gc); color: var(--surface); }
+.hcard tr.csub th, .hcard tr.csub td { color: var(--muted); }
+.hcard tr.pts td { font-weight: 600; }
+.hcard tr.stand td { font-size: 0.72rem; font-weight: 700; }
+.hcard .va { color: var(--a); } .hcard .vb { color: var(--b); }
+.sco { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; line-height: 1; font-style: normal; font-weight: 700; }
+.sco.birdie, .sco.eagle { background: var(--under); color: #FFFFFF; border-radius: 50%; }
+.sco.eagle { box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px var(--under); }
+.sco.bogey { background: var(--bogey); color: #FFFFFF; border-radius: 3px; }
+.sco.double { background: var(--double); color: #FFFFFF; border-radius: 3px; }
+.sco.pick { color: var(--muted); }
+.sco[data-g] { color: var(--gc); }
+.sco.won { background: var(--gc); color: var(--surface); border-radius: 50%; }
+.hcard .dots { position: absolute; top: 1px; left: calc(50% + 0.85em); font-style: normal; font-size: 0.62rem; line-height: 1; color: var(--muted); letter-spacing: -0.5px; }
+.cfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 4px 6px 2px; }
+.cfoot b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.3rem; }
+.marks { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 0 6px; color: var(--muted); font-size: 0.85rem; }
+.marks span { display: inline-flex; align-items: center; gap: 5px; }
+.marks .sco { font-size: 0.75rem; }
+/* Singles match play: a card a match, Blue's player on the left and Red's on the right, the winner filled in */
+.mplist { display: grid; gap: 8px; }
+.mpc { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 8px 10px; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
+.mpc .side { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.mpc .side small { display: block; color: var(--muted); font-weight: 500; font-size: 0.78rem; }
+.mpc .side.b { text-align: right; }
+.mpc .side.won { color: var(--gc); }
+.mpc .mid { text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 1.2rem; min-width: 4.5em; }
+.mpc .mid small { display: block; font-family: inherit; font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+.mpc[aria-expanded="true"] { background: var(--surface-2); }
+.kolist { margin: 0; padding-left: 1.2em; }
 .card18 { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
 .card18 th, .card18 td { padding: 5px 4px; min-width: 2.1em; text-align: center; border-top: 1px solid var(--line); }
 .card18 th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
@@ -441,6 +495,21 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
     foursomes: [2, 2], greensomes: [2, 2], chapman: [2, 2], scramble: [2, 4], texas: [2, 4],
     stroke: [1, 4], stableford: [1, 4], modsf: [1, 4], parbogey: [1, 4], maxscore: [1, 4],
     nassau: [1, 2], skins: [1, 4], vegas: [2, 2]
+  };
+  // Each format's usual handicap allowance, % of course handicap: the same as "allow" in the scoring app's GAMES. An
+  // event plays off 100% unless it chooses another, so this only says which formats have one. The
+  // shared-ball games have none here: their team handicaps are set on the scoring app's Game screen.
+  const FORMAT_ALLOW = {
+    two_stc: 100, better_ball: 90, best_balls: 85, yellow: 85, shamble: 85, singles: 100,
+    stroke: 95, stableford: 95, modsf: 95, parbogey: 95, maxscore: 95, nassau: 90, skins: 100, vegas: 100
+  };
+  // The allowance an event plays off: the one chosen on the event form, else 100% (null for shared ball)
+  const allowOf = (g) => (FORMAT_ALLOW[g.format] === undefined ? null : g.allowance ?? 100);
+  // The event form's choices: 100% (the default) down to 50%, and the event's own if it's another
+  const allowChoices = (cur) => {
+    const list = [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50];
+    if (cur !== null && cur !== undefined && !list.includes(cur)) { list.push(cur); list.sort((a, b) => b - a); }
+    return list.map((n) => [String(n), n === 100 ? "100% (full handicap)" : n + "%"]);
   };
   // Players on each team in the random draw: 2 a side (four-balls) when the format allows it
   const drawSide = (format) => { const sd = FORMAT_SIDE[format] || [1, 4]; return Math.min(Math.max(2, sd[0]), sd[1]); };
@@ -1446,8 +1515,10 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
         : '<button type="button" class="btn" data-act="reopen">Un-cancel and reopen</button>';
     // Emails ask members to book, so not for an event that's cancelled or already played
     const canEmail = status.emailEnabled && g.status !== "cancelled" && g.playDate >= d.today;
+    // A closed round fixes the event: it's changed again once an organiser makes the round active (under Round and results)
     return `<section class="panel"><h3>Organiser</h3>
-      <div class="actions"><a class="btn" href="#editgame=${g.id}">Edit event</a>${statusBtns}<button type="button" class="btn danger" data-act="delete">Delete</button></div>
+      ${g.roundClosed ? '<p class="warnbox">The round is closed for everyone, so nothing in this event can be changed now, only its results. To change anything, make the round active again under Round and results.</p>'
+        : `<div class="actions"><a class="btn" href="#editgame=${g.id}">Edit event</a>${statusBtns}<button type="button" class="btn danger" data-act="delete">Delete</button></div>`}
       <h3 style="margin-top:16px">Tell members</h3>
       <div class="actions"><a class="btn btn-primary" href="${esc(waUrl("", shareText(g)))}" target="_blank" rel="noopener">Share on WhatsApp</a>
         <button type="button" class="btn" data-act="copy">Copy link</button>
@@ -1477,14 +1548,15 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
       <div class="totals"><div><small>Playing${t.guests ? ` (${t.guests} ${t.guests === 1 ? "guest" : "guests"})` : ""}</small><b>${t.yes + t.guests}</b></div><div><small>Not playing</small><b>${t.no}</b></div>
         ${t.waiting ? `<div><small>Waiting list</small><b>${t.waiting}</b></div>` : ""}<div><small>No answer</small><b>${t.noAnswer}</b></div><div><small>Carts</small><b>${t.carts}</b></div>
         <div><small>Owed</small><b>${money(t.owedCents)}</b></div><div><small>Still to collect</small><b>${money(t.owedCents - t.paidCents)}</b></div></div>
-      <div class="scroll"><table class="bk"><thead><tr><th>Player</th><th>Playing?</th><th class="c">Cart</th><th>Owes</th><th class="c">Paid</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="hint">You can change anyone’s answer, even after bookings close. Money is tracked here only: players pay you directly.</p></section>`;
+      <fieldset class="lock"${d.game.roundClosed ? " disabled" : ""}><div class="scroll"><table class="bk"><thead><tr><th>Player</th><th>Playing?</th><th class="c">Cart</th><th>Owes</th><th class="c">Paid</th></tr></thead><tbody>${rows}</tbody></table></div></fieldset>
+      <p class="hint">${d.game.roundClosed ? "The round is closed, so answers, carts and payments can’t change until it’s made active again."
+        : "You can change anyone’s answer, even after bookings close."} Money is tracked here only: players pay you directly.</p></section>`;
   }
 
   // The waiting list, for organisers: in order, with a button to move each person into the game
   function waitingPanel(d) {
     const list = d.bookings.filter((r) => r.answer === "wait").sort((a, b) => a.waitingPlace - b.waitingPlace);
-    if (!list.length) return "";
+    if (!list.length || d.game.roundClosed) return "";
     const free = d.spots.max === null ? null : d.spots.left;
     const note = free === null ? "This event has no number of players now, so there’s room for everyone waiting."
       : free ? `${free} ${free === 1 ? "spot is" : "spots are"} free: move the next person in, and let them know.`
@@ -1556,6 +1628,140 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
         `<ul>${mt.blue.concat(mt.red).map((p) => line(p, mt)).join("")}</ul></div>`).join("")}</div>
       ${rest.length ? `<p class="g-rest">Not in a group yet: ${rest.map((p) => esc(p.name)).join(", ")}</p>` : ""}</section>`;
   }
+
+  /* ---------- A previous round's scorecards (GET /games/:id/cards) ---------- */
+  // Whose card is open (a player's key), and which singles card (its number in the list); kept while the page redraws
+  let cardPick = null, mpOpen = null;
+  const holesOf = (f) => Array.from({ length: 18 }, (_, h) => f(h));
+  // How a score is marked against par, as in the scoring app: an eagle or better, a birdie, par, a bogey, or worse
+  const scoreMark = (gross, par) => { const x = gross - par; return x <= -2 ? "eagle" : x === -1 ? "birdie" : x === 0 ? "par" : x === 1 ? "bogey" : "double"; };
+  // Strokes received on a hole as dots by the score (a stroke given back by a plus handicap is a +)
+  const strokeDots = (n) => (!n ? "" : `<i class="dots" aria-hidden="true">${n > 0 ? "•".repeat(Math.min(n, 3)) : "+"}</i>`);
+  const sumOf = (xs, from, to) => { let t = 0, any = false; for (let h = from; h <= to; h++) if (typeof xs[h] === "number") { t += xs[h]; any = true; } return any ? String(t) : "–"; };
+  // Strokes taken over holes, with pickups: "38", or "41 +P"
+  const grossOf = (card, from, to) => {
+    let g = 0, pk = 0, n = 0;
+    for (let h = from; h <= to; h++) { const v = card[h]; if (!v) continue; n++; if (v === "P") pk++; else g += +v; }
+    return n ? g + (pk ? `<small> +${pk === 1 ? "" : pk}P</small>` : "") : "–";
+  };
+  const fmtHcp = (n) => (n === null || n === undefined ? "–" : n < 0 ? "+" + -n : String(n));
+  // A card, a nine to a table: rows of { label, cls, team, cells (18), tots (Out and In) }; g colours the header
+  function cardTables(rows, g) {
+    const nine = (from) => `<table class="hcard"${g ? ` data-g="${g}"` : ""}><tr class="hd"><th scope="row">Hole</th>` +
+      holesOf((h) => h).slice(from, from + 9).map((h) => `<th scope="col">${h + 1}</th>`).join("") + `<th scope="col" class="tot">${from ? "In" : "Out"}</th></tr>` +
+      rows.map((r) => `<tr${r.cls ? ` class="${r.cls}"` : ""}><th scope="row"${r.team ? ` class="${r.team === "A" ? "va" : "vb"}"` : ""}>${r.label}</th>` +
+        r.cells.slice(from, from + 9).map((c) => `<td>${c}</td>`).join("") + `<td class="tot">${r.tots[from ? 1 : 0]}</td></tr>`).join("") + "</table>";
+    return nine(0) + nine(9);
+  }
+  const MARK_KEY = '<p class="marks"><span><i class="sco eagle">2</i> Eagle or better</span><span><i class="sco birdie">3</i> Birdie</span>' +
+    '<span><i class="sco bogey">5</i> Bogey</span><span><i class="sco double">6</i> Double bogey or worse</span><span>• A stroke received</span></p>';
+  // A player's card: stroke index, par, their score marked against par with the strokes they received, and the points
+  function stablefordCard(c, p, pos, points) {
+    const par = c.course ? c.course.par : null;
+    const rows = [];
+    if (c.course) rows.push({ label: "SI", cls: "csub", cells: c.course.si.map(String), tots: ["", ""] },
+      { label: "Par", cls: "csub", cells: par.map(String), tots: [sumOf(par, 0, 8), sumOf(par, 9, 17)] });
+    rows.push({ label: "Score", cells: holesOf((h) => {
+      const v = p.card[h];
+      return (!v ? "" : v === "P" ? '<span class="sco pick">P</span>' : `<span class="sco ${par ? scoreMark(+v, par[h]) : ""}">${esc(v)}</span>`) + strokeDots(p.strokes[h]);
+    }), tots: [grossOf(p.card, 0, 8), grossOf(p.card, 9, 17)] });
+    if (p.holePoints) rows.push({ label: "Points", cls: "pts", cells: holesOf((h) => (p.card[h] && typeof p.holePoints[h] === "number" ? String(p.holePoints[h]) : "")),
+      tots: [sumOf(p.holePoints, 0, 8), sumOf(p.holePoints, 9, 17)] });
+    const item = (l, v) => `<span>${l} <b>${v}</b></span>`;
+    return cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
+      item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + "</div>" + MARK_KEY;
+  }
+  // Who won after each hole: "2UP" in the leader's colour, "AS" when level
+  function mpStandings(holes) {
+    let a = 0, b = 0, played = 0, over = false;
+    return holes.map((w) => {
+      if (over || !w) return "";
+      if (w === "A") a++; else if (w === "B") b++;
+      played++;
+      if (Math.abs(a - b) > 18 - played) over = true;
+      return a === b ? "AS" : `<span class="${a > b ? "va" : "vb"}">${Math.abs(a - b)}UP</span>`;
+    });
+  }
+  // How a singles ended: "Sam won 3&2", "Halved", or how it stood when the scores stop
+  function singlesText(m) {
+    const r = m.result, name = (t) => esc(m.names[t === "A" ? 0 : 1]);
+    if (!r.played) return "No scores";
+    if (r.winner === "H") return "Halved";
+    if (r.winner) return `${name(r.winner)} won ${esc(r.short)}`;
+    return (r.lead ? `${name(r.lead)} ${esc(r.short)}` : "All square") + ` after ${r.played} ${r.played === 1 ? "hole" : "holes"}`;
+  }
+  // A singles card: both players' scores, the winner of each hole circled in their colour, and the match after each hole
+  function singlesCard(c, m) {
+    const won = m.result.winner === "A" || m.result.winner === "B" ? m.result.winner : m.result.lead;
+    const first = (n) => n.split(/\s+/)[0];
+    const short = m.names[0] && first(m.names[0]) === first(m.names[1]) ? m.names : m.names.map(first);
+    const rows = [];
+    if (c.course) rows.push({ label: "Par", cls: "csub", cells: c.course.par.map(String), tots: [sumOf(c.course.par, 0, 8), sumOf(c.course.par, 9, 17)] });
+    ["A", "B"].forEach((t, i) => {
+      const card = m.cards[i] || Array(18).fill("");
+      rows.push({ label: esc(short[i]), team: t, cells: holesOf((h) => (card[h] ? `<span class="sco${m.holes[h] === t ? " won" : ""}" data-g="${t}">${esc(card[h])}</span>` : "") + strokeDots(m.strokes[i][h])),
+        tots: [grossOf(card, 0, 8), grossOf(card, 9, 17)] });
+    });
+    rows.push({ label: "Status", cls: "stand", cells: mpStandings(m.holes), tots: ["", ""] });
+    const gets = m.hcps.some((x) => x === null) ? "Not everyone had a handicap" : m.hcps[0] > 0 ? `${esc(m.names[0])} got ${m.hcps[0]} ${m.hcps[0] === 1 ? "stroke" : "strokes"}`
+      : m.hcps[1] > 0 ? `${esc(m.names[1])} got ${m.hcps[1]} ${m.hcps[1] === 1 ? "stroke" : "strokes"}` : "Level handicaps";
+    return cardTables(rows, won) + `<div class="cfoot"><span><b>${singlesText(m)}</b></span></div>` +
+      `<p class="hint">${gets}, at full handicap off the lower of the two. A circle marks who won the hole. Dots are the strokes received. Status is the match after each hole.</p>`;
+  }
+  function cardsHtml(c, d) {
+    const res = d.results, place = (key) => res.find((r) => r.key === key);
+    // In the results' order (positions), then anyone with a card but no result
+    const list = c.players.slice().sort((x, y) => {
+      const ix = res.findIndex((r) => r.key === x.key), iy = res.findIndex((r) => r.key === y.key);
+      return (ix < 0 ? 1e3 : ix) - (iy < 0 ? 1e3 : iy) || x.name.localeCompare(y.name);
+    });
+    let html = "<h3>Scorecards</h3>";
+    if (!list.length) html += '<p class="empty">No scores were entered in the scoring app for this round.</p>';
+    else {
+      html += `<p class="hint" style="margin-top:0">Tap a player to see their card hole by hole${c.allowance !== null ? `, played off ${c.allowance}% of their course handicap` : ""}.</p>` +
+        '<div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th><th class="n">Strokes</th></tr></thead><tbody>' +
+        list.map((p) => {
+          const r = place(p.key), pos = r ? placeText(r, res) : "–", open = cardPick === p.key;
+          return `<tr class="${open ? "picked" : ""}${r && r.me ? " me" : ""}"><td class="pos">${pos}</td>
+            <td class="pl"><button type="button" class="cardbtn" data-card="${esc(p.key)}" aria-expanded="${open}">${esc(p.name)}</button>${p.guest ? ' <span class="pill">Guest</span>' : ""}
+              ${p.hcp !== null ? `<small>HCP ${fmtHcp(p.hcp)}</small>` : ""}</td>
+            <td class="n"><b>${r && r.points !== null ? r.points : sumOf(p.holePoints || [], 0, 17)}</b></td><td class="n">${grossOf(p.card, 0, 17)}</td></tr>` +
+            (open ? `<tr class="cx"><td colspan="4"><div class="cardbox">${stablefordCard(c, p, pos, r ? r.points : null)}</div></td></tr>` : "");
+        }).join("") + "</tbody></table></div>";
+    }
+    if (c.singles.length) {
+      html += `<h4>Singles match play</h4><p class="hint" style="margin-top:0">In each group, Blue’s first player against Red’s first, and so on. Tap a match to see it hole by hole.</p>
+        <div class="mplist">` + c.singles.map((m, i) => {
+        const r = m.result, open = mpOpen === i, side = (t, n) => `<span class="side ${t === "A" ? "a" : "b"}${r.winner === t ? " won" : ""}" data-g="${t}">${esc(m.names[n])}<small>${t === "A" ? "Blue" : "Red"}${m.hcps[n] ? ` · gets ${m.hcps[n]}` : ""}</small></span>`;
+        return `<button type="button" class="mpc" data-mp="${i}" aria-expanded="${open}">${side("A", 0)}<span class="mid">${r.winner === "H" ? "AS" : esc(r.short || "–")}<small>Group ${m.match}${m.knockout ? " · Knockout" : ""}</small></span>${side("B", 1)}</button>` +
+          (open ? `<div class="cardbox" data-g="${r.winner === "B" || (!r.winner && r.lead === "B") ? "B" : "A"}">${singlesCard(c, m)}</div>` : "");
+      }).join("") + "</div>";
+    }
+    if (c.knockout.length) {
+      html += `<h4>Match play knockout</h4><ul class="kolist">` + c.knockout.map((k) => {
+        const w = k.winner === "a" ? k.a : k.b, l = k.winner === "a" ? k.b : k.a;
+        return `<li><b>${esc(w)}</b> beat ${esc(l)}${k.score ? " " + esc(k.score) : ""} <small class="hint">${esc(k.division)}, ${esc(k.round.toLowerCase())}</small></li>`;
+      }).join("") + `</ul>${d.game.knockoutId ? `<p class="hint"><a href="#knockout=${d.game.knockoutId}">The knockout draw ›</a></p>` : ""}`;
+    }
+    return html;
+  }
+  // Loads the cards and draws them; tapping a player or a match opens its card under it, tapping it again closes it
+  async function loadCards(id, d) {
+    const box = document.getElementById("cards");
+    let c;
+    try { c = await api("GET", `/games/${id}/cards`); }
+    catch (e) { box.innerHTML = `<h3>Scorecards</h3><p class="form-err">${esc(e.message)}</p>`; return; }
+    if (!document.body.contains(box)) return;
+    if (cardsFor !== id) { cardPick = null; mpOpen = null; cardsFor = id; }
+    const draw = () => { box.innerHTML = cardsHtml(c, d); };
+    draw();
+    box.onclick = (e) => {
+      const p = e.target.closest("[data-card]"), m = e.target.closest("[data-mp]");
+      if (p) { cardPick = cardPick === p.dataset.card ? null : p.dataset.card; draw(); }
+      else if (m) { mpOpen = mpOpen === +m.dataset.mp ? null : +m.dataset.mp; draw(); }
+    };
+  }
+  let cardsFor = null; // the event whose cards were shown last: another event's start with every card closed
 
   // Everyone playing in a game, for organisers: members who said Yes, then guests. key is "m12" for member 12, "g3" for guest 3.
   const playingIn = (d) => [
@@ -1797,7 +2003,7 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="panel">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
         : `<h2>${esc(longDate(g.playDate))}${kindTag(g)}</h2><p class="big">${esc(where)}</p>`}
-        <p>${esc(formatName(g))}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
+        <p>${esc(formatName(g))}${allowOf(g) !== null ? ", " + allowOf(g) + "% handicap" : ""}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
         ${g.status === "cancelled" ? "" : `<div class="facts" style="margin:0 0 12px"><div><small>Playing</small><b>${sp.taken}${sp.max ? ` of ${sp.max}` : ""}</b></div>` +
           (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") + "</div>"}
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
@@ -1806,7 +2012,7 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
         ${g.divisions && g.divisions.length ? `<p class="hint">Divisions by handicap: ${esc(g.divisions.map((x) => `${x.name} (${koRange(x).replace(/^Handicap/, "handicap")})`).join(", "))}.
           Each division has its own places${g.tour ? "" : ` and its own <a href="#divisions=${g.playDate.slice(0, 4)}">leaderboard</a>`}.</p>` : ""}
         ${g.knockoutId ? `<p class="hint">Part of the <a href="#knockout=${g.knockoutId}">${esc(g.knockoutName || "match play knockout")}</a>: players with a knockout match still to play against each other are drawn in the same group.</p>` : ""}
-        ${koAwayHtml(d)}
+        ${g.roundClosed ? "" : koAwayHtml(d)}
         ${g.final ? `<p class="hint">The final game of ${g.playDate.slice(0, 4)}: members ranked on the leaderboard before it get extra strokes on their handicap for this game. <a href="#adjust=${g.playDate.slice(0, 4)}">Final adjustments ›</a></p>` : ""}
         ${g.status === "cancelled" ? '<p class="warnbox">This event has been cancelled.</p>' : g.status === "closed" && !past ? '<p class="warnbox">Bookings are closed.</p>' : ""}
       </section>`;
@@ -1847,10 +2053,15 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
       html += "</section>";
     }
     if (canEnter || d.results.length) html += resultsPanel(d, canEnter);
-    if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + lineupPanel(d) + bookingsPanel(d);
+    // A previous round's scorecards, filled in once they're loaded (loadCards)
+    if (g.roundClosed && g.status !== "cancelled") html += '<section class="panel scards" id="cards"><h3>Scorecards</h3><p class="hint">Loading the cards…</p></section>';
+    // Organisers: the line-up to change, or once the round is closed the groups as they played
+    const played = () => (matchesOf(d.going).length ? groupsBoard(g, d.going, mine) : `<section class="panel"><h3>Who played (${d.going.length})</h3>${lineupForMembers(d.going)}</section>`);
+    if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + (g.roundClosed ? played() : lineupPanel(d)) + bookingsPanel(d);
     else if (g.status !== "cancelled" && matchesOf(d.going).length) html += groupsBoard(g, d.going, mine) + (d.waiting.length ? `<section class="panel">${waitingForMembers(d.waiting)}</section>` : "");
     else html += `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>`;
     render(html, tab);
+    if (document.getElementById("cards")) loadCards(id, d);
     (d.knockoutAway || []).forEach((x, i) => {
       if (document.getElementById("koAway" + i)) wire("koAway" + i, async (v) => {
         const r = await api("POST", `/games/${id}/knockout-replace`, { match: x.match, out: x.memberId, in: +v.in });
@@ -1858,7 +2069,7 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
       });
     });
     if (d.bookings) {
-      wire("guestForm", async (v) => {
+      if (document.getElementById("guestForm")) wire("guestForm", async (v) => {
         await api("POST", `/games/${id}/guests`, v);
         flash(`${v.name} added as a guest.`); guestFormOpen = true; refresh();
       });
@@ -2058,6 +2269,8 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
         <div class="row2">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("Tee time", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}</div>
         <div class="row2">${courseField}${teeField}</div>
         <div class="row2">${formatSelect(g.format)}${singlesBox}</div>
+        <div class="row2" id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.allowance), String(g.allowance ?? 100),
+          "The % of their course handicap each player plays off in the scoring app: 100% unless you choose less.")}</div>
         <div class="row2">${select("Match play knockout", "knockoutId", koChoices(ks, g), String(g.knockoutId || ""),
           "Part of the knockout: players with a knockout match still to play against each other are drawn in the same group, one on each team. Tick “Also play singles match play” so the scoring app scores their match.")}
           <p class="hint" id="koNone"${ks.length ? " hidden" : ""}>No knockout in <span id="koYear">${koYear}</span> yet. <a href="#knockouts=${koYear}">Start one</a> to make events part of it.</p></div>
@@ -2102,7 +2315,13 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
         const t = teesOf(e.target.value);
         form.tee.innerHTML = teeChoices(e.target.value).map(([v, l]) => `<option value="${esc(v)}"${v === t.usual ? " selected" : ""}>${esc(l)}</option>`).join("");
       }
-      if (e.target.name === "format") document.getElementById("mpBox").hidden = !IND_FORMATS.includes(e.target.value);
+      if (e.target.name === "format") {
+        document.getElementById("mpBox").hidden = !IND_FORMATS.includes(e.target.value);
+        // The choice stays; a shared-ball game has none
+        const keep = form.allowance.value;
+        form.allowance.innerHTML = allowChoices(keep ? +keep : null).map(([v, l]) => `<option value="${esc(v)}"${v === keep ? " selected" : ""}>${esc(l)}</option>`).join("");
+        document.getElementById("allowBox").hidden = FORMAT_ALLOW[e.target.value] === undefined;
+      }
       // Another year: that year's knockouts
       const y = e.target.name === "playDate" && /^\d{4}-/.test(e.target.value) ? e.target.value.slice(0, 4) : null;
       if (y && y !== koYear) {
@@ -2120,6 +2339,7 @@ h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
     wire("f", async (v) => {
       v.major = v.kind === "major"; v.tour = v.kind === "tour"; delete v.kind;
       v.matchPlay = !!v.matchPlay && IND_FORMATS.includes(v.format);
+      v.allowance = v.allowance && FORMAT_ALLOW[v.format] !== undefined ? +v.allowance : null;
       v.final = !!v.final;
       v.knockoutId = v.knockoutId ? +v.knockoutId : null;
       v.divisions = readEvDivs();
