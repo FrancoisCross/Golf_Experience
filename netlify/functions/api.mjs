@@ -1640,6 +1640,70 @@ route("POST", "/games/:id/rounds/:key/close", async ({ me, body }, id, key) => {
   return json({ ok: true, final });
 });
 
+/* ---------- Scores shared between phones (migration 0022) ---------- */
+// Each score the scoring app enters in a club game: a player ("m12", "g3") or a team ball in a shared-ball game
+// ("T1A": match 1, Blue) on a hole. Every phone scoring the game sends its changes and gets back all the game's
+// scores, so another phone (a player who opens the game later, or the organiser) sees what's already been entered.
+const SCORE_KEY = /^(?:[mg]\d{1,9}|T\d{1,2}[AB])$/, SCORE_VALUE = /^(?:[1-9]|1[0-5]|P)$/, MAX_SCORE_CHANGES = 2000;
+async function scoresOf(gameId) {
+  const out = {};
+  for (const r of await db().sql`SELECT player_key, hole, score FROM scores WHERE game_id = ${gameId}`) (out[r.player_key] ||= Array(18).fill(""))[r.hole - 1] = r.score;
+  return out;
+}
+// The players in a game by key, and the asking member's own match: organisers see and change every score; a member
+// playing in the game changes the scores in their own group (as with closing rounds: once both are in a match, only
+// the same match). myMatch is null for organisers, 0 for a member the organiser hasn't put in a match.
+async function scoreAccess(g, me) {
+  const rows = await db().sql`SELECT member_id, match_no, round_closed_at FROM bookings WHERE game_id = ${g.id} AND answer = 'yes'`;
+  const guests = await db().sql`SELECT id, match_no, round_closed_at FROM guests WHERE game_id = ${g.id}`;
+  const players = new Map([...rows.map((r) => ["m" + r.member_id, r]), ...guests.map((x) => ["g" + x.id, x])]);
+  const mine = me.role === "member" ? rows.find((r) => r.member_id === me.id) : null;
+  if (me.role === "member" && !mine) fail(403, "The scores are for the players in this game. Say you’re playing first.");
+  return { players, myMatch: mine ? mine.match_no || 0 : null };
+}
+// Can this score be changed? Not once the round is closed for everyone or for the player; a member only in their group.
+function canChangeScore(g, key, players, myMatch) {
+  if (g.round_closed_at) return false;
+  const t = /^T(\d+)[AB]$/.exec(key);
+  if (t) return !myMatch || myMatch === +t[1];
+  const p = players.get(key);
+  if (!p || p.round_closed_at) return false;
+  return !myMatch || !p.match_no || p.match_no === myMatch;
+}
+route("GET", "/games/:id/scores", async ({ me }, id) => {
+  need(me);
+  const g = await gameById(+id);
+  await scoreAccess(g, me);
+  return json({ scores: await scoresOf(g.id) });
+});
+// The scoring app's changes: { changes: [{ key, hole, score }] }, score "" to clear a hole. Changes that can't be made
+// (a closed round, another group's player, a player no longer in the game) are left out and counted in refused.
+// The answer is every score in the game after the changes, as { key: [18 scores, "" for none] }.
+route("POST", "/games/:id/scores", async ({ me, body }, id) => {
+  need(me);
+  const g = await gameById(+id);
+  if (g.status === "cancelled") fail(400, "This game was cancelled.");
+  const { players, myMatch } = await scoreAccess(g, me);
+  const list = body.changes ?? [];
+  const bad = () => fail(400, "Those scores aren’t valid. Reload the scoring app and try again.");
+  if (!Array.isArray(list) || list.length > MAX_SCORE_CHANGES) bad();
+  const ok = new Map();
+  let refused = 0;
+  for (const c of list) {
+    const { key, hole, score } = c && typeof c === "object" ? c : {};
+    if (typeof key !== "string" || !SCORE_KEY.test(key) || !Number.isInteger(hole) || hole < 1 || hole > 18 || typeof score !== "string" || (score !== "" && !SCORE_VALUE.test(score))) bad();
+    if (!canChangeScore(g, key, players, myMatch)) { refused++; continue; }
+    ok.set(key + "/" + hole, { k: key, h: hole, s: score }); // the last change to a hole counts
+  }
+  // All the changes in one statement: saved together, or not at all
+  if (ok.size) await db().sql`WITH ch AS (SELECT * FROM jsonb_to_recordset(${JSON.stringify([...ok.values()])}::jsonb) AS x(k text, h int, s text)),
+    gone AS (DELETE FROM scores sc USING ch WHERE sc.game_id = ${g.id} AND sc.player_key = ch.k AND sc.hole = ch.h AND ch.s = '' RETURNING 1),
+    saved AS (INSERT INTO scores (game_id, player_key, hole, score, updated_by) SELECT ${g.id}, k, h, s, ${me.id} FROM ch WHERE s <> ''
+      ON CONFLICT (game_id, player_key, hole) DO UPDATE SET score = EXCLUDED.score, updated_by = EXCLUDED.updated_by, updated_at = NOW() RETURNING 1)
+    SELECT (SELECT COUNT(*) FROM gone) + (SELECT COUNT(*) FROM saved) AS n`;
+  return json({ scores: await scoresOf(g.id), saved: ok.size, refused });
+});
+
 // An organiser reopens one player's round, so their scores can be changed and the round closed again
 route("POST", "/games/:id/rounds/:key/reopen", async ({ me }, id, key) => {
   need(me, "organiser");
