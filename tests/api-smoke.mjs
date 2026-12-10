@@ -1021,7 +1021,7 @@ await step("An event plays from one tee unless a player's tee is changed in the 
   const wainui = courses.find((c) => c.name === "Wainui"), other = courses.find((c) => c.name !== "Wainui" && c.tees.length);
   assert.ok(wainui && other, "Wainui and another course are on the list");
   const plain = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford" }), 200).game;
-  assert.deepEqual([plain.tee, plain.matchPlay, plain.allowance], ["", false, null], "left out: the course's usual tee, no singles and the format's usual allowance");
+  assert.deepEqual([plain.tee, plain.matchPlay, plain.allowance], ["", false, null], "left out: the course's usual tee, no singles and the 100% default");
   expect(await org.put(`/games/${plain.id}/bookings/${memId}`, { answer: "yes" }), 200);
   assert.equal(expect(await org.get(`/games/${plain.id}/lineup`), 200).players.find((p) => p.key === "m" + memId).tee, "59", "no event tee: Wainui's usual tee");
   const g = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford", courseId: wainui.id, tee: "50W", matchPlay: true, allowance: 100 }), 200).game;
@@ -1044,7 +1044,7 @@ await step("An event plays from one tee unless a player's tee is changed in the 
   assert.equal(expect(await org.patch("/games/" + g.id, { name: "Renamed" }), 200).game.tee, other.tees[0].id, "left out, the tee stays");
   assert.equal(expect(await org.patch("/games/" + g.id, { matchPlay: false }), 200).game.matchPlay, false);
   assert.equal(expect(await org.patch("/games/" + g.id, { name: "Renamed again" }), 200).game.allowance, 100, "left out, the allowance stays");
-  assert.equal(expect(await org.patch("/games/" + g.id, { allowance: "" }), 200).game.allowance, null, "empty: back to the format's usual allowance");
+  assert.equal(expect(await org.patch("/games/" + g.id, { allowance: "" }), 200).game.allowance, null, "empty: back to the 100% default");
   expect(await mem.patch("/games/" + g.id, { allowance: 80 }), 400);
   for (const id of [plain.id, g.id]) expect(await delGame(id), 200);
 });
@@ -1662,6 +1662,7 @@ await step("Closing the round for everyone closes the rounds no phone closed, wi
   const c = expect(await mem.get(`/games/${g.id}/cards`), 200);
   const card = (name) => c.players.find((p) => p.name === name);
   assert.deepEqual([card("Ten").hcp, card("Plus").hcp, card("None").hcp], [8, -5, null]);
+  assert.equal(c.allowance, 100, "an event with no allowance chosen plays off 100%");
   assert.deepEqual([card("Ten").strokes.filter((x) => x === 1).length, card("Plus").strokes.filter((x) => x === -1).length], [8, 5]);
   assert.deepEqual([card("Ten").holePoints.reduce((a, b) => a + b), card("None").holePoints[0], card("None").card[0]], [26, 0, "P"]);
   assert.deepEqual(c.course.par, par);

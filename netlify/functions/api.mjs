@@ -374,7 +374,7 @@ function gameFields(b, cur) {
     notes: pick("notes", "notes", (v) => str(v, 1000, "Notes")),
     maxPlayers: pick("maxPlayers", "max_players", vMaxPlayers),
     matchPlay: pick("matchPlay", "match_play", vFlag("Choose whether the players also play singles match play.")),
-    // The % of each player's course handicap they play off; empty for the format's usual allowance (the scoring app's)
+    // The % of each player's course handicap they play off; empty means 100% (migration 0025)
     allowance: pick("allowance", "allowance", (v) => {
       if (v === undefined || v === null || v === "") return null;
       const n = Number(v);
@@ -1660,7 +1660,8 @@ function notClosed(g) {
   if (g.round_closed_at) fail(400, "The round is closed for everyone, so nothing in this event can change. An organiser can make the round active again first.");
 }
 
-// Each format's usual handicap allowance, % of course handicap: the same as "allow" in the scoring app's GAMES. The
+// Each format's usual handicap allowance, % of course handicap: the same as "allow" in the scoring app's GAMES. An
+// event plays off 100% unless it chooses another, so this only says which formats have one. The
 // shared-ball formats aren't here: their team handicaps are set on the scoring app's Game screen.
 const FORMAT_ALLOW = {
   two_stc: 100, better_ball: 90, best_balls: 85, yellow: 85, shamble: 85, singles: 100,
@@ -1711,7 +1712,7 @@ async function cardsFromScores(g) {
   const scores = await scoresOf(g.id), shared = FORMAT_ALLOW[g.format] === undefined;
   const t = await teesFor(g), teeOf = (...ts) => ts.find((x) => x && t.ids.includes(x)) || t.usual;
   const adjust = g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map();
-  const allow = g.allowance ?? FORMAT_ALLOW[g.format] ?? 100;
+  const allow = g.allowance ?? 100;
   const out = [];
   for (const p of open) {
     const team = p.team === "blue" ? "A" : p.team === "red" ? "B" : "";
@@ -1896,7 +1897,7 @@ const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
 async function roundCards(g) {
   const t = await teesFor(g), course = t.course, teeOf = (...ts) => ts.find((x) => x && t.ids.includes(x)) || t.usual;
   const par = course ? course.par.map(Number) : null, si = course ? course.si.map(Number) : null, siOk = !!si && siValid(si);
-  const shared = FORMAT_ALLOW[g.format] === undefined, allow = g.allowance ?? FORMAT_ALLOW[g.format] ?? 100;
+  const shared = FORMAT_ALLOW[g.format] === undefined, allow = g.allowance ?? 100;
   const adjust = g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map();
   const yes = await db().sql`SELECT m.id, m.name, m.handicap_index, b.play_index, b.team, b.match_no, b.tee, b.card, b.hole_points
     FROM bookings b JOIN members m ON m.id = b.member_id WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`;

@@ -496,19 +496,20 @@ fieldset.lock:disabled { opacity: 0.7; }
     stroke: [1, 4], stableford: [1, 4], modsf: [1, 4], parbogey: [1, 4], maxscore: [1, 4],
     nassau: [1, 2], skins: [1, 4], vegas: [2, 2]
   };
-  // Each format's usual handicap allowance, % of course handicap: the same as "allow" in the scoring app's GAMES. The
+  // Each format's usual handicap allowance, % of course handicap: the same as "allow" in the scoring app's GAMES. An
+  // event plays off 100% unless it chooses another, so this only says which formats have one. The
   // shared-ball games have none here: their team handicaps are set on the scoring app's Game screen.
   const FORMAT_ALLOW = {
     two_stc: 100, better_ball: 90, best_balls: 85, yellow: 85, shamble: 85, singles: 100,
     stroke: 95, stableford: 95, modsf: 95, parbogey: 95, maxscore: 95, nassau: 90, skins: 100, vegas: 100
   };
-  // The allowance an event plays off: the one chosen on the event form, else the format's usual one (null for shared ball)
-  const allowOf = (g) => (FORMAT_ALLOW[g.format] === undefined ? null : g.allowance ?? FORMAT_ALLOW[g.format]);
-  // The event form's choices: the format's usual allowance (empty), then 100% down to 50%, and the event's own if it's another
-  const allowChoices = (format, cur) => {
+  // The allowance an event plays off: the one chosen on the event form, else 100% (null for shared ball)
+  const allowOf = (g) => (FORMAT_ALLOW[g.format] === undefined ? null : g.allowance ?? 100);
+  // The event form's choices: 100% (the default) down to 50%, and the event's own if it's another
+  const allowChoices = (cur) => {
     const list = [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50];
     if (cur !== null && cur !== undefined && !list.includes(cur)) { list.push(cur); list.sort((a, b) => b - a); }
-    return [["", `Usual for the format (${FORMAT_ALLOW[format] ?? 100}%)`]].concat(list.map((n) => [String(n), n === 100 ? "100% (full handicap)" : n + "%"]));
+    return list.map((n) => [String(n), n === 100 ? "100% (full handicap)" : n + "%"]);
   };
   // Players on each team in the random draw: 2 a side (four-balls) when the format allows it
   const drawSide = (format) => { const sd = FORMAT_SIDE[format] || [1, 4]; return Math.min(Math.max(2, sd[0]), sd[1]); };
@@ -2268,8 +2269,8 @@ fieldset.lock:disabled { opacity: 0.7; }
         <div class="row2">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("Tee time", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}</div>
         <div class="row2">${courseField}${teeField}</div>
         <div class="row2">${formatSelect(g.format)}${singlesBox}</div>
-        <div class="row2" id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.format, g.allowance), g.allowance === null || g.allowance === undefined ? "" : String(g.allowance),
-          "The % of their course handicap each player plays off in the scoring app. Leave it on the usual for the format, or choose 100% for full handicaps.")}</div>
+        <div class="row2" id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.allowance), String(g.allowance ?? 100),
+          "The % of their course handicap each player plays off in the scoring app: 100% unless you choose less.")}</div>
         <div class="row2">${select("Match play knockout", "knockoutId", koChoices(ks, g), String(g.knockoutId || ""),
           "Part of the knockout: players with a knockout match still to play against each other are drawn in the same group, one on each team. Tick “Also play singles match play” so the scoring app scores their match.")}
           <p class="hint" id="koNone"${ks.length ? " hidden" : ""}>No knockout in <span id="koYear">${koYear}</span> yet. <a href="#knockouts=${koYear}">Start one</a> to make events part of it.</p></div>
@@ -2316,9 +2317,9 @@ fieldset.lock:disabled { opacity: 0.7; }
       }
       if (e.target.name === "format") {
         document.getElementById("mpBox").hidden = !IND_FORMATS.includes(e.target.value);
-        // The usual allowance is the new format's; a shared-ball game has none
+        // The choice stays; a shared-ball game has none
         const keep = form.allowance.value;
-        form.allowance.innerHTML = allowChoices(e.target.value, keep ? +keep : null).map(([v, l]) => `<option value="${esc(v)}"${v === keep ? " selected" : ""}>${esc(l)}</option>`).join("");
+        form.allowance.innerHTML = allowChoices(keep ? +keep : null).map(([v, l]) => `<option value="${esc(v)}"${v === keep ? " selected" : ""}>${esc(l)}</option>`).join("");
         document.getElementById("allowBox").hidden = FORMAT_ALLOW[e.target.value] === undefined;
       }
       // Another year: that year's knockouts
