@@ -1537,6 +1537,59 @@ await step("The scoring app sends a knockout result once both rounds are closed;
   for (const id of ids.slice(0, 3)) expect(await admin.del("/members/" + id), 200);
 });
 
+await step("Knockout players are drawn together only for a match still to play, or in the event their result came from", async () => {
+  const year = +nzDate(0).slice(0, 4);
+  const k = expect(await org.post("/knockouts", { name: "Away test", year }), 200).knockout;
+  const ids = [];
+  for (let i = 1; i <= 4; i++) ids.push(expect(await admin.post("/members", { name: "K" + i, email: `k${i}@example.com`, handicapIndex: String(i * 3), sendEmail: false }), 200).member.id);
+  const key = (i) => "m" + ids[i];
+  let d = expect(await org.post(`/knockouts/${k.id}/entries`, { memberIds: ids }), 200);
+  d = expect(await org.post(`/knockouts/${k.id}/divisions/${koDiv(d, "Division A").id}/draw`, { byes: [] }), 200);
+  assert.deepEqual(koDiv(d, "Division A").rounds[0].matches.map((m) => [m.a.name, m.b.name]), [["K1", "K4"], ["K2", "K3"]]);
+  // K1 beats K4 in one event, the result sent from the scoring app
+  const g1 = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", matchPlay: true, knockoutId: k.id }), 200).game;
+  for (const [i, team] of [[0, "blue"], [3, "red"]]) {
+    expect(await org.put(`/games/${g1.id}/bookings/${ids[i]}`, { answer: "yes" }), 200);
+    expect(await org.put(`/games/${g1.id}/bookings/${ids[i]}`, { team, matchNo: 1 }), 200);
+    expect(await close(org, g1.id, key(i), 36), 200);
+  }
+  expect(await org.post(`/games/${g1.id}/knockout-result`, { a: key(0), b: key(3), winner: key(0), score: "3&2" }), 200);
+  assert.equal(expect(await org.get(`/games/${g1.id}/lineup`), 200).players.find((p) => p.key === key(0)).knockout, key(3), "still paired in the event it was played in");
+  // Another event the same day: K1 and K4's match is over, so they aren't paired again; K2 and K3 still are
+  const g2 = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", matchPlay: true, knockoutId: k.id }), 200).game;
+  for (const id of ids) expect(await org.put(`/games/${g2.id}/bookings/${id}`, { answer: "yes" }), 200);
+  let lu = expect(await org.get(`/games/${g2.id}/lineup`), 200).players;
+  assert.deepEqual(ids.map((_, i) => lu.find((p) => p.key === key(i)).knockout), ["", key(2), key(1), ""]);
+  assert.deepEqual(expect(await org.post(`/games/${g2.id}/draw`, { perSide: 2 }), 200).knockout, { matches: 1, together: 1 });
+  // K3 and K1 say No: the event page says they aren't available for their matches
+  for (const i of [2, 0]) expect(await org.put(`/games/${g2.id}/bookings/${ids[i]}`, { answer: "no" }), 200);
+  let o = expect(await mem.get("/games/" + g2.id), 200);
+  assert.deepEqual(o.knockoutAway.map((x) => [x.name, x.round, x.division, x.opponent]), [["K3", "Semi-finals", "Division A", "K2"], ["K1", "Final", "Division A", ""]]);
+  assert.ok(!("knockoutBusy" in o), "only organisers see who has a match to play");
+  o = expect(await org.get("/games/" + g2.id), 200);
+  assert.deepEqual(o.knockoutBusy.sort(), ids.slice(0, 3).sort(), "K4 is out");
+  // An organiser puts someone else in K3's place: not a member, not someone with a match of their own, not K2
+  const k3 = o.knockoutAway[0], swap = (who, b) => who.post(`/games/${g2.id}/knockout-replace`, { match: k3.match, out: k3.memberId, ...b });
+  expect(await swap(mem, { in: memId }), FORBIDDEN);
+  assert.match(expect(await swap(org, { in: ids[0] }), 400).error, /already has a knockout match/);
+  assert.match(expect(await swap(org, { in: ids[1] }), 400).error, /already in this match/);
+  expect(await swap(org, { in: 999999 }), 400);
+  expect(await org.post(`/games/${g2.id}/knockout-replace`, { match: k3.match, out: ids[3], in: memId }), 400);
+  assert.equal(expect(await swap(org, { in: memId }), 200).name, "Mike");
+  d = expect(await org.get(`/knockouts/${k.id}`), 200);
+  assert.deepEqual(koDiv(d, "Division A").rounds[0].matches.map((m) => [m.a.name, m.b.name]), [["K1", "K4"], ["K2", "Mike"]]);
+  assert.ok(d.entries.some((e) => e.name === "Mike" && e.divisionId === koDiv(d, "Division A").id), "Mike joins the knockout in that division");
+  assert.deepEqual(expect(await org.get("/games/" + g2.id), 200).knockoutAway.map((x) => x.name), ["K1"], "K3 is out of the knockout now");
+  expect(await swap(org, { in: ids[3] }), 400); // K3 isn't in the match any more
+  // Mike says Yes: he and K2 are paired
+  expect(await org.put(`/games/${g2.id}/bookings/${memId}`, { answer: "yes" }), 200);
+  lu = expect(await org.get(`/games/${g2.id}/lineup`), 200).players;
+  assert.equal(lu.find((p) => p.key === key(1)).knockout, "m" + memId);
+  expect(await org.del(`/knockouts/${k.id}`), 200);
+  for (const g of [g1, g2]) expect(await org.del("/games/" + g.id), 200);
+  for (const id of ids) expect(await admin.del("/members/" + id), 200);
+});
+
 console.log("\nRemoving a member");
 await step("The admin removes a member, with their bookings", async () => {
   expect(await admin.del("/members/" + memId), 200);

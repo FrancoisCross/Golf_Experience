@@ -1191,7 +1191,11 @@ route("GET", "/games/:id", async ({ me }, id) => {
       r.divisionChamps = table && r.divisionPlace ? pointsForPlace(table, g.major, r.divisionPlace) / 100 : null;
     }
   }
+  // Knockout players who said No to this event: their match can't be played in it
+  const ko = await knockoutAway(g, rows);
+  if (ko) out.knockoutAway = ko.away;
   if (me.role !== "member") {
+    if (ko) out.knockoutBusy = ko.busy;
     out.bookings = rows.map((r) => ({
       memberId: r.id, name: r.name, memberStatus: r.status, answer: r.answer || null, cart: !!r.cart, paid: !!r.paid, owesCents: owes(r),
       team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index,
@@ -1388,12 +1392,34 @@ async function knockoutRivals(g) {
   const rows = await db().sql`SELECT ea.member_id AS a, eb.member_id AS b FROM knockout_matches km
     JOIN knockout_divisions d ON d.id = km.division_id
     JOIN knockout_entries ea ON ea.id = km.player_a JOIN knockout_entries eb ON eb.id = km.player_b
-    WHERE d.knockout_id = ${g.knockout_id} AND (km.winner IS NULL OR km.played_on = ${g.play_date}::date)
+    WHERE d.knockout_id = ${g.knockout_id} AND (km.winner IS NULL OR km.game_id = ${g.id})
       AND ea.member_id IN (SELECT member_id FROM bookings WHERE game_id = ${g.id} AND answer = 'yes')
       AND eb.member_id IN (SELECT member_id FROM bookings WHERE game_id = ${g.id} AND answer = 'yes')
-    ORDER BY km.round, d.position, km.slot`;
+    ORDER BY (km.winner IS NULL), km.round, d.position, km.slot`;
   for (const r of rows) if (r.a !== r.b && !rivals.has(r.a) && !rivals.has(r.b)) { rivals.set(r.a, r.b); rivals.set(r.b, r.a); }
   return rivals;
+}
+
+// In an event that's part of a knockout: each knockout player with a match still to play who said No to the event
+// (away: the match, the member, their division and round, and their opponent, when there is one yet), and every member
+// with a knockout match still to play (busy), who can't take someone's place. null when the event isn't in a knockout.
+async function knockoutAway(g, rows) {
+  if (!g.knockout_id) return null;
+  const ms = await db().sql`SELECT km.id, km.round, d.name AS division, ea.member_id AS a, eb.member_id AS b, ea.name AS a_name, eb.name AS b_name,
+      (SELECT COUNT(*)::int FROM knockout_matches x WHERE x.division_id = km.division_id AND x.round = km.round) AS in_round
+    FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id
+    LEFT JOIN knockout_entries ea ON ea.id = km.player_a LEFT JOIN knockout_entries eb ON eb.id = km.player_b
+    WHERE d.knockout_id = ${g.knockout_id} AND km.winner IS NULL ORDER BY d.position, km.round, km.slot`;
+  const answer = new Map(rows.map((r) => [r.id, r.answer]));
+  const away = [];
+  for (const m of ms) {
+    for (const [side, other] of [["a", "b"], ["b", "a"]]) {
+      if (!m[side] || answer.get(m[side]) !== "no") continue;
+      away.push({ match: m.id, memberId: m[side], name: m[side + "_name"], division: m.division, round: roundName(m.in_round, m.round),
+        opponent: m[other + "_name"] || "" });
+    }
+  }
+  return { away, busy: [...new Set(ms.flatMap((m) => [m.a, m.b]).filter(Boolean))] };
 }
 
 // The random draw. Puts players into groups (matches) at random, perSide on each team: 2 a side is a four-ball.
@@ -2324,23 +2350,52 @@ route("PATCH", "/knockouts/:id/matches/:id", async ({ me, body }, id, mid) => {
     score = winner ? str(body.score, 20, "Score") : "";
     played = winner && body.playedOn ? vDate(body.playedOn, "the date the match was played") : null;
   }
-  await koSave(m, a, b, winner, score, played);
+  // A result an organiser only touches up (the same winner) stays with the event it came from
+  await koSave(m, a, b, winner, score, played, winner && winner === m.winner ? m.game_id : null);
   return json(await knockoutOut(k.id));
 });
 // Saves a match's players and result (m: the match as it is), and the winner goes through to the next round; a cleared
 // or changed result takes the player who went through out again. One statement, so the result and the next round always agree.
-async function koSave(m, a, b, winner, score, played) {
+// gameId: the event the result came from (the scoring app), else null.
+async function koSave(m, a, b, winner, score, played, gameId = null) {
   const next = (await db().sql`SELECT * FROM knockout_matches WHERE division_id = ${m.division_id} AND round = ${m.round + 1} AND slot = ${Math.ceil(m.slot / 2)}`)[0] || null;
   const side = m.slot % 2 ? "player_a" : "player_b";
   const through = winner ? (winner === "a" ? a : b) : null, before = m.winner ? (m.winner === "a" ? m.player_a : m.player_b) : null;
   if (next && through !== before && next.winner) fail(400, "The next round’s match has been played. Clear its result first.");
   const moveOn = !!(next && through !== before), put = moveOn ? through || (next[side] === before ? null : next[side]) : null;
-  await db().sql`WITH cur AS (UPDATE knockout_matches SET player_a = ${a}, player_b = ${b}, winner = ${winner}, score = ${score}, played_on = ${played}
-      WHERE id = ${m.id} RETURNING 1)
+  await db().sql`WITH cur AS (UPDATE knockout_matches SET player_a = ${a}, player_b = ${b}, winner = ${winner}, score = ${score}, played_on = ${played},
+      game_id = ${winner ? gameId : null} WHERE id = ${m.id} RETURNING 1)
     UPDATE knockout_matches SET player_a = CASE WHEN ${side === "player_a"}::boolean THEN ${put}::int ELSE player_a END,
       player_b = CASE WHEN ${side === "player_b"}::boolean THEN ${put}::int ELSE player_b END
     WHERE ${moveOn}::boolean AND id = ${moveOn ? next.id : 0}`;
 }
+
+// An organiser puts someone else in a knockout match, in the place of a player who can't play it (who said No to this
+// event): { match, out, in }, out and in member ids. Someone not in the knockout yet joins it, in the match's division.
+// One statement, so the match never has a half-made change.
+route("POST", "/games/:id/knockout-replace", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  if (!g.knockout_id) fail(400, "This event isn’t part of a match play knockout.");
+  const m = (await db().sql`SELECT km.*, ea.member_id AS a, eb.member_id AS b FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id
+      LEFT JOIN knockout_entries ea ON ea.id = km.player_a LEFT JOIN knockout_entries eb ON eb.id = km.player_b
+    WHERE km.id = ${Number.isInteger(body.match) ? body.match : 0} AND d.knockout_id = ${g.knockout_id}`)[0] || fail(404, "That match isn’t in this event’s knockout.");
+  if (m.winner) fail(400, "That match has been played.");
+  const side = m.a && m.a === body.out ? "a" : m.b && m.b === body.out ? "b" : fail(400, "That player isn’t in the match any more. Reload the page.");
+  const who = (await db().sql`SELECT id, name, handicap_index FROM members WHERE id = ${Number.isInteger(body.in) ? body.in : 0}`)[0] || fail(400, "Choose who takes their place.");
+  if (who.id === m.a || who.id === m.b) fail(400, `${who.name} is already in this match.`);
+  const busy = await db().sql`SELECT 1 FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id
+    JOIN knockout_entries e ON e.id = km.player_a OR e.id = km.player_b
+    WHERE d.knockout_id = ${g.knockout_id} AND km.winner IS NULL AND e.member_id = ${who.id}`;
+  if (busy.length) fail(400, `${who.name} already has a knockout match to play.`);
+  await db().sql`WITH e AS (INSERT INTO knockout_entries (knockout_id, member_id, name, handicap_index, division_id)
+      VALUES (${g.knockout_id}, ${who.id}, ${who.name}, ${who.handicap_index ?? ""}, ${m.division_id})
+      ON CONFLICT (knockout_id, member_id) WHERE member_id IS NOT NULL DO UPDATE SET name = knockout_entries.name RETURNING id)
+    UPDATE knockout_matches SET player_a = CASE WHEN ${side === "a"}::boolean THEN (SELECT id FROM e) ELSE player_a END,
+      player_b = CASE WHEN ${side === "b"}::boolean THEN (SELECT id FROM e) ELSE player_b END
+    WHERE id = ${m.id} AND winner IS NULL`;
+  return json({ ok: true, name: who.name });
+});
 
 // A knockout result from the scoring app: two knockout opponents played each other in this event (a and b: their keys,
 // "m12"), winner is one of them and score how they won ("3&2", "1 up"). It's sent once both players' rounds are closed,
@@ -2374,7 +2429,7 @@ route("POST", "/games/:id/knockout-result", async ({ me, body }, id) => {
     if (m.winner === side) return json({ ok: true, already: true });
     fail(400, "This knockout match already has another result. An organiser can change it on the club page.");
   }
-  await koSave(m, m.player_a, m.player_b, side, score, g.play_date);
+  await koSave(m, m.player_a, m.player_b, side, score, g.play_date, g.id);
   return json({ ok: true });
 });
 
