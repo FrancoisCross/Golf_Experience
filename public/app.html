@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0C6B43">
+<!-- Added to a phone's home screen, it opens like an app, full screen without the browser (manifest.webmanifest, icons/) -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AGA Golf">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>AGA Golf</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -245,6 +253,11 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 .kocard + .kocard { margin-top: 14px; }
 .ko-home { display: block; margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: var(--green-soft); color: var(--ink); text-decoration: none; font-size: 1.1rem; }
 .ko-home small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+/* Home: the Golf Tour button under the knockouts, and the next tour's dates and your answer under it */
+.big-btn.tour-big { margin-top: 14px; }
+.tour-home { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.tour-home small { flex: 1 0 100%; }
+.tour-home span { font-weight: 600; }
 .kofacts { color: var(--muted); font-size: 0.92rem; }
 .ko-you { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--green-soft); font-size: 1.15rem; }
 .ko-you small { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -408,7 +421,108 @@ button.km .kp { width: 100%; }
 .loading { color: var(--muted); text-align: center; padding: 30px 0; }
 .err { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 12px; font-weight: 600; margin-bottom: 16px; }
 
-/* The tab bar at the foot: Home, Play (the scoring app) and Leaderboard */
+/* The golf tour (#tour, #tours, #tourform, #tourplayers): your answer, the courses and accommodation with directions,
+   the teams, the players (Captains, Vice Captains, Captain's Choices, then by Handicap Index), and the organisers' form and team choices */
+.tacts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.tacts .editgame { margin: 0; }
+.tacts .tdot { width: 10px; height: 10px; }
+.tacts .tpay { grid-column: 1 / -1; }
+.tacts svg { width: 18px; height: 18px; }
+.tnotes { white-space: pre-line; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 0 0 14px; }
+.tsec { margin-top: 20px; }
+.tcard { cursor: default; }
+.tcard.nodate { grid-template-columns: minmax(0, 1fr); }
+.btn.dir { margin-top: 8px; gap: 6px; }
+.btn.dir svg { width: 18px; height: 18px; }
+.seg3 { grid-template-columns: 1fr 1fr 1fr; }
+.ans.tblue[aria-pressed="true"] { background: var(--a); color: #FFFFFF; border-color: var(--a); }
+.ans.tred[aria-pressed="true"] { background: var(--b); color: #FFFFFF; border-color: var(--b); }
+.ans.tnone[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.tme { margin: 14px 0 0 !important; padding: 10px 12px; border-radius: 10px; background: var(--a-soft); font-size: 1.05rem; }
+.tme.red { background: var(--b-soft); }
+.tme .tdot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.tgap { height: 14px; }
+.tteams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tteam { border-radius: 12px; padding: 10px 12px; background: var(--a-soft); min-width: 0; }
+.tteam.red { background: var(--b-soft); }
+.tteam h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-family: "Barlow Condensed", sans-serif; font-size: 1.3rem; }
+.tteam h3 small { margin-left: auto; font-family: "Barlow", sans-serif; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.trole { margin-top: 6px; overflow-wrap: anywhere; }
+.trole small { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.nochoice { color: var(--muted); font-weight: 500; font-style: italic; }
+.tname { display: block; }
+.tyou { background: var(--flag-soft); box-shadow: inset 0 0 0 1px var(--flag); border-radius: 4px; padding: 0 4px; margin: 0 -4px; }
+.tplayers .tnum { flex: none; width: 22px; color: var(--muted); font-weight: 700; text-align: right; }
+.tplayers .nm small { display: block; font-weight: 500; font-size: 0.85rem; }
+.tdot.big { width: 14px; height: 14px; }
+.pill.role { background: var(--flag-soft); color: var(--ink); font-size: 0.75rem; }
+.tours-all { margin-top: 14px; font-size: 1.2rem; min-height: 52px; }
+.tblue { color: var(--a); } .tred { color: var(--b); }
+.tpcards { display: grid; gap: 8px; margin: 0 0 14px; }
+.tph { margin: 18px 2px 2px; font-size: 1.3rem; }
+.tphint { color: var(--muted); font-size: 0.92rem; margin: 0 2px 8px; }
+.tboard { margin-top: 14px; padding: 12px; border-radius: 14px; background: var(--banner);
+  background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0 30px, rgba(255, 255, 255, 0) 30px 60px); }
+.tb-help { color: rgba(255, 255, 255, 0.88); font-size: 0.88rem; margin: 0 0 10px; }
+.tbcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
+.tbzone { border-radius: 12px; padding: 8px; background: #FFFFFF; color: #13261C; min-width: 0; border-top: 5px solid #1F5FAF; }
+.tbzone.red { border-top-color: #B3261E; }
+.tbzone.none { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; border: 2px dashed rgba(255, 255, 255, 0.4); }
+.tbzone.over { box-shadow: 0 0 0 3px #F5C518; }
+.tbhead { display: flex; align-items: center; gap: 6px; font-family: "Barlow Condensed", sans-serif; font-size: 1.25rem; font-weight: 700; margin: 0 2px 4px; }
+.tbhead small { margin-left: auto; font-family: "Barlow", sans-serif; font-size: 0.85rem; opacity: 0.75; }
+.tbzone ul { list-style: none; margin: 0; padding: 0; min-height: 44px; }
+.tchip { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 6px; border-radius: 8px; cursor: pointer; font-weight: 600; line-height: 1.2; }
+.tchip + .tchip { border-top: 1px solid rgba(0, 0, 0, 0.08); }
+.tbzone.none .tchip + .tchip { border-top-color: rgba(255, 255, 255, 0.15); }
+.tchip .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tchip small { display: block; font-weight: 500; font-size: 0.78rem; opacity: 0.7; }
+.tbzone.none .grip { color: rgba(255, 255, 255, 0.8); }
+.tchip.picked { background: #FFF4CC; color: #13261C; box-shadow: inset 0 0 0 2px #F5C518; }
+.tchip.dragging { opacity: 0.35; }
+.tchip.ghost { position: fixed; z-index: 50; pointer-events: none; margin: 0; list-style: none; background: #FFFFFF; color: #13261C; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); }
+.tbzone .dz-empty { font-size: 0.88rem; opacity: 0.7; padding: 10px 4px; }
+.tpcard { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
+.tpcard.blue { border-left-color: var(--a); } .tpcard.red { border-left-color: var(--b); }
+.tphead { display: flex; align-items: baseline; gap: 8px; }
+.tphead .tnum { color: var(--muted); font-weight: 700; }
+.tphead b { flex: 1; min-width: 0; font-size: 1.05rem; }
+.tphead small { color: var(--muted); }
+.tgap2 { margin-top: 14px; }
+/* Tour payments (#tour: Your payments; #tourpay: every player's, for organisers): Total, Total payments, Balance outstanding */
+.pfacts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 10px; }
+.pfacts div { padding: 8px 10px; background: var(--surface-2); }
+.pfacts b { font-size: 1.3rem; white-space: nowrap; }
+.pfacts .owe b, .paycard .owe b { color: var(--b); }
+.pfacts .back b, .paycard .back b { color: var(--warn); }
+.paylist { list-style: none; margin: 0; padding: 0; }
+.paylist li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.paylist li > span { flex: 1; min-width: 0; }
+.paylist small { display: block; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.paysaid { margin: 10px 0 0; font-weight: 600; }
+.paycards { display: grid; gap: 8px; margin: 0 0 14px; }
+.paycard { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--b); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
+.paycard.done { border-left-color: var(--green); }
+.paycard .pfacts { margin: 0; }
+.paycard .pfacts b { font-size: 1.15rem; }
+.paycard .confirm { margin-top: 0; }
+.payf { padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.payf .af input { background: var(--surface); }
+.tnot { margin: 14px 2px 0; color: var(--muted); font-size: 0.92rem; }
+.aform { display: grid; gap: 12px; }
+.aform .fh { margin: 10px 0 0; font-size: 1.35rem; }
+.af { display: grid; gap: 4px; font-weight: 600; min-width: 0; }
+.af small { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+.af input, .af select, .af textarea { width: 100%; min-height: 46px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 16px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.af input[type="date"], .af input[type="time"] { min-width: 0; max-width: 100%; }
+@media (max-width: 360px) { .two { grid-template-columns: minmax(0, 1fr); } } /* the smallest phones: one box a row, so dates aren't cut off */
+.trow { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.trow + .trow { margin-top: 8px; }
+.aform .btn { width: 100%; min-height: 48px; }
+.aform .btn.small { min-height: 40px; }
+
+/* The tab bar at the foot: Home, Play (the scoring app), Tour and Leaderboard */
 nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: space-around; background: var(--surface);
   border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.06); padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
 nav.tabs a { flex: 1 1 0; max-width: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px;
@@ -436,6 +550,7 @@ nav.tabs svg { width: 28px; height: 28px; }
 <nav class="tabs" aria-label="App">
   <a href="#home" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><rect x="9" y="13" width="6" height="7" rx="0.5"/></svg><span>Home</span></a>
   <a href="#play"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19" rx="9.5" ry="3.6" fill="currentColor"/><ellipse cx="14.2" cy="19.2" rx="1.4" ry="0.7" fill="var(--surface)"/><path d="M8 19V3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M8.6 3.5h8.4l-2.6 3.2 2.6 3.2H8.6z" fill="currentColor"/></svg><span>Play</span></a>
+  <a href="#tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/><path d="M10 12v2h4v-2"/></svg><span>Tour</span></a>
   <a href="#leaderboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/></svg><span>Leaderboard</span></a>
 </nav>
 
@@ -550,7 +665,8 @@ nav.tabs svg { width: 28px; height: 28px; }
     s.hidden = !sub;
     const back = document.getElementById("back");
     back.href = "#" + backTo;
-    back.textContent = backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts" : "‹ Home";
+    back.textContent = backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
+      : backTo === "tours" ? "‹ All tours" : backTo.startsWith("tour") ? "‹ Tour" : "‹ Home";
     document.title = title ? `${title} · AGA Golf` : "AGA Golf";
   }
   // Signed in? Without it, every screen asks the person to sign in on the club page.
@@ -591,12 +707,20 @@ nav.tabs svg { width: 28px; height: 28px; }
         if (st.opp) { koLine = `<a class="ko-home" href="#knockout=${k.id}"><small>Your knockout match</small>v <b>${esc(st.opp)}</b></a>`; break; }
       }
     } catch (e) { /* the button still works */ }
+    // The next golf tour (or the one on now), under the Golf Tour button: its name, dates and your answer
+    let tourLine = "";
+    try {
+      const { tours } = await api("/tours");
+      const next = tours.filter((t) => t.endDate >= today).pop();
+      if (next) tourLine = `<a class="ko-home tour-home" href="#tour=${next.id}"><small>${esc(next.name)}</small><span>${esc(tourWhen(next))}</span>${tourPill(next, today)}</a>`;
+    } catch (e) { /* the button still works */ }
     draw("",
       section("Events", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => eventCard(g, today)).join("")}</div>`
         : '<p class="empty">No events coming up yet.</p>') +
       section("Previous rounds", "#rounds", rounds.length ? `<div class="list">${rounds.slice(0, HOME_ROUNDS).map(roundCard).join("")}</div>`
         : '<p class="empty">No previous rounds yet.</p>') +
-      `<a class="big-btn" href="#knockouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h6v4"/><path d="M3 19h6v-4"/><path d="M9 9v6"/><path d="M9 12h5"/><path d="M14 8h7v8h-7z"/></svg>Match Play Knockouts</a>` + koLine);
+      `<a class="big-btn" href="#knockouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h6v4"/><path d="M3 19h6v-4"/><path d="M9 9v6"/><path d="M9 12h5"/><path d="M14 8h7v8h-7z"/></svg>Match Play Knockouts</a>` + koLine +
+      `<a class="big-btn tour-big" href="#tour">${TOUR_ICON}Golf Tour</a>` + tourLine);
   }
 
   // Coming Up (Events' View all): every event still to come, cancelled ones included, as the club page lists them
@@ -1240,6 +1364,439 @@ nav.tabs svg { width: 28px; height: 28px; }
     };
   }
 
+  /* ---------- The golf tour (the Tour tab): the next tour, your answer, the courses and accommodation with directions,
+     the teams and the players (Captains, Vice Captains, Captain's Choices, then by Handicap Index). Organisers and the admin set it up (#tourform) and give out the
+     teams and roles (#tourplayers). The club page's #tour=ID shows the same: keep them in step. ---------- */
+  const TOUR_ROLE = { captain: "Captain", vice: "Vice Captain", choice: "Captain’s Choice" };
+  const longDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" });
+  const tourWhen = (t) => (t.startDate === t.endDate ? shortDate(t.startDate) : `${shortDate(t.startDate)} to ${shortDate(t.endDate)}`);
+  const tourCount = (n, max) => String(n) + (max ? ` of ${max}` : "");
+  function tourPill(t, today) {
+    const a = t.mine ? t.mine.answer : null;
+    if (a === "yes") return '<span class="pill yes">Joining</span>';
+    if (a === "wait") return '<span class="pill ask">Waiting list</span>';
+    if (a === "no") return '<span class="pill no">Not joining</span>';
+    return t.startDate > today ? '<span class="pill ask">Not answered</span>' : "";
+  }
+  const TOUR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/><path d="M10 12v2h4v-2"/></svg>';
+  const PIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+  const dirBtn = (url) => (url ? `<a class="btn ghost small dir" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${PIN_ICON}Directions</a>` : "");
+  const dayBox = (d) => { const dt = dateOf(d); return `<div class="gdate"><small>${dt.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${dt.getDate()}</span><small>${dt.toLocaleDateString("en-NZ", { month: "short" })}</small></div>`; };
+  // Your answer: joining or not, and once you've said Yes, the team you played for last year
+  function tourAnswer(d) {
+    const t = d.tour, mine = d.mine, a = mine ? mine.answer : null, sp = d.spots;
+    if (d.today > t.endDate) return "";
+    const started = d.today >= t.startDate, toWait = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
+    const yesBtn = a === "wait" ? '<button type="button" class="ans wait" aria-pressed="true" disabled>On the waiting list</button>'
+      : `<button type="button" class="ans" data-ans="yes" data-tans="yes" aria-pressed="${a === "yes"}"${started && a !== "yes" ? " disabled" : ""}>${a !== "yes" && toWait ? "Join the waiting list" : "Yes, I’m joining"}</button>`;
+    const free = a === "wait" && mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
+    let more = "";
+    if (a === "wait") more = `<p class="hint">You’re number ${mine.waitingPlace} on the waiting list.${free ? " A spot is free, and you’re first in line." : " If a spot comes up, an organiser can move you in."}</p>` +
+      (free ? '<button type="button" class="btn" data-tans="yes">Take the spot</button>' : "");
+    else if (started && a !== "yes") more = '<p class="hint">The tour has started. Ask an organiser if you want to join.</p>';
+    else if (a !== "yes" && toWait) more = `<p class="hint">${sp.left === 0 ? "The tour is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
+    else if (!mine) more = '<p class="hint">Let the organisers know either way.</p>';
+    const team = a === "yes" && mine.team ? `<p class="tme ${mine.team}"><span class="tdot ${mine.team}"></span>You’re in <b>${TEAM_NAME[mine.team]}</b>${mine.role ? ` · ${esc(TOUR_ROLE[mine.role])}` : ""}</p>` : "";
+    const last = mine && a !== "no" ? `<p class="fld">Your team last year</p><div class="seg seg3" role="group" aria-label="Your team last year">` +
+      [["blue", "Blue"], ["red", "Red"], ["", "Didn’t play"]].map(([v, l]) => `<button type="button" class="ans t${v || "none"}" data-tlast="${v}" aria-pressed="${mine.lastTeam === v}">${l}</button>`).join("") + "</div>" : "";
+    return `<section class="panel book" id="tbook"><h2>Are you joining?</h2>
+      <div class="seg" role="group" aria-label="Are you joining?">${yesBtn}<button type="button" class="ans" data-ans="no" data-tans="no" aria-pressed="${a === "no"}">No, not this time</button></div>
+      ${more}${team}${last}<p class="err" id="tErr" hidden></p></section>`;
+  }
+  function tourTeams(d) {
+    const box = (team) => {
+      const ps = d.players.filter((p) => p.team === team);
+      const nm = (p) => (p.me ? `<span class="tyou">${esc(p.name)}</span>` : esc(p.name));
+      const who = (role) => { const p = ps.find((x) => x.role === role); return p ? nm(p) : '<span class="nochoice">Not chosen</span>'; };
+      // Then everyone else in the team, in the players' order (by Handicap Index); your own name marked
+      const rest = ps.filter((p) => !p.role);
+      return `<div class="tteam ${team}"><h3><span class="tdot ${team}"></span>${TEAM_NAME[team]}<small>${plural(ps.length, "player")}</small></h3>` +
+        Object.entries(TOUR_ROLE).map(([r, l]) => `<div class="trole"><small>${esc(l)}</small><b>${who(r)}</b></div>`).join("") +
+        (rest.length ? `<div class="trole"><small>Players</small>${rest.map((p) => `<b class="tname">${nm(p)}</b>`).join("")}</div>` : "") + "</div>";
+    };
+    return `<section class="panel"><h2>Teams</h2><div class="tteams">${box("blue")}${box("red")}</div></section>`;
+  }
+  // The players joining, in the server's order (Captains, Vice Captains, Captain's Choices, then by Handicap Index), with last year's team, this year's team and role
+  function tourPlayers(d) {
+    const line = (p, i) => `<li${p.me ? ' class="me"' : ""}><span class="tnum">${i + 1}</span><span class="nm">${esc(p.name)}<small>Index ${esc(p.handicapIndex || "–")}` +
+      `${p.lastTeam ? ` · ${TEAM_NAME[p.lastTeam]} last year` : ""}</small></span>` +
+      (p.role ? `<span class="pill role">${esc(TOUR_ROLE[p.role])}</span>` : "") + (p.team ? `<span class="tdot big ${p.team}" title="${TEAM_NAME[p.team]}"></span>` : "") + "</li>";
+    const wait = d.waiting.length ? `<h3>Waiting list (${d.waiting.length})</h3><ul class="names tplayers">` +
+      d.waiting.map((p, i) => `<li${p.me ? ' class="me"' : ""}><span class="tnum">${i + 1}</span><span class="nm">${esc(p.name)}<small>Index ${esc(p.handicapIndex || "–")}</small></span></li>`).join("") + "</ul>" : "";
+    return `<section class="panel"><h2>Players (${tourCount(d.players.length, d.tour.maxPlayers)})</h2><p class="hint" style="margin:0 0 6px">Captains first, then Vice Captains and Captain’s Choices, then by Handicap Index, lowest first.</p>` +
+      (d.players.length ? `<ul class="names tplayers">${d.players.map(line).join("")}</ul>` : '<p class="empty" style="margin:0">Nobody has said they’re joining yet.</p>') + wait + "</section>";
+  }
+  // Payments (migration 0028): Total (the tour's cost while joining), Total payments (what the organisers recorded) and
+  // the Balance outstanding (below 0: owed back). The club page's tourMyMoneyHtml() and tourMoneyHtml(), kept in step.
+  const payFacts = (a, labels) => {
+    const [tl, pl] = labels || ["Total", "Total payments"];
+    const bal = a.balanceCents < 0 ? ["Owed back", money(-a.balanceCents), "back"] : ["Balance outstanding", money(a.balanceCents), a.balanceCents > 0 ? "owe" : ""];
+    return `<div class="facts pfacts"><div><small>${tl}</small><b>${money(a.totalCents)}</b></div><div><small>${pl}</small><b>${money(a.paidCents)}</b></div>` +
+      `<div class="${bal[2]}"><small>${bal[0]}</small><b>${bal[1]}</b></div></div>`;
+  };
+  const payItem = (x, del) => `<li><span><b>${money(x.amountCents)}</b><small>${esc(shortDate(x.paidOn))}${x.note ? " · " + esc(x.note) : ""}</small></span>` +
+    (del ? `<button type="button" class="btn ghost small" data-pdel="${x.id}">Delete</button>` : "") + "</li>";
+  function tourMyMoney(d) {
+    const a = d.myPayments, joining = d.mine && d.mine.answer === "yes";
+    if (!a || (!a.paidCents && !(joining && a.totalCents))) return "";
+    const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}. Pay the organisers; they record it here.`
+      : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : "Paid in full. Thanks!";
+    return `<div class="tgap"></div><section class="panel"><h2>Your payments</h2>${payFacts(a)}` +
+      (a.payments.length ? `<ul class="paylist">${a.payments.map((x) => payItem(x)).join("")}</ul>` : "") + `<p class="paysaid">${esc(said)}</p></section>`;
+  }
+  const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>';
+  const EDIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+  async function showTour(draw, id) {
+    let tid = id;
+    if (!tid) {
+      // The Tour tab: the next tour (or the one on now); the list is newest first
+      const { today, tours } = await api("/tours");
+      const next = tours.filter((t) => t.endDate >= today).pop();
+      if (!next) {
+        draw("Golf Tour", `<section class="panel"><p>No tour coming up yet.${isOrganiser() ? "" : " It’ll show here when an organiser sets one up."}</p>` +
+          (isOrganiser() ? '<a class="btn" href="#tourform">Set up a tour</a>' : "") + "</section>" + (tours.length ? '<a class="big-btn tours-all" href="#tours">Earlier tours</a>' : ""));
+        return;
+      }
+      tid = next.id;
+    }
+    const d = await api("/tours/" + encodeURIComponent(tid)), t = d.tour;
+    payOpen = 0;
+    const flash = flashMsg ? `<p class="flash" role="status">${esc(flashMsg)}</p>` : "";
+    flashMsg = "";
+    const org = isOrganiser() ? `<div class="tacts"><a class="btn ghost editgame" href="#tourform=${t.id}">${EDIT_ICON}Edit tour</a>` +
+      `<a class="btn ghost editgame" href="#tourplayers=${t.id}"><span class="tdot blue"></span><span class="tdot red"></span>Teams and players</a>` +
+      `<a class="btn ghost editgame tpay" href="#tourpay=${t.id}">${PAY_ICON}Payments</a></div>` : "";
+    const facts = [t.costCents ? ["Cost", money(t.costCents)] : null, ["Players", tourCount(d.players.length, t.maxPlayers)], d.waiting.length ? ["Waiting", String(d.waiting.length)] : null].filter(Boolean);
+    const courses = d.courses.length ? `<div class="glist">${d.courses.map((c) => `<div class="gcard tcard">${dayBox(c.playDate)}<div class="gmain"><b>${esc(c.course)}</b>` +
+      `${c.teeTime ? `<small>First tee ${esc(fmtTime(c.teeTime))}</small>` : ""}${c.address ? `<small>${esc(c.address)}</small>` : ""}${dirBtn(c.directions)}</div></div>`).join("")}</div>`
+      : '<p class="empty">No courses added yet.</p>';
+    const nights = (s) => (s.checkIn && s.checkOut ? `${shortDate(s.checkIn)} to ${shortDate(s.checkOut)}` : s.checkIn ? "From " + shortDate(s.checkIn) : s.checkOut ? "Until " + shortDate(s.checkOut) : "");
+    const stays = d.stays.length ? `<div class="glist">${d.stays.map((s) => `<div class="gcard tcard nodate"><div class="gmain"><b>${esc(s.name)}</b>` +
+      `${s.address ? `<small>${esc(s.address)}</small>` : ""}${nights(s) ? `<small>${esc(nights(s))}</small>` : ""}${dirBtn(s.directions)}</div></div>`).join("")}</div>`
+      : '<p class="empty">No accommodation added yet.</p>';
+    const body = flash + org + `<div class="facts">${facts.map(([l, v]) => `<div><small>${l}</small><b>${esc(v)}</b></div>`).join("")}</div>` +
+      (t.notes ? `<p class="tnotes">${esc(t.notes)}</p>` : "") + tourAnswer(d) + tourMyMoney(d) +
+      `<div class="sec-h tsec"><h2>Courses</h2></div>${courses}<div class="sec-h tsec"><h2>Accommodation</h2></div>${stays}` +
+      '<div class="tgap"></div>' + tourTeams(d) + '<div class="tgap"></div>' + tourPlayers(d) + '<a class="big-btn tours-all" href="#tours">All tours</a>';
+    if (!draw(t.name, body, tourWhen(t))) return;
+    const box = document.getElementById("tbook");
+    if (!box) return;
+    const send = async (b, msg) => {
+      box.querySelectorAll("button").forEach((el) => { el.disabled = true; });
+      try { const r = await api(`/tours/${t.id}/me`, "PUT", b); flashMsg = msg(r); keepY = window.scrollY; router(); }
+      catch (e) { box.querySelectorAll("button").forEach((el) => { el.disabled = false; }); const err = document.getElementById("tErr"); err.textContent = e.message; err.hidden = false; }
+    };
+    box.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.tlast !== undefined) {
+        if (d.mine && d.mine.lastTeam === b.dataset.tlast) return;
+        return send({ lastTeam: b.dataset.tlast }, (r) => "Last year’s team saved." + (r.mine.team && !(d.mine && d.mine.team) ? ` You’re in ${TEAM_NAME[r.mine.team]} this year too.` : ""));
+      }
+      const ans = b.dataset.tans;
+      if (!ans || (ans === "yes" && d.mine && d.mine.answer === "yes") || (ans === "no" && d.mine && d.mine.answer === "no")) return;
+      send({ answer: ans }, (r) => (r.answer === "wait" ? `You’re on the waiting list: number ${r.mine.waitingPlace}.`
+        : ans === "yes" ? (r.mine.team ? `You’re joining the tour, in ${TEAM_NAME[r.mine.team]}.` : "You’re joining the tour. Tell us which team you played for last year.") : "Thanks, we’ve noted you’re not joining."));
+    };
+  }
+  // Every tour, the latest first
+  async function showTours(draw) {
+    const { today, tours } = await api("/tours");
+    const card = (t) => `<a class="card" href="#tour=${t.id}"><div class="l"><b>${esc(t.name)}</b><small>${esc(tourWhen(t))}</small>` +
+      `<small>${esc(plural(t.courseCount, "course"))} · ${esc(tourCount(t.yesCount, t.maxPlayers))} joining</small></div><div class="r">${tourPill(t, today)}</div></a>`;
+    draw("Golf Tours", (isOrganiser() ? '<a class="btn ghost editgame" href="#tourform">New tour</a>' : "") +
+      (tours.length ? `<div class="list">${tours.map(card).join("")}</div>` : '<p class="empty">No tours yet.</p>'));
+  }
+
+  // Setting up a tour (organisers and the admin): the club page's form (#newtour, #edittour=ID), kept in step
+  async function showTourForm(draw, id) {
+    if (!isOrganiser()) { draw("Golf Tour", '<section class="panel"><p style="margin:0">Only organisers and the admin can set up a tour.</p></section>'); return; }
+    const [d, { courses: list }] = await Promise.all([
+      id ? api("/tours/" + encodeURIComponent(id)) : { tour: { name: "AGA Golf Tour", startDate: "", endDate: "", costCents: 0, maxPlayers: null, notes: "" }, courses: [], stays: [] },
+      api("/courses")]);
+    const t = d.tour;
+    const fld = (label, name, value, attrs, hint) => `<label class="af">${esc(label)}<input name="${name}" value="${esc(value || "")}" ${attrs || ""}>${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
+    const courseOpts = (v) => list.map((c) => `<option value="${c.id}"${String(v) === String(c.id) ? " selected" : ""}>${esc(c.name)}</option>`).join("") +
+      `<option value=""${v === null || v === "" ? " selected" : ""}>Another course (type its name)</option>`;
+    const MAP_HINT = "Optional: paste it from Google Maps’ Share button, instead of the address";
+    const courseRow = (c, i) => `<div class="trow" data-crow="${i}"><label class="af">Course<select name="c${i}id">${courseOpts(c.courseId)}</select></label>
+      <label class="af" data-cname${c.courseId ? " hidden" : ""}>Course name<input name="c${i}name" value="${esc(c.courseId ? "" : c.course)}" maxlength="60" autocomplete="off"></label>
+      <div class="two">${fld("Day played", `c${i}date`, c.playDate, 'type="date"')}${fld("Start time", `c${i}time`, c.teeTime, 'type="time"')}</div>
+      ${fld("Address", `c${i}addr`, c.address, 'maxlength="200" autocomplete="off"', "For Google Maps directions")}
+      ${fld("Google Maps link", `c${i}map`, c.mapsUrl, 'type="url" maxlength="1000" autocomplete="off" placeholder="https://maps.app.goo.gl/…"', MAP_HINT)}
+      <button type="button" class="btn danger small" data-trm="c${i}">Remove this course</button></div>`;
+    const stayRow = (s, i) => `<div class="trow" data-srow="${i}">${fld("Hotel name", `s${i}name`, s.name, 'maxlength="80" autocomplete="off"')}
+      ${fld("Address", `s${i}addr`, s.address, 'maxlength="200" autocomplete="off"', "For Google Maps directions")}
+      <div class="two">${fld("Check in", `s${i}in`, s.checkIn, 'type="date"')}${fld("Check out", `s${i}out`, s.checkOut, 'type="date"')}</div>
+      ${fld("Google Maps link", `s${i}map`, s.mapsUrl, 'type="url" maxlength="1000" autocomplete="off" placeholder="https://maps.app.goo.gl/…"', MAP_HINT)}
+      <button type="button" class="btn danger small" data-trm="s${i}">Remove this place</button></div>`;
+    const html = `<form class="panel aform" id="tform" novalidate>
+        ${fld("Name", "name", t.name, 'maxlength="80" autocomplete="off"')}
+        <div class="two">${fld("From", "startDate", t.startDate, 'type="date"')}${fld("To", "endDate", t.endDate, 'type="date"')}</div>
+        <div class="two">${fld("Cost (NZ$)", "cost", t.costCents ? centsText(t.costCents) : "", 'inputmode="decimal" placeholder="0"')}
+          ${fld("Number of players", "maxPlayers", t.maxPlayers === null ? "" : String(t.maxPlayers), 'inputmode="numeric" maxlength="3" placeholder="No limit"')}</div>
+        <p class="hint" style="margin:0">Once the number of players are joining, anyone else who says Yes goes on a waiting list.</p>
+        <label class="af">Notes<textarea name="notes" rows="3" maxlength="2000">${esc(t.notes)}</textarea><small>Optional, for example travel or what’s included</small></label>
+        <h2 class="fh">Courses</h2><div id="tCourses"></div><button type="button" class="btn ghost" data-tadd="c">Add a course</button>
+        <h2 class="fh">Accommodation</h2><div id="tStays"></div><button type="button" class="btn ghost" data-tadd="s">Add a place to stay</button>
+        <p class="err" id="tfErr" hidden></p>
+        <button type="submit" class="btn tsave">${id ? "Save changes" : "Create the tour"}</button>
+        ${id ? '<button type="button" class="btn danger" data-tdel="1">Delete the tour</button><div id="confirm"></div>' : ""}
+      </form>`;
+    if (!draw(id ? "Edit tour" : "New tour", html, id ? t.name : "")) return;
+    const form = document.getElementById("tform"), cBox = document.getElementById("tCourses"), sBox = document.getElementById("tStays");
+    const val = (n) => (form.elements[n] ? form.elements[n].value.trim() : "");
+    const readCourses = () => [...cBox.querySelectorAll("[data-crow]")].map((r) => { const i = r.dataset.crow;
+      return { courseId: val(`c${i}id`) ? +val(`c${i}id`) : null, course: val(`c${i}name`), playDate: val(`c${i}date`), teeTime: val(`c${i}time`), address: val(`c${i}addr`), mapsUrl: val(`c${i}map`) }; });
+    const readStays = () => [...sBox.querySelectorAll("[data-srow]")].map((r) => { const i = r.dataset.srow;
+      return { name: val(`s${i}name`), address: val(`s${i}addr`), checkIn: val(`s${i}in`), checkOut: val(`s${i}out`), mapsUrl: val(`s${i}map`) }; });
+    const drawRows = (cs, ss) => {
+      cBox.innerHTML = cs.length ? cs.map(courseRow).join("") : '<p class="empty" style="margin:0 0 8px">No courses yet.</p>';
+      sBox.innerHTML = ss.length ? ss.map(stayRow).join("") : '<p class="empty" style="margin:0 0 8px">No accommodation yet.</p>';
+    };
+    drawRows(d.courses, d.stays);
+    form.onclick = (e) => {
+      const b = e.target.closest("[data-tadd], [data-trm], [data-tdel]");
+      if (!b) return;
+      if (b.dataset.tdel) {
+        const box = document.getElementById("confirm");
+        box.innerHTML = `<div class="confirm"><p>Delete ${esc(t.name)}? Its courses, accommodation, players and teams go too. This can’t be undone.</p>
+          <div class="seg"><button type="button" class="btn danger" data-yes="1">Delete it</button><button type="button" class="btn ghost" data-no="1">Keep it</button></div></div>`;
+        box.querySelector("[data-yes]").onclick = async () => {
+          try { await api("/tours/" + t.id, "DELETE"); toast("Tour deleted."); location.hash = "tour"; }
+          catch (x) { toast(x.message, true); }
+        };
+        box.querySelector("[data-no]").onclick = () => { box.innerHTML = ""; };
+        return;
+      }
+      const cs = readCourses(), ss = readStays();
+      if (b.dataset.tadd === "c") { const prev = cs[cs.length - 1]; cs.push({ courseId: list.length ? list[0].id : null, course: "", playDate: prev ? prev.playDate : val("startDate"), teeTime: "", address: "", mapsUrl: "" }); }
+      else if (b.dataset.tadd === "s") ss.push({ name: "", address: "", checkIn: val("startDate"), checkOut: val("endDate"), mapsUrl: "" });
+      else if (b.dataset.trm[0] === "c") cs.splice(+b.dataset.trm.slice(1), 1);
+      else ss.splice(+b.dataset.trm.slice(1), 1);
+      drawRows(cs, ss);
+    };
+    form.onchange = (e) => {
+      const m = e.target.name && e.target.name.match(/^c(\d+)id$/);
+      if (m) form.querySelector(`[data-crow="${m[1]}"] [data-cname]`).hidden = !!e.target.value;
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector(".tsave"), err = document.getElementById("tfErr");
+      btn.disabled = true; err.hidden = true;
+      const body = { name: val("name"), startDate: val("startDate"), endDate: val("endDate"), cost: val("cost"), maxPlayers: val("maxPlayers"), notes: val("notes"), courses: readCourses(), stays: readStays() };
+      try {
+        const r = id ? await api("/tours/" + t.id, "PUT", body) : await api("/tours", "POST", body);
+        flashMsg = id ? "Tour saved." : "Tour created. Members can now say whether they’re joining.";
+        location.hash = "tour=" + r.tour.id;
+      } catch (x) { btn.disabled = false; err.textContent = x.message; err.hidden = false; err.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    };
+  }
+
+  // Teams and players (organisers and the admin): each player's answer, last year's team, this year's team and role,
+  // the waiting list, and adding a member. Changes save as they're made; giving a role takes it from whoever had it.
+  // The teams board: Blue and Red side by side, then Not in a team. Each player has a ⠿ handle to drag them to the
+  // other team (a finger or a mouse), or a tap on a player then a tap on a team moves them. The club page's tourBoard() is the same: keep in step.
+  let tourPick = 0; // the player tapped first, to go to the team tapped next
+  function tourBoard(d) {
+    const chip = (p) => `<li class="tchip${p.memberId === tourPick ? " picked" : ""}" data-mid="${p.memberId}"><span class="grip" aria-hidden="true">⠿</span>` +
+      `<span class="nm">${esc(p.name)}<small>${esc(p.handicapIndex || "–")}${p.role ? " · " + esc(TOUR_ROLE[p.role]) : !p.team && p.lastTeam ? " · " + TEAM_NAME[p.lastTeam] + " last year" : ""}</small></span></li>`;
+    const zone = (team, label) => {
+      const ps = d.players.filter((p) => p.team === team);
+      return `<div class="tbzone ${team || "none"}" data-tzone="${team}"><div class="tbhead">${team ? `<span class="tdot ${team}"></span>` : ""}${label}<small>${ps.length}</small></div>` +
+        `<ul>${ps.length ? ps.map(chip).join("") : `<li class="dz-empty">${team ? "Drag a player here" : "Everyone is in a team"}</li>`}</ul></div>`;
+    };
+    if (!d.players.length) return "";
+    return `<section class="tboard" id="tboard"><p class="tb-help">Drag a player by ⠿ to the other team, or tap a player and then tap a team.</p>
+      <div class="tbcols">${zone("blue", "Blue")}${zone("red", "Red")}</div>${zone("", "Not in a team")}</section>`;
+  }
+  // Dragging on the board: the player follows the finger, the team under them lights up, and the screen scrolls near its
+  // top and foot. onMove(memberId, team) is called when a player is dropped on another team, or tapped there.
+  function wireTourBoard(onMove, nameOf) {
+    const mark = () => view.querySelectorAll(".tchip[data-mid]").forEach((el) => el.classList.toggle("picked", +el.dataset.mid === tourPick));
+    let drag = null, dragged = false;
+    const zoneAt = (x, y) => { const el = document.elementFromPoint(x, y); return el ? el.closest("#tboard [data-tzone]") : null; };
+    const endDrag = () => {
+      if (!drag) return;
+      clearInterval(drag.timer); drag.ghost.remove(); drag.row.classList.remove("dragging");
+      if (drag.over) drag.over.classList.remove("over");
+      drag = null;
+    };
+    const light = () => {
+      const z = zoneAt(drag.x, drag.y), ok = z && z.dataset.tzone !== drag.from ? z : null;
+      if (drag.over !== ok) { if (drag.over) drag.over.classList.remove("over"); if (ok) ok.classList.add("over"); drag.over = ok; }
+    };
+    view.onpointerdown = (e) => {
+      const grip = e.target.closest("#tboard .grip");
+      if (!grip || drag) return;
+      e.preventDefault();
+      const row = grip.closest(".tchip"), r = row.getBoundingClientRect(), ghost = row.cloneNode(true);
+      ghost.className = "tchip ghost";
+      Object.assign(ghost.style, { width: r.width + "px", left: r.left + "px", top: r.top + "px" });
+      document.body.appendChild(ghost);
+      row.classList.add("dragging");
+      drag = { mid: +row.dataset.mid, from: row.closest("[data-tzone]").dataset.tzone, row, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top,
+        x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, over: null, id: e.pointerId };
+      try { grip.setPointerCapture(e.pointerId); } catch (x) { /* not needed */ }
+      drag.timer = setInterval(() => {
+        if (!drag) return;
+        const step = drag.y < 90 ? -12 : drag.y > window.innerHeight - 150 ? 12 : 0;
+        if (step) { window.scrollBy(0, step); light(); }
+      }, 16);
+    };
+    view.onpointermove = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.x = e.clientX; drag.y = e.clientY;
+      drag.ghost.style.left = (e.clientX - drag.dx) + "px"; drag.ghost.style.top = (e.clientY - drag.dy) + "px";
+      light();
+    };
+    view.onpointerup = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const mid = drag.mid, z = drag.over, moved = Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 8;
+      endDrag();
+      if (!moved) return; // a tap on the handle: the click picks the player
+      dragged = true; setTimeout(() => { dragged = false; }, 0);
+      if (z) { tourPick = 0; onMove(mid, z.dataset.tzone); }
+    };
+    view.onpointercancel = endDrag;
+    // Tapping: a player, then a team (tap the player again to let go). Answers true when the tap was on the board.
+    return (e) => {
+      if (dragged) return true;
+      const chip = e.target.closest("#tboard .tchip[data-mid]"), z = e.target.closest("#tboard [data-tzone]");
+      if (!z) return false;
+      if (chip && !tourPick) { tourPick = +chip.dataset.mid; mark(); toast(`Now tap the team ${nameOf(tourPick)} goes to.`); return true; }
+      if (!tourPick) return true;
+      if (chip && +chip.dataset.mid === tourPick) { tourPick = 0; mark(); return true; }
+      const mid = tourPick;
+      tourPick = 0; mark();
+      if (z.dataset.tzone !== (view.querySelector(`.tchip[data-mid="${mid}"]`).closest("[data-tzone]").dataset.tzone)) onMove(mid, z.dataset.tzone);
+      return true;
+    };
+  }
+  async function showTourPlayers(draw, id) {
+    if (!isOrganiser()) { draw("Teams and players", '<section class="panel"><p style="margin:0">Only organisers and the admin can choose the teams.</p></section>'); return; }
+    const [d, { members }] = await Promise.all([api("/tours/" + encodeURIComponent(id)), api("/members")]);
+    const t = d.tour;
+    tourPick = 0;
+    const sel =(p, f, opts, v, label) => `<label class="af">${label}<select data-tp="${p.memberId}" data-f="${f}">` +
+      opts.map(([o, l]) => `<option value="${o}"${o === v ? " selected" : ""}>${esc(l)}</option>`).join("") + "</select></label>";
+    const card = (p, i) => `<div class="tpcard ${p.team || ""}"><div class="tphead"><span class="tnum">${i + 1}</span><b>${esc(p.name)}</b><small>Index ${esc(p.handicapIndex || "–")}</small></div>
+      <div class="two">${sel(p, "team", [["", "Not yet"], ["blue", "Blue"], ["red", "Red"]], p.team, "Team")}${sel(p, "role", [["", "No role"]].concat(Object.entries(TOUR_ROLE)), p.role, "Role")}</div>
+      <div class="two">${sel(p, "lastTeam", [["", "–"], ["blue", "Blue"], ["red", "Red"]], p.lastTeam, "Last year")}${sel(p, "answer", [["yes", "Joining"], ["wait", "Waiting list"], ["no", "Not joining"]], "yes", "Answer")}</div></div>`;
+    const blue = d.players.filter((p) => p.team === "blue").length, red = d.players.filter((p) => p.team === "red").length;
+    const inTour = new Set(d.players.concat(d.waiting).map((p) => p.memberId));
+    const addable = members.filter((m) => !inTour.has(m.id)).sort((a, b) => a.name.localeCompare(b.name));
+    const html = `<section class="panel"><p style="margin:0">${plural(d.players.length, "player")} joining: <b class="tblue">${blue} Blue</b>, <b class="tred">${red} Red</b>` +
+        `${d.players.length - blue - red ? `, ${d.players.length - blue - red} not in a team yet` : ""}.</p>
+        <p class="hint">Players who said which team they played for last year go into it when they join. Each team has one Captain, one Vice Captain and one Captain’s Choice: giving a role takes it from whoever had it.</p></section>
+      ${tourBoard(d)}
+      <h2 class="tph">Each player</h2><p class="hint tphint">Captains first, then Vice Captains and Captain’s Choices, then by Handicap Index, lowest first.</p>
+      <div class="tpcards">${d.players.map(card).join("") || '<p class="empty">Nobody has said they’re joining yet.</p>'}</div>
+      ${d.waiting.length ? `<section class="panel"><h2>Waiting list</h2><ul class="names">${d.waiting.map((p, i) => `<li><span class="nm">${i + 1}. ${esc(p.name)} <small>${esc(p.handicapIndex || "")}</small></span>` +
+        `<button type="button" class="btn small" data-tmove="${p.memberId}">Move in</button></li>`).join("")}</ul></section>` : ""}
+      ${d.today <= t.endDate ? `<section class="panel tgap2"><h2>Add a player</h2><div class="addrow"><select id="tourAdd" aria-label="Member to add"><option value="">Choose a member…</option>` +
+        addable.map((m) => `<option value="${m.id}">${esc(m.name)}${m.handicapIndex ? ` (${esc(m.handicapIndex)})` : ""}</option>`).join("") +
+        `</select><button type="button" class="btn" data-tadd="1">Add</button></div><p class="hint">Organisers can add players over the number of players.</p></section>` : ""}
+      ${d.notJoining && d.notJoining.length ? `<p class="hint tnot">Not joining: ${esc(d.notJoining.map((p) => p.name).join(", "))}</p>` : ""}`;
+    if (!draw("Teams and players", html, t.name)) return;
+    const nameOf = (mid) => (d.players.concat(d.waiting).find((p) => p.memberId === mid) || members.find((m) => m.id === mid) || { name: "" }).name;
+    const put = async (mid, body, msg) => {
+      view.querySelectorAll("button, select").forEach((el) => { el.disabled = true; });
+      try {
+        const r = await api(`/tours/${t.id}/players/${mid}`, "PUT", body), m = typeof msg === "function" ? msg(r) : msg;
+        toast(r.replaced ? `${m} ${r.replaced.name} is no longer ${r.replaced.role}.` : m);
+      }
+      catch (e) { toast(e.message, true); }
+      keepY = window.scrollY; router();
+    };
+    view.onchange = (e) => {
+      const s = e.target.closest("select[data-tp]");
+      if (!s) return;
+      const mid = +s.dataset.tp, f = s.dataset.f, v = s.value, name = nameOf(mid), p = d.players.find((x) => x.memberId === mid) || {};
+      put(mid, { [f]: v }, f === "team" ? (v ? `${name} is in ${TEAM_NAME[v]}.` : `${name} isn’t in a team now.`)
+        : f === "role" ? (v ? `${name} is ${TEAM_NAME[p.team] || ""}’s ${TOUR_ROLE[v]}.` : `${name} has no role now.`)
+          : f === "lastTeam" ? `${name}’s team last year saved.` : v === "no" ? `${name} isn’t joining now.` : `${name} is on the waiting list.`);
+    };
+    // Someone moved in or added goes into last year's team when they have one: the message says which
+    const joined = (mid) => (r) => { const p = r.players.find((x) => x.memberId === mid); return `${nameOf(mid)} is now joining${p && p.team ? `, in ${TEAM_NAME[p.team]}` : ""}. Let them know.`; };
+    const onBoard = wireTourBoard((mid, team) => {
+      const p = d.players.find((x) => x.memberId === mid) || {};
+      put(mid, { team }, (team ? `${nameOf(mid)} is in ${TEAM_NAME[team]}.` : `${nameOf(mid)} isn’t in a team now.`) + (p.role ? ` They’re no longer ${TOUR_ROLE[p.role]}.` : ""));
+    }, nameOf);
+    view.onclick = (e) => {
+      if (onBoard(e)) return;
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.tmove) return put(+b.dataset.tmove, { answer: "yes" }, joined(+b.dataset.tmove));
+      if (b.dataset.tadd) {
+        const mid = +document.getElementById("tourAdd").value;
+        if (!mid) return toast("Choose a member to add first.", true);
+        return put(mid, { answer: "yes" }, joined(mid));
+      }
+    };
+  }
+
+  // Organisers: every player's Total, payments and Balance outstanding, a card a player (still to pay first, then by name).
+  // Record a payment opens a form in the player's card; Delete asks first in the card.
+  let payOpen = 0; // the player whose Record a payment form is open
+  async function showTourPay(draw, id) {
+    if (!isOrganiser()) { draw("Payments", '<section class="panel"><p style="margin:0">Only organisers and the admin record payments.</p></section>'); return; }
+    const d = await api("/tours/" + encodeURIComponent(id)), t = d.tour, p = d.payments;
+    const list = p.players.slice().sort((a, b) => (a.balanceCents > 0 ? 0 : 1) - (b.balanceCents > 0 ? 0 : 1) || a.name.localeCompare(b.name));
+    const form = (x) => `<div class="aform payf"><div class="two"><label class="af">Amount (NZ$)<input id="payAmt" inputmode="decimal" autocomplete="off" placeholder="${x.balanceCents > 0 ? centsText(x.balanceCents) : "250"}"></label>` +
+      `<label class="af">Day paid<input id="payOn" type="date" value="${esc(d.today)}"></label></div>` +
+      `<label class="af">Note <small>Optional, for example Bank transfer</small><input id="payNote" maxlength="80" autocomplete="off"></label>` +
+      `<div class="seg"><button type="button" class="btn" data-psave="${x.memberId}">Save payment</button><button type="button" class="btn ghost" data-pcancel="1">Cancel</button></div>` +
+      `<p class="err" id="payErr" hidden></p></div>`;
+    const card = (x) => `<div class="paycard${x.balanceCents > 0 ? "" : " done"}" id="pay${x.memberId}"><div class="tphead"><b>${esc(x.name)}</b>` +
+      (x.answer === "yes" ? (x.balanceCents === 0 ? '<span class="pill yes">Paid</span>' : "") : `<small>${x.answer === "wait" ? "Waiting list" : "Not joining"}</small>`) + "</div>" +
+      payFacts(x, ["Total", "Paid"]) +
+      (x.payments.length ? `<ul class="paylist">${x.payments.map((y) => payItem(y, true)).join("")}</ul>` : "") +
+      `<div id="pc${x.memberId}"></div>` +
+      (payOpen === x.memberId ? form(x) : `<button type="button" class="btn ghost small" data-popen="${x.memberId}">Record a payment</button>`) + "</div>";
+    const full = p.players.filter((x) => x.answer === "yes" && x.balanceCents <= 0).length, joining = p.players.filter((x) => x.answer === "yes").length;
+    const html = `<section class="panel"><h2>The tour</h2>${payFacts(p)}<p class="hint" style="margin:0">${joining ? `${full} of ${plural(joining, "player")} joining ${full === 1 ? "has" : "have"} paid in full.` : "Nobody is joining yet."}
+        ${t.costCents ? `Each player’s total is the tour’s cost, ${money(t.costCents)}.` : "Set the tour’s cost under Edit tour to give each player a total."} Members see only their own.</p></section>
+      <h2 class="tph">Each player</h2><p class="hint tphint">Still to pay first. Players pay the organisers directly; record each payment here.</p>
+      <div class="paycards">${list.map(card).join("") || '<p class="empty">Nobody is joining yet.</p>'}</div>`;
+    if (!draw("Payments", html, t.name)) return;
+    if (payOpen) { const el = document.getElementById("payAmt"); if (el) el.focus({ preventScroll: true }); }
+    const nameOf = (mid) => (p.players.find((x) => x.memberId === mid) || { name: "" }).name;
+    const again = (msg, bad) => { keepY = window.scrollY; if (msg) toast(msg, bad); router(); };
+    view.onclick = async (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.popen) { payOpen = +b.dataset.popen; return again(); }
+      if (b.dataset.pcancel) { payOpen = 0; return again(); }
+      if (b.dataset.psave) {
+        const mid = +b.dataset.psave, amount = document.getElementById("payAmt").value.trim(), err = document.getElementById("payErr");
+        const show = (m) => { err.textContent = m; err.hidden = false; };
+        if (!amount) return show("Enter the amount paid, for example 250 or 250.50.");
+        view.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
+        try {
+          const r = await api(`/tours/${t.id}/players/${mid}/payments`, "POST", { amount, paidOn: document.getElementById("payOn").value, note: document.getElementById("payNote").value });
+          const a = r.payments.players.find((x) => x.memberId === mid), paid = a.payments.reduce((m, x) => (x.id > m.id ? x : m), { id: 0 });
+          payOpen = 0;
+          again(`${money(paid.amountCents)} from ${nameOf(mid)} recorded.` + (a.balanceCents > 0 ? ` Still to pay: ${money(a.balanceCents)}.` : a.balanceCents < 0 ? ` ${money(-a.balanceCents)} is owed back.` : " Paid in full."));
+        } catch (x) { view.querySelectorAll("button, input").forEach((el) => { el.disabled = false; }); show(x.message); }
+        return;
+      }
+      if (b.dataset.pdel) {
+        const pid = +b.dataset.pdel, x = p.players.find((y) => y.payments.some((z) => z.id === pid)), pay = x.payments.find((z) => z.id === pid);
+        const box = document.getElementById("pc" + x.memberId);
+        box.innerHTML = `<div class="confirm"><p>Delete ${esc(money(pay.amountCents))} paid ${esc(shortDate(pay.paidOn))}? Only if it was recorded by mistake.</p>` +
+          '<div class="seg"><button type="button" class="btn" data-pyes="1">Delete the payment</button><button type="button" class="btn ghost" data-pno="1">Not now</button></div></div>';
+        box.querySelector("[data-pno]").onclick = (ev) => { ev.stopPropagation(); box.innerHTML = ""; };
+        box.querySelector("[data-pyes]").onclick = async (ev) => {
+          ev.stopPropagation();
+          view.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
+          try { await api(`/tours/${t.id}/payments/${pid}`, "DELETE"); again("Payment deleted."); } catch (y) { again(y.message, true); }
+        };
+        box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    };
+  }
+
   /* ---------- Edit game (organisers and the admin, from the Event screen): the bookings, the event, cancelling it,
      closing the scoring for everyone, adding players, and the groups (drag a player onto another to swap them) ---------- */
   let meNow = null; // who is signed in (signedIn())
@@ -1453,10 +2010,12 @@ nav.tabs svg { width: 28px; height: 28px; }
   // for gets a number, so a slow answer for a screen the person has left doesn't draw over the one they moved to.
   // backTo is where a screen's back link goes: Coming Up when the event was opened from there, else Home.
   const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
-    leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout };
-  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout" };
-  // The tab bar's tab for each screen: Play, the leaderboards under Leaderboard, everything else under Home
-  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", play: "play" };
+    leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
+    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay };
+  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
+    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments" };
+  // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
+  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", play: "play", tour: "tour", tours: "tour", tourform: "tour", tourplayers: "tour", tourpay: "tour" };
   function markTab(key) {
     const tab = TAB_OF[key] || "home";
     document.querySelectorAll("nav.tabs a").forEach((a) => {
@@ -1470,7 +2029,9 @@ nav.tabs svg { width: 28px; height: 28px; }
     // An event goes back to Coming Up when it was opened from there (also after its Edit game), Edit game to its event,
     // a previous round to the year of Previous Rounds it was opened from; everything else goes back Home
     const from = key === "event" ? (here === "events" ? "events" : here.startsWith("manage=") ? eventBack : null)
-      : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") ? here : null) : "home";
+      : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") ? here : null)
+      : key === "tourform" ? (arg ? "tour=" + arg : here === "tours" ? "tours" : "tour") : key === "tourplayers" || key === "tourpay" ? "tour=" + arg
+      : key === "tour" ? (here === "tours" ? "tours" : null) : "home";
     backTo = from || (here.startsWith(key + "=") ? backTo : "home");
     if (key === "event") eventBack = backTo;
     here = SCREENS[key] ? location.hash.slice(1) : "home";
