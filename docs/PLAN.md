@@ -436,3 +436,11 @@ Database: `netlify/database/migrations/0029_event_carts.sql` adds `games.max_car
 - Everyone sees who said Maybe, by name, under the players (No stays with the organisers). The tour lists say “2 maybe”, and a Maybe pill shows your answer. Organisers can set Maybe for a player too.
 
 Database: `netlify/database/migrations/0030_tour_maybe.sql` lets a tour answer be `maybe`.
+
+## Members add their own tour payments (December 2026)
+
+- On the tour, **Your payments** has **Add a payment you’ve made**: the amount, the day paid (today or earlier) and an optional note, such as Bank transfer. It shows to everyone in the tour who didn’t say No.
+- A member’s payment is marked **To check** and doesn’t count towards their balance until an organiser **confirms** it has arrived (the owner’s choice). The member can delete it while it waits; once confirmed, only organisers can. Payments organisers and the admin record, or add for themselves, count straight away, as before.
+- Organisers see **To check (N)** at the top of the Payments panel on the club page, and players with a payment to check first on the app’s Payments screen, each with Confirm and Delete (for one that never arrived).
+
+Database: `netlify/database/migrations/0031_tour_payments_to_check.sql` adds `tour_payments.confirmed` (true for those already recorded), `confirmed_by` and `confirmed_at`.

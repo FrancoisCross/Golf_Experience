@@ -1933,7 +1933,7 @@ await step("Organisers record payments: each player's Total, Total payments and 
   // A member sees only their own; someone waiting has no total, so a payment from them is owed back
   const w = expect(await mem.put(`/tours/${tripId}/me`, { answer: "yes" }), 200);
   assert.equal(w.answer, "wait"); assert.equal(w.payments, undefined, "members don't see everyone's payments");
-  assert.deepEqual(w.myPayments, { totalCents: 0, paidCents: 0, balanceCents: 0, payments: [] });
+  assert.deepEqual(w.myPayments, { totalCents: 0, paidCents: 0, checkingCents: 0, balanceCents: 0, payments: [] });
   d = expect(await pay(org, memId, { amount: "200" }), 200);
   assert.deepEqual(acct(d, memId), [0, 20000, -20000, "wait"]);
   const m = (await tourOf(mem)).myPayments;
@@ -1949,6 +1949,39 @@ await step("Organisers record payments: each player's Total, Total payments and 
   d = expect(await org.del(`/tours/${tripId}/payments/${mikePay}`), 200);
   assert.equal(acct(d, memId), undefined, "gone from the list");
   expect(await org.del(`/tours/${tripId}/payments/${mikePay}`), NOT_FOUND);
+});
+await step("A member adds their own payment: it waits for an organiser to check it", async () => {
+  const mine = (d) => d.myPayments, add = (who, b) => who.post(`/tours/${tripId}/me/payments`, b);
+  expect(await add(mem, { amount: "100" }), 400); // Mike isn't in the tour
+  expect(await mem.put(`/tours/${tripId}/me`, { answer: "maybe" }), 200);
+  for (const amount of ["", "abc", "-5"]) expect(await add(mem, { amount }), 400);
+  expect(await add(mem, { amount: "100", paidOn: nzDate(1) }), 400); // not a day still to come
+  let d = expect(await add(mem, { amount: "250", paidOn: nzDate(-1), note: "Bank transfer" }), 200);
+  assert.deepEqual([mine(d).paidCents, mine(d).checkingCents, mine(d).balanceCents], [0, 25000, 0], "it doesn't count yet");
+  assert.deepEqual(mine(d).payments.map((x) => [x.amountCents, x.paidOn, x.note, x.confirmed]), [[25000, nzDate(-1), "Bank transfer", false]]);
+  const pid = mine(d).payments[0].id;
+  let o = await tourOf(org);
+  assert.deepEqual([o.payments.toCheck, o.payments.checkingCents], [1, 25000]);
+  // Mike deletes one of his own while it waits, but nobody else's, and he can't confirm his own
+  const pid2 = mine(expect(await add(mem, { amount: "300" }), 200)).payments.find((x) => x.amountCents === 30000).id;
+  d = expect(await mem.del(`/tours/${tripId}/payments/${pid2}`), 200);
+  assert.deepEqual(mine(d).payments.map((x) => x.id), [pid]);
+  expect(await mem.del(`/tours/${tripId}/payments/${o.payments.players.find((x) => x.memberId === adminId).payments[0].id}`), FORBIDDEN);
+  expect(await mem.post(`/tours/${tripId}/payments/${pid}/confirm`), FORBIDDEN);
+  // An organiser confirms it: it counts now, and only organisers can delete it
+  o = expect(await org.post(`/tours/${tripId}/payments/${pid}/confirm`), 200);
+  assert.equal(o.payments.toCheck, 0);
+  expect(await org.post(`/tours/${tripId}/payments/${pid}/confirm`), 200); // again is fine
+  expect(await org.post(`/tours/${tripId}/payments/999999/confirm`), NOT_FOUND);
+  d = await tourOf(mem);
+  assert.deepEqual([mine(d).paidCents, mine(d).checkingCents, mine(d).balanceCents, mine(d).payments[0].confirmed], [25000, 0, -25000, true]);
+  expect(await mem.del(`/tours/${tripId}/payments/${pid}`), FORBIDDEN);
+  // An organiser's own counts straight away
+  d = expect(await add(org, { amount: "50" }), 200);
+  assert.deepEqual([mine(d).paidCents, mine(d).checkingCents], [15050, 0]);
+  const orgPay = mine(d).payments.find((x) => x.amountCents === 5000).id;
+  for (const x of [orgPay, pid]) expect(await org.del(`/tours/${tripId}/payments/${x}`), 200);
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "" }), 200);
 });
 await step("An organiser changes the tour: the courses and places to stay are replaced", async () => {
   expect(await mem.put("/tours/" + tripId, tourBody()), FORBIDDEN);

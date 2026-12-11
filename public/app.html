@@ -511,6 +511,12 @@ button.km .kp { width: 100%; }
 .paylist li > span { flex: 1; min-width: 0; }
 .paylist small { display: block; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .paysaid { margin: 10px 0 0; font-weight: 600; }
+/* Payments members added themselves, waiting for an organiser to check them (migration 0031) */
+.paylist li.tocheck { background: var(--flag-soft); margin: 0 -8px; padding: 8px; border-radius: 10px; }
+.mypay { margin-top: 12px; }
+.mypay, .mypay * { box-sizing: border-box; } /* inside the folded panel the boxes would otherwise run off the right edge */
+.flash.tocheck-note { background: var(--flag-soft); font-weight: 500; }
+.mypay .hint { font-size: 0.88rem; }
 /* A panel folded away behind its heading, with a Show / Hide button (Your payments on the tour; the club page's is the same) */
 details.fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
 details.fold > summary::-webkit-details-marker { display: none; }
@@ -1480,21 +1486,66 @@ nav.tabs svg { width: 28px; height: 28px; }
     return `<div class="facts pfacts"><div><small>${tl}</small><b>${money(a.totalCents)}</b></div><div><small>${pl}</small><b>${money(a.paidCents)}</b></div>` +
       `<div class="${bal[2]}"><small>${bal[0]}</small><b>${bal[1]}</b></div></div>`;
   };
-  const payItem = (x, del) => `<li><span><b>${money(x.amountCents)}</b><small>${esc(shortDate(x.paidOn))}${x.note ? " · " + esc(x.note) : ""}</small></span>` +
+  // A payment a member added waits for an organiser to check it (confirmed false, migration 0031): marked To check, and
+  // organisers get Confirm (ok). The club page's payLine(), kept in step.
+  const payItem = (x, del, ok) => `<li${x.confirmed === false ? ' class="tocheck"' : ""}><span><b>${money(x.amountCents)}</b>${x.confirmed === false ? ' <span class="pill ask">To check</span>' : ""}<small>${esc(shortDate(x.paidOn))}${x.note ? " · " + esc(x.note) : ""}</small></span>` +
+    (ok ? `<button type="button" class="btn small" data-pok="${x.id}">Confirm</button>` : "") +
     (del ? `<button type="button" class="btn ghost small" data-pdel="${x.id}">Delete</button>` : "") + "</li>";
+  // Your payments, with Add a payment (December 2026, the owner asked): the member's own wait for an organiser to check
+  // them before they count, and they can delete one while it waits. The club page's tourMyMoneyHtml(), kept in step.
   function tourMyMoney(d) {
-    const a = d.myPayments, joining = d.mine && d.mine.answer === "yes";
-    if (!a || (!a.paidCents && !(joining && a.totalCents))) return "";
-    const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}. Pay the organisers; they record it here.`
-      : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : "Paid in full. Thanks!";
+    const a = d.myPayments;
+    if (!a || !((d.mine && d.mine.answer !== "no") || a.payments.length)) return "";
+    const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}. Pay the organisers, then add your payment below.`
+      : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : a.totalCents ? "Paid in full. Thanks!" : "";
+    const checking = a.checkingCents ? `<p class="hint">${money(a.checkingCents)} is waiting for an organiser to check it. It counts once they’ve confirmed it.</p>` : "";
+    const form = d.mine ? `<div class="aform payf mypay"><b>Add a payment you’ve made</b><div class="two"><label class="af">Amount (NZ$)<input id="myPayAmt" inputmode="decimal" autocomplete="off" placeholder="${a.balanceCents > 0 ? centsText(a.balanceCents) : "250"}"></label>` +
+      `<label class="af">Day paid<input id="myPayOn" type="date" value="${esc(d.today)}" max="${esc(d.today)}"></label></div>` +
+      `<label class="af">Note <small>Optional, for example Bank transfer</small><input id="myPayNote" maxlength="80" autocomplete="off"></label>` +
+      `<button type="button" class="btn" data-mysave="1">Add payment</button><p class="hint" style="margin:0">An organiser checks that it has arrived before it counts.</p><p class="err" id="myPayErr" hidden></p></div>` : "";
     // Folded away until the member opens it (the owner's choice, December 2026; the club page's is the same); it stays open
     // or shut as they left it when the screen is drawn again (myMoneyOpen, kept by wireMyMoney())
     return `<div class="tgap"></div><details class="panel fold" id="myMoney"${myMoneyOpen ? " open" : ""}><summary><h2>Your payments</h2>${FOLD_BTN}</summary>${payFacts(a)}` +
-      (a.payments.length ? `<ul class="paylist">${a.payments.map((x) => payItem(x)).join("")}</ul>` : "") + `<p class="paysaid">${esc(said)}</p></details>`;
+      (a.payments.length ? `<ul class="paylist">${a.payments.map((x) => payItem(x, x.confirmed === false)).join("")}</ul>` : "") + `<div id="mpc"></div>` +
+      (said ? `<p class="paysaid">${esc(said)}</p>` : "") + checking + form + "</details>";
   }
   let myMoneyOpen = false;
   const FOLD_BTN = '<span class="fold-btn"><span class="show">Show</span><span class="hide">Hide</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
   function wireMyMoney() { const el = document.getElementById("myMoney"); if (el) el.ontoggle = () => { myMoneyOpen = el.open; }; }
+  // Your payments' Add payment, and Delete for one of your own still waiting to be checked (asks first in the panel)
+  function wireMyPay(t, d) {
+    const box = document.getElementById("myMoney");
+    if (!box) return;
+    const again = (msg, bad) => { keepY = window.scrollY; if (msg) toast(msg, bad); router(); };
+    const busy = (on) => box.querySelectorAll("button, input").forEach((el) => { el.disabled = on; });
+    box.onclick = async (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.mysave) {
+        const amount = document.getElementById("myPayAmt").value.trim(), err = document.getElementById("myPayErr");
+        const show = (m) => { err.textContent = m; err.hidden = false; };
+        if (!amount) return show("Enter the amount you paid, for example 250 or 250.50.");
+        busy(true);
+        try {
+          const r = await api(`/tours/${t.id}/me/payments`, "POST", { amount, paidOn: document.getElementById("myPayOn").value, note: document.getElementById("myPayNote").value });
+          const last = r.myPayments.payments.reduce((m, x) => (x.id > m.id ? x : m), { id: 0 });
+          again(last.confirmed ? `${money(last.amountCents)} added.` : `Thanks, ${money(last.amountCents)} added. An organiser will check it has arrived.`);
+        } catch (x) { busy(false); show(x.message); }
+        return;
+      }
+      if (b.dataset.pdel) {
+        const pid = +b.dataset.pdel, pay = d.myPayments.payments.find((x) => x.id === pid), c = document.getElementById("mpc");
+        c.innerHTML = `<div class="confirm"><p>Delete your payment of ${esc(money(pay.amountCents))}? Do this if you added it by mistake.</p>` +
+          '<div class="seg"><button type="button" class="btn" data-myes="1">Delete the payment</button><button type="button" class="btn ghost" data-mno="1">Not now</button></div></div>';
+        c.querySelector("[data-mno]").onclick = (ev) => { ev.stopPropagation(); c.innerHTML = ""; };
+        c.querySelector("[data-myes]").onclick = async (ev) => {
+          ev.stopPropagation();
+          busy(true);
+          try { await api(`/tours/${t.id}/payments/${pid}`, "DELETE"); again("Payment deleted."); } catch (y) { again(y.message, true); }
+        };
+      }
+    };
+  }
   const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>';
   const EDIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
   async function showTour(draw, id) {
@@ -1531,6 +1582,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       '<div class="tgap"></div>' + tourTeams(d) + '<div class="tgap"></div>' + tourPlayers(d) + '<a class="big-btn tours-all" href="#tours">All tours</a>';
     if (!draw(t.name, body, tourWhen(t))) return;
     wireMyMoney();
+    wireMyPay(t, d);
     const box = document.getElementById("tbook");
     if (!box) return;
     const send = async (b, msg) => {
@@ -1795,7 +1847,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   async function showTourPay(draw, id) {
     if (!isOrganiser()) { draw("Payments", '<section class="panel"><p style="margin:0">Only organisers and the admin record payments.</p></section>'); return; }
     const d = await api("/tours/" + encodeURIComponent(id)), t = d.tour, p = d.payments;
-    const list = p.players.slice().sort((a, b) => (a.balanceCents > 0 ? 0 : 1) - (b.balanceCents > 0 ? 0 : 1) || a.name.localeCompare(b.name));
+    // Anyone with a payment to check first, then still to pay, then by name
+    const list = p.players.slice().sort((a, b) => (b.checkingCents ? 1 : 0) - (a.checkingCents ? 1 : 0) || (a.balanceCents > 0 ? 0 : 1) - (b.balanceCents > 0 ? 0 : 1) || a.name.localeCompare(b.name));
     const form = (x) => `<div class="aform payf"><div class="two"><label class="af">Amount (NZ$)<input id="payAmt" inputmode="decimal" autocomplete="off" placeholder="${x.balanceCents > 0 ? centsText(x.balanceCents) : "250"}"></label>` +
       `<label class="af">Day paid<input id="payOn" type="date" value="${esc(d.today)}"></label></div>` +
       `<label class="af">Note <small>Optional, for example Bank transfer</small><input id="payNote" maxlength="80" autocomplete="off"></label>` +
@@ -1804,13 +1857,14 @@ nav.tabs svg { width: 28px; height: 28px; }
     const card = (x) => `<div class="paycard${x.balanceCents > 0 ? "" : " done"}" id="pay${x.memberId}"><div class="tphead"><b>${esc(x.name)}</b>` +
       (x.answer === "yes" ? (x.balanceCents === 0 ? '<span class="pill yes">Paid</span>' : "") : `<small>${x.answer === "wait" ? "Waiting list" : x.answer === "maybe" ? "Maybe" : "Not joining"}</small>`) + "</div>" +
       payFacts(x, ["Total", "Paid"]) +
-      (x.payments.length ? `<ul class="paylist">${x.payments.map((y) => payItem(y, true)).join("")}</ul>` : "") +
+      (x.payments.length ? `<ul class="paylist">${x.payments.map((y) => payItem(y, true, y.confirmed === false)).join("")}</ul>` : "") +
       `<div id="pc${x.memberId}"></div>` +
       (payOpen === x.memberId ? form(x) : `<button type="button" class="btn ghost small" data-popen="${x.memberId}">Record a payment</button>`) + "</div>";
     const full = p.players.filter((x) => x.answer === "yes" && x.balanceCents <= 0).length, joining = p.players.filter((x) => x.answer === "yes").length;
     const html = `<section class="panel"><h2>The tour</h2>${payFacts(p)}<p class="hint" style="margin:0">${joining ? `${full} of ${plural(joining, "player")} joining ${full === 1 ? "has" : "have"} paid in full.` : "Nobody is joining yet."}
         ${t.costCents ? `Each player’s total is the tour’s cost, ${money(t.costCents)}.` : "Set the tour’s cost under Edit tour to give each player a total."} Members see only their own.</p></section>
-      <h2 class="tph">Each player</h2><p class="hint tphint">Still to pay first. Players pay the organisers directly; record each payment here.</p>
+      ${p.toCheck ? `<p class="flash tocheck-note" role="status">${plural(p.toCheck, "payment")} added by members ${p.toCheck === 1 ? "is" : "are"} waiting for you to check (${money(p.checkingCents)}). Confirm each once you’ve seen it arrive; delete one that never arrived.</p>` : ""}
+      <h2 class="tph">Each player</h2><p class="hint tphint">To check first, then still to pay. Players pay the organisers directly; record each payment here, or confirm the ones members add.</p>
       <div class="paycards">${list.map(card).join("") || '<p class="empty">Nobody is joining yet.</p>'}</div>`;
     if (!draw("Payments", html, t.name)) return;
     if (payOpen) { const el = document.getElementById("payAmt"); if (el) el.focus({ preventScroll: true }); }
@@ -1819,6 +1873,12 @@ nav.tabs svg { width: 28px; height: 28px; }
     view.onclick = async (e) => {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
+      if (b.dataset.pok) {
+        const pid = +b.dataset.pok, x = p.players.find((y) => y.payments.some((z) => z.id === pid)), pay = x.payments.find((z) => z.id === pid);
+        view.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
+        try { await api(`/tours/${t.id}/payments/${pid}/confirm`, "POST"); again(`${money(pay.amountCents)} from ${x.name} confirmed.`); } catch (y) { again(y.message, true); }
+        return;
+      }
       if (b.dataset.popen) { payOpen = +b.dataset.popen; return again(); }
       if (b.dataset.pcancel) { payOpen = 0; return again(); }
       if (b.dataset.psave) {
