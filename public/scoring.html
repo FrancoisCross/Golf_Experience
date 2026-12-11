@@ -2113,8 +2113,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // state.synced is the scores as the club last sent them: a score that differs from it was changed on this phone and
   // is still to send. A score changed on another phone comes in, unless this phone changed the same hole meanwhile.
   // Only scores this phone may enter are sent (its own group for a member, not closed rounds), and only for players
-  // in its line-up. SYNC_EVERY: how often an open screen asks the club for the other phones' scores.
-  var SYNC_EVERY = 15000, syncBusy = false, syncAgain = false, syncTimer = null, syncState = { ok: null, at: null, signin: false };
+  // in its line-up. SYNC_EVERY: how often an open screen asks the club for the other phones' scores (a minute: each
+  // ask uses some of the club's Netlify allowance; a score entered here is still sent straight away, by syncSoon).
+  var SYNC_EVERY = 60000, syncBusy = false, syncAgain = false, syncTimer = null, syncState = { ok: null, at: null, signin: false };
   var scoreKeyOk = function (k) { return clubKey(k) || /^T\d{1,2}[AB]$/.test(k); };
   // The players (keys) in any of the score sets given
   function keysIn() { var out = []; for (var i = 0; i < arguments.length; i++) Object.keys(arguments[i] || {}).forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); }); return out; }
@@ -2156,6 +2157,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       if (!state.club || state.club.id !== gameId) return; // another game was loaded meanwhile
       var r = mergedScores(d.scores || {}, state.scores, sent);
       state.scores = r.scores; state.synced = r.base;
+      // Closed for everyone (or made active again) on the club page since the game was loaded: the close box says so,
+      // and the phone stops asking every minute until it's active again
+      if (typeof d.roundClosed === "boolean" && d.roundClosed !== !!state.club.roundClosed) { state.club.roundClosed = d.roundClosed; r.changed = true; }
       if (anyScores() && !state.locked) { state.locked = true; state.lockedAt = new Date().toISOString(); }
       save();
       syncState = { ok: true, at: new Date(), signin: false };
@@ -2187,13 +2191,16 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     el.innerHTML = syncState.ok === false
       ? (syncState.signin ? 'You’re not signed in, so the scores aren’t shared with the other phones. Sign in on the <a href="./">club page</a>, then come back.'
         : "Can’t reach the club: the scores are kept on this phone" + (waiting ? " and sent when it’s back" : "") + ".")
+      : syncState.ok && state.club.roundClosed ? "The round is closed for everyone: these are the final scores."
       : syncState.ok ? "Scores shared with the other phones · updated " + esc(when) + (waiting ? " · sending…" : "")
       : "Getting the scores from the other phones…";
     foot.innerHTML = el.innerHTML;
   }
-  // While a club game's screen is open, ask the club now and then; not once the game is two days past
+  // While a club game's screen is open, ask the club now and then; not once the round is closed for everyone (nothing
+  // can change: opening the app again still asks once, so a round made active again is noticed), nor once the game
+  // is two days past
   setInterval(function () {
-    if (!state.club || testing || document.hidden) return;
+    if (!state.club || testing || document.hidden || state.club.roundClosed) return;
     var d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
     if (state.club.date && shiftDate(state.club.date, 1) < today) return;
     if (["scores", "totals", "stableford", "game", ""].indexOf(location.hash.slice(1)) >= 0) syncScores();

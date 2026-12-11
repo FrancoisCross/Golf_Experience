@@ -179,7 +179,7 @@ In `netlify/database/migrations/0002_games_and_bookings.sql`:
 - **Open in the scoring app** (for members playing, and organisers) opens `scoring.html?game=ID`. The scoring app reads the line-up and fills in its players: name, Handicap Index, tee, team and match, with the game's format.
 - Players keep the same id each time (`m12` for member 12, `g3` for guest 3). Loading the same game again after scoring has started keeps the scores. Loading a different game clears them, after asking.
 - Players not yet in a match are left out and listed. The phone opens at its owner's match.
-- Part 2 (December 2026): each phone keeps its scores and shares them through the club server. A phone sends the scores entered on it a moment after they're entered and gets every score in the game back; an open screen asks again every 15 seconds. A player who opens the game later, on another phone, gets the scores already entered. Members change scores only in their own group, and closed rounds don't change. Without a connection, scores stay on the phone and go when it's back.
+- Part 2 (December 2026): each phone keeps its scores and shares them through the club server. A phone sends the scores entered on it a moment after they're entered and gets every score in the game back; an open screen asks again every minute (every 15 seconds until December 2026: a minute uses fewer of the club's Netlify credits), and stops once the round is closed for everyone. A player who opens the game later, on another phone, gets the scores already entered. Members change scores only in their own group, and closed rounds don't change. Without a connection, scores stay on the phone and go when it's back.
 
 ### Who sees handicaps
 Handicap Indexes and tees are shared with the other players in a game you play, because the scoring needs them. Phone numbers and emails stay with the organisers. The invite page and My details say so.
@@ -418,3 +418,21 @@ Database: `netlify/database/migrations/0012_password_reset.sql` lets the `tokens
 - **New details:** each member can have a suburb, a company and a title (for example their job title), all optional. Organisers fill them in on Members (adding or editing a member, or from a spreadsheet with Suburb, Company and Title columns); members fill in their own on My details or when they join. Like the phone, only organisers and the member see them; the members list shows them.
 - **No usual tee:** members no longer choose a usual tee. A player plays off the tee chosen for them in the line-up, else the event's tee, else the course's usual tee (Tee 59 at Wainui). The old usual tees stay in the database, unused, because database changes only ever add.
 - **Header:** the club page's header no longer says "Playing at Wainui".
+
+## Number of carts (December 2026)
+
+- **Number of carts available** (on the New event and Edit event form, optional): how many carts the event has. Members playing with a cart and guests with one take a cart. The event page shows **Carts taken** ("3 of 4"), and the events lists "3 of 4 carts".
+- **When they’re all taken:** a member can’t tick "I need a cart"; they see "All 4 carts are taken. Ask an organiser if you need one." Someone who already has a cart keeps it. Organisers can still give anyone a cart, even over the number.
+
+Database: `netlify/database/migrations/0029_event_carts.sql` adds `games.max_carts` (0 to 200, empty for no limit).
+
+## Tours among the events (December 2026)
+
+- A golf tour shows in the club page's **Coming up** list and **year calendar**, and in the phone app's **Coming Up**, in date order with the events, with a Golf tour tag, its dates, how many are joining and your answer. In the calendar it shows in each month it's on. Tapping it opens the tour's page, whose back link goes back to where it was opened from. The tour itself is unchanged.
+
+## Maybe on the golf tour (December 2026)
+
+- A member answers a tour **Yes, I’m joining**, **Maybe** or **No, not this time**: three buttons side by side on the club page and in the phone app. Maybe is for someone who isn’t sure yet: like No, it takes no spot, puts them in no team and gives them nothing to pay, and someone on the waiting list who says Maybe leaves it. Maybe can be said until the tour starts; after that only No.
+- Everyone sees who said Maybe, by name, under the players (No stays with the organisers). The tour lists say “2 maybe”, and a Maybe pill shows your answer. Organisers can set Maybe for a player too.
+
+Database: `netlify/database/migrations/0030_tour_maybe.sql` lets a tour answer be `maybe`.

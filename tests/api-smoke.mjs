@@ -703,6 +703,33 @@ await step("Two members saying Yes at the same moment for the last spot: one get
   assert.equal(expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes" }), 200).answer, "wait");
   expect(await delGame(g.id), 200);
 });
+await step("An event can have a number of carts: once they're taken, members can't ask for one, but organisers can give one", async () => {
+  for (const bad of ["-1", "201", "abc", "1.5"]) expect(await org.post("/games", { playDate: nzDate(12), format: "stableford", maxCarts: bad }), 400);
+  const g = expect(await org.post("/games", { name: "Carts", playDate: nzDate(12), format: "stableford", maxCarts: "2" }), 200).game;
+  assert.equal(g.maxCarts, 2);
+  // A guest's cart counts; one member gets the last cart, the next can't, but can still play without one
+  expect(await org.post(`/games/${g.id}/guests`, { name: "Cart guest", cart: true }), 200);
+  expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 200);
+  let d = expect(await mem.get("/games/" + g.id), 200);
+  assert.deepEqual(d.carts, { max: 2, taken: 2, left: 0 });
+  assert.match(expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 400).error, /All 2 carts/);
+  expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes" }), 200);
+  // Someone who already has a cart keeps it when they change their booking
+  expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 200);
+  // Organisers can give a cart over the number
+  expect(await org.put(`/games/${g.id}/bookings/${memId}`, { cart: true }), 200);
+  d = expect(await mem.get("/games/" + g.id), 200);
+  assert.deepEqual([d.carts, d.mine.cart], [{ max: 2, taken: 3, left: 0 }, true]);
+  assert.deepEqual(expect(await mem.get("/games"), 200).games.find((x) => x.id === g.id).maxCarts, 2);
+  // A cart given back frees it; empty means no limit; left out keeps it
+  expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes", cart: false }), 200);
+  expect(await org.put(`/games/${g.id}/bookings/${memId}`, { cart: false }), 200);
+  expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 200);
+  assert.equal(expect(await org.patch("/games/" + g.id, { notes: "Carts at the shop" }), 200).game.maxCarts, 2, "left out keeps it");
+  assert.equal(expect(await org.patch("/games/" + g.id, { maxCarts: "" }), 200).game.maxCarts, null);
+  assert.deepEqual(expect(await mem.get("/games/" + g.id), 200).carts, { max: null, taken: 2, left: null });
+  expect(await delGame(g.id), 200);
+});
 // Everyone's place after a draw: members playing and guests, with their cart
 async function placesIn(gid) {
   const d = expect(await org.get("/games/" + gid), 200);
@@ -1106,6 +1133,7 @@ await step("Scores are shared between the phones in a game: each sends its chang
   // Mike scores his group; Fran is in another group, so his score for her is left out
   let d = expect(await send(mem, [{ key: M, hole: 1, score: "4" }, { key: O, hole: 1, score: "5" }, { key: F, hole: 1, score: "3" }, { key: "T1A", hole: 1, score: "6" }, { key: "T2A", hole: 1, score: "6" }]), 200);
   assert.deepEqual([d.saved, d.refused], [3, 2]);
+  assert.equal(d.roundClosed, false, "the round is still being played");
   // Another phone (the organiser's) sees them, and adds Fran's
   d = expect(await send(org, [{ key: F, hole: 1, score: "3" }, { key: F, hole: 2, score: "12" }]), 200);
   assert.deepEqual([d.scores[M][0], d.scores[O][0], d.scores.T1A[0], d.scores[F].slice(0, 3)], ["4", "5", "6", ["3", "12", ""]]);
@@ -1119,9 +1147,11 @@ await step("Scores are shared between the phones in a game: each sends its chang
   assert.equal(expect(await send(mem, [{ key: M, hole: 2, score: "4" }]), 200).refused, 1);
   expect(await org.post(`/games/${gid}/close-round`), 200);
   d = expect(await send(org, [{ key: F, hole: 3, score: "4" }]), 200);
-  assert.deepEqual([d.refused, d.scores[F][2]], [1, ""]);
+  assert.deepEqual([d.refused, d.scores[F][2], d.roundClosed], [1, "", true], "closed for everyone: the phones stop asking");
+  assert.equal(expect(await mem.get(`/games/${gid}/scores`), 200).roundClosed, true);
   // Someone who isn't playing can't see or send them
   expect(await org.post(`/games/${gid}/reopen-round`), 200);
+  assert.equal(expect(await send(org, []), 200).roundClosed, false, "made active again: the phones ask again");
   expect(await org.put(`/games/${gid}/bookings/${memId}`, { answer: "no" }), 200);
   expect(await send(mem, []), FORBIDDEN);
   expect(await delGame(gid), 200);
@@ -1799,7 +1829,7 @@ const tourIndexes = new Map(expect(await org.get("/members"), 200).members.map((
 await step("Members join, with last year's team; once it's full, Yes goes on the waiting list", async () => {
   for (const [id, index] of [[orgId, "10"], [adminId, "+1.5"], [memId, "16"]]) expect(await admin.patch("/members/" + id, { handicapIndex: index }), 200);
   expect(await mem.put(`/tours/${tripId}/me`, { lastTeam: "blue" }), 400); // answer first
-  expect(await mem.put(`/tours/${tripId}/me`, { answer: "maybe" }), 400);
+  expect(await mem.put(`/tours/${tripId}/me`, { answer: "perhaps" }), 400);
   expect(await mem.put(`/tours/${tripId}/me`, { answer: "yes", lastTeam: "green" }), 400);
   assert.equal(expect(await mem.put(`/tours/${tripId}/me`, { answer: "yes", lastTeam: "blue" }), 200).answer, "yes");
   assert.equal(expect(await org.put(`/tours/${tripId}/me`, { answer: "yes" }), 200).answer, "yes");
@@ -1864,6 +1894,26 @@ await step("Someone who isn't joining has no team or role", async () => {
   expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "" }), 200);
   assert.equal((await tourOf(mem)).mine, null);
 });
+await step("A member can say Maybe: no spot, team or role, nothing to pay, and everyone sees who", async () => {
+  let d = expect(await mem.put(`/tours/${tripId}/me`, { answer: "maybe", lastTeam: "blue" }), 200);
+  assert.deepEqual([d.answer, d.mine.answer, d.mine.team, d.mine.lastTeam, d.mine.waitingPlace], ["maybe", "maybe", "", "blue", null]);
+  assert.deepEqual([d.players.map((p) => p.name), d.waiting, d.spots.taken], [["Fran", "Olivia"], [], 2], "a Maybe takes no spot");
+  assert.deepEqual(d.maybe.map((p) => [p.name, p.me]), [["Mike", true]], "members see who said Maybe");
+  assert.equal(d.myPayments.totalCents, 0, "nothing to pay");
+  assert.equal(expect(await mem.put(`/tours/${tripId}/me`, { answer: "maybe" }), 200).answer, "maybe", "again is fine");
+  const list = expect(await mem.get("/tours"), 200).tours[0];
+  assert.deepEqual([list.yesCount, list.waitCount, list.maybeCount, list.mine.answer], [2, 0, 1, "maybe"]);
+  assert.deepEqual(expect(await org.get("/tours/" + tripId), 200).notJoining, [], "a Maybe isn't a No");
+  // Organisers can set Maybe too, but a Maybe has no team
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "maybe", team: "blue" }), 400);
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "perhaps" }), 400);
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "wait" }), 200);
+  d = expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "maybe" }), 200);
+  assert.deepEqual([d.waiting, d.maybe.map((p) => p.name)], [[], ["Mike"]]);
+  // From Maybe to Yes when the tour is full: the waiting list
+  assert.equal(expect(await mem.put(`/tours/${tripId}/me`, { answer: "yes" }), 200).answer, "wait");
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "" }), 200);
+});
 await step("Organisers record payments: each player's Total, Total payments and Balance outstanding", async () => {
   const pay = (who, mid, b) => who.post(`/tours/${tripId}/players/${mid}/payments`, b);
   const acct = (d, mid) => { const p = d.payments.players.find((x) => x.memberId === mid); return p && [p.totalCents, p.paidCents, p.balanceCents, p.answer]; };
@@ -1911,6 +1961,7 @@ await step("An organiser changes the tour: the courses and places to stay are re
 await step("Once the tour starts, members can't join here, but can still say they're not joining", async () => {
   const s = expect(await org.post("/tours", tourBody({ name: "On now", startDate: nzDate(-1), endDate: nzDate(1), courses: [], stays: [], maxPlayers: "" })), 200).tour.id;
   expect(await mem.put(`/tours/${s}/me`, { answer: "yes" }), 400);
+  expect(await mem.put(`/tours/${s}/me`, { answer: "maybe" }), 400); // too late for Maybe
   assert.equal(expect(await mem.put(`/tours/${s}/me`, { answer: "no" }), 200).answer, "no");
   const over = expect(await org.post("/tours", tourBody({ name: "Over", startDate: nzDate(-5), endDate: nzDate(-2), courses: [], stays: [] })), 200).tour.id;
   expect(await mem.put(`/tours/${over}/me`, { answer: "no" }), 400);

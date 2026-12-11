@@ -215,7 +215,21 @@ label.check input { width: 22px; height: 22px; }
 .seg button[aria-pressed="true"][data-ans="yes"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 .seg button[aria-pressed="true"][data-ans="no"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .seg button.waiting[aria-pressed="true"] { background: var(--flag-soft); color: var(--ink); border-color: var(--flag); }
+/* The golf tour's Yes, Maybe and No: always three side by side, even on a phone */
+.seg.tans { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seg.tans button { padding: 4px 8px; line-height: 1.2; }
+.seg button[aria-pressed="true"][data-ans="maybe"] { background: var(--flag-soft); color: var(--ink); border-color: var(--flag); }
 .owe { font-weight: 600; margin: 12px 0 0; }
+/* A panel folded away behind its heading, with a Show / Hide button (Your payments on a tour; the app's is the same) */
+details.fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h3 { margin: 0; }
+details.fold[open] > summary { margin-bottom: 12px; }
+.fold-btn { display: inline-flex; align-items: center; gap: 4px; flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-weight: 600; font-size: 0.9rem; color: var(--green); background: var(--surface); }
+.fold-btn svg { width: 16px; height: 16px; transition: transform 0.15s; }
+.fold-btn .hide, details.fold[open] .fold-btn .show { display: none; }
+details.fold[open] .fold-btn .hide { display: inline; }
+details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 .names { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .names li { background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
 .names small { color: var(--muted); }
@@ -1109,7 +1123,9 @@ fieldset.lock:disabled { opacity: 0.7; }
     return "";
   }
   // Players in a game: "12 of 24" when it has a number of players, otherwise "12"
-  const playingText = (g) => String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
+  // Carts in the events list: ", 2 carts", or ", 2 of 4 carts" when the event has a number of carts (the app's is the same)
+  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts, "cart")}` : g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "");
+  const playingText = (g) =>String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
   // Would a new Yes go on the waiting list? When the game is full, or others are already waiting
   const joinsWaiting = (g) => !!g.maxPlayers && (g.yesCount + g.guestCount >= g.maxPlayers || g.waitCount > 0);
   function yesButton(answer, toWaitingList, notYet) {
@@ -1146,7 +1162,7 @@ fieldset.lock:disabled { opacity: 0.7; }
   function gameCard(g, today) {
     const d = dateOf(g.playDate), past = g.playDate < today, pill = gamePill(g, today);
     const line2 = [g.name ? formatName(g) : "", fmtTime(g.teeTime), g.course, priceText(g)].filter(Boolean).join(" · ");
-    const line3 = `${playingText(g)} playing` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "") + (g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "") +
+    const line3 = `${playingText(g)} playing` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "") + cartsText(g) +
       (g.waitCount ? `, ${g.waitCount} waiting` : "") + (g.status === "closed" && !past ? ", bookings closed" : "");
     return `<a class="gcard${past ? " past" : ""}${g.status === "cancelled" ? " cancelled" : ""}" href="#game=${g.id}">
       <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
@@ -1169,24 +1185,41 @@ fieldset.lock:disabled { opacity: 0.7; }
     return `<section class="nextcard" aria-labelledby="next-h">
       <p class="eyebrow">${g.playDate === today ? "Today’s event" : "Next event"}${kindTag(g)}</p>
       <h2 id="next-h"><a href="#game=${g.id}">${esc(title)}</a></h2>
-      <div class="facts">${fact("Date", when)}${fact("First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}</div>
+      <div class="facts">${fact("Date", when)}${fact("First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}${g.maxCarts !== null && g.maxCarts !== undefined ? fact("Carts taken", `${g.cartCount} of ${g.maxCarts}`) : ""}</div>
       ${more ? `<p class="small">${esc(more)}</p>` : ""}${answer}
       <a class="more" href="#game=${g.id}">Who’s playing and the event’s details ›</a>
     </section>`;
   }
 
+  // A golf tour among the events (Coming up and the year calendar): its own card, opening the tour (#tour=ID).
+  // The phone app's Coming Up does the same (tourCard()): keep them in step.
+  function tourCard(t, today) {
+    const d = dateOf(t.startDate);
+    return `<a class="gcard${t.endDate < today ? " past" : ""}" href="#tour=${t.id}">
+      <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
+      <div class="gmain"><b>${esc(t.name)}<span class="tag tour">Golf tour</span></b><small>${esc(tourWhen(t))}</small>
+      <small>${esc(tourCount(t.yesCount, t.maxPlayers))} joining${t.waitCount ? `, ${t.waitCount} waiting` : ""}${t.maybeCount ? `, ${t.maybeCount} maybe` : ""}</small></div>
+      <div class="gme">${tourPill(t, today)}</div></a>`;
+  }
+  // The tours, for the events list and the calendar: none when they can't be read (the events still show)
+  const toursOrNone = () => api("GET", "/tours").then((r) => r.tours, (e) => { if (e.stale || e.status === 401) throw e; return []; });
+
   async function showGames() {
-    const { today, games } = await api("GET", "/games");
+    const [{ today, games }, tours] = await Promise.all([api("GET", "/games"), toursOrNone()]);
     backTo = "games";
     // A round an organiser has closed for everyone is a previous round: it's under Previous rounds, not here
     const live = games.filter((g) => !g.roundClosed);
     const up = live.filter((g) => g.playDate >= today), past = live.filter((g) => g.playDate < today).reverse();
-    const next = up.find((g) => g.status !== "cancelled"), rest = up.filter((g) => g !== next);
+    const next = up.find((g) => g.status !== "cancelled");
+    // Coming up: the other events and the tours not over yet, by date (a tour by its first day)
+    const rest = up.filter((g) => g !== next).map((g) => ({ at: g.playDate, html: gameCard(g, today) }))
+      .concat(tours.filter((t) => t.endDate >= today).map((t) => ({ at: t.startDate, html: tourCard(t, today) })))
+      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((x) => x.html);
     const list = (a) => `<div class="glist">${a.map((g) => gameCard(g, today)).join("")}</div>`;
     render((next ? nextCard(next, today) : "") +
       `<div class="head-row"><h2 class="section-h">${next ? "Coming up" : "Events"}</h2><div class="actions"><a class="btn" href="#year">Year calendar</a><a class="btn" href="#knockouts">Match play knockout</a><a class="btn" href="#tours">Golf tour</a><a class="btn" href="#courses">Courses</a>` +
         `${isOrg() ? '<a class="btn btn-primary" href="#newgame">New event</a>' : ""}</div></div>` +
-      (rest.length ? list(rest)
+      (rest.length ? `<div class="glist">${rest.join("")}</div>`
         : `<p class="empty">${next ? "Nothing else coming up yet." : "No events coming up yet."}${isOrg() ? " Press New event to add one." : " They’ll show here when an organiser adds one."}</p>`) +
       (past.length ? '<h2 class="section-h" style="margin-top:22px">Recent events</h2>' + list(past) : "") +
       '<p class="hint">Once an organiser closes an event’s round, it moves to <a href="#rounds">Previous rounds</a>. Every event is in the <a href="#year">year calendar</a>.</p>', "games");
@@ -1231,28 +1264,46 @@ fieldset.lock:disabled { opacity: 0.7; }
     return dayRow(g, "weekday", `<small>${esc(facts)}</small>${gamePill(g, today)}`, (past ? " past" : "") + (g.status === "cancelled" ? " cancelled" : ""));
   }
 
+  // A golf tour in the year calendar: in each month it's on, opening the tour. Its day is its first day, or the 1st in a
+  // month it carries on into.
+  function tourYearRow(t, key, today) {
+    const day = t.startDate.startsWith(key) ? t.startDate : key + "-01", d = dateOf(day);
+    const facts = `${tourWhen(t)} · ${tourCount(t.yesCount, t.maxPlayers)} joining` + (t.waitCount ? `, ${t.waitCount} waiting` : "") + (t.maybeCount ? `, ${t.maybeCount} maybe` : "");
+    return `<a class="yrow${t.endDate < today ? " past" : ""}" href="#tour=${t.id}"><span class="yday"><b>${d.getDate()}</b>` +
+      `<small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small></span><span class="ymain"><b>${esc(t.name)}<span class="tag tour">Golf tour</span></b>` +
+      `<small>${esc(facts)}</small>${tourPill(t, today)}</span></a>`;
+  }
+
   async function showYear(y) {
-    const { today, games } = await api("GET", "/games?year=" + y);
+    const [{ today, games }, allTours] = await Promise.all([api("GET", "/games?year=" + y), toursOrNone()]);
     backTo = "year=" + y;
     const thisYear = +today.slice(0, 4), thisMonth = today.slice(0, 7);
+    const tours = allTours.filter((t) => t.startDate <= `${y}-12-31` && t.endDate >= `${y}-01-01`).reverse(); // the year's, first first
     const live = games.filter((g) => g.status !== "cancelled"), played = live.filter((g) => g.playDate < today).length;
     const cancelled = games.length - live.length, coming = live.length - played;
-    const summary = games.length ? [plural(live.length, "event"), played ? `${played} played` : "", coming ? `${coming} coming up` : "",
-      cancelled ? `${cancelled} cancelled` : ""].filter(Boolean).join(" · ") : `No events in ${y} yet.` + (isOrg() ? " Press New event to add one." : "");
+    const summary = games.length || tours.length ? [games.length ? plural(live.length, "event") : "", played ? `${played} played` : "", coming ? `${coming} coming up` : "",
+      cancelled ? `${cancelled} cancelled` : "", tours.length ? plural(tours.length, "golf tour") : ""].filter(Boolean).join(" · ")
+      : `No events in ${y} yet.` + (isOrg() ? " Press New event to add one." : "");
     let months = "";
     for (let i = 0; i < 12; i++) {
       const key = `${y}-${String(i + 1).padStart(2, "0")}`, list = games.filter((g) => g.playDate.startsWith(key));
+      const monthTours = tours.filter((t) => t.startDate.slice(0, 7) <= key && t.endDate.slice(0, 7) >= key);
+      // Events and tours by day
+      const rows = list.map((g) => ({ at: g.playDate, html: yearRow(g, today) }))
+        .concat(monthTours.map((t) => ({ at: t.startDate.startsWith(key) ? t.startDate : key + "-01", html: tourYearRow(t, key, today) })))
+        .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+      const count = [list.length ? plural(list.length, "event") : "", monthTours.length ? plural(monthTours.length, "tour") : ""].filter(Boolean).join(", ");
       const when = key < thisMonth ? " past" : key === thisMonth ? " now" : "";
       months += `<section class="month${when}"><h3>${new Date(y, i, 15).toLocaleDateString("en-NZ", { month: "long" })}` +
-        `${list.length ? `<span class="count">${plural(list.length, "event")}</span>` : ""}</h3>` +
-        (list.length ? list.map((g) => yearRow(g, today)).join("") : '<p class="empty">No events</p>') + "</section>";
+        `${count ? `<span class="count">${count}</span>` : ""}</h3>` +
+        (rows.length ? rows.map((r) => r.html).join("") : '<p class="empty">No events</p>') + "</section>";
     }
     const nav = yearNav("year", y, thisYear);
     render(`<a class="back" href="#games">‹ All events</a>
       <div class="head-row"><h2 class="section-h">${y} calendar</h2><div class="actions">${nav}${isOrg() ? '<a class="btn btn-primary" href="#newgame">New event</a>' : ""}</div></div>
       <p class="count" style="margin:0">${esc(summary)}</p>
       <div class="months">${months}</div>
-      <p class="hint">Tap an event to see who’s playing${isOrg() ? " or to change it" : " and give your answer"}.</p>`, "games");
+      <p class="hint">Tap an event to see who’s playing${isOrg() ? " or to change it" : " and give your answer"}, or a golf tour to see the tour.</p>`, "games");
   }
 
   /* ---------- Leaderboard: the club champs and each game's winners ---------- */
@@ -1743,7 +1794,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       members.filter((r) => r.answer !== "yes").map(memberRow).join("");
     return `<section class="panel"><h3>Bookings and money</h3>
       <div class="totals"><div><small>Playing${t.guests ? ` (${t.guests} ${t.guests === 1 ? "guest" : "guests"})` : ""}</small><b>${t.yes + t.guests}</b></div><div><small>Not playing</small><b>${t.no}</b></div>
-        ${t.waiting ? `<div><small>Waiting list</small><b>${t.waiting}</b></div>` : ""}<div><small>No answer</small><b>${t.noAnswer}</b></div><div><small>Carts</small><b>${t.carts}</b></div>
+        ${t.waiting ? `<div><small>Waiting list</small><b>${t.waiting}</b></div>` : ""}<div><small>No answer</small><b>${t.noAnswer}</b></div><div><small>Carts</small><b>${t.carts}${d.game.maxCarts !== null && d.game.maxCarts !== undefined ? ` of ${d.game.maxCarts}` : ""}</b></div>
         <div><small>Owed</small><b>${money(t.owedCents)}</b></div><div><small>Still to collect</small><b>${money(t.owedCents - t.paidCents)}</b></div></div>
       <fieldset class="lock"${d.game.roundClosed ? " disabled" : ""}><div class="scroll"><table class="bk"><thead><tr><th>Player</th><th>Playing?</th><th class="c">Cart</th><th>Owes</th><th class="c">Paid</th></tr></thead><tbody>${rows}</tbody></table></div></fieldset>
       <p class="hint">${d.game.roundClosed ? "The round is closed, so answers, carts and payments can’t change until it’s made active again."
@@ -2189,6 +2240,9 @@ fieldset.lock:disabled { opacity: 0.7; }
     // your own answer change once your round is closed.
     const g = d.game, mine = d.mine, past = g.playDate < d.today, done = past || g.roundClosed;
     const open = g.status === "open" && !done && !answerLocked({ ...g, mine }), sp = d.spots;
+    // Carts (an event's number of carts, migration 0029): once all are taken, a member can't ask for one (the phone app's
+    // booking panel does the same: keep them in step)
+    const cs = d.carts || { max: null, taken: 0, left: null }, noCart = cs.max !== null && cs.left === 0;
     const where = (g.teeTime ? fmtTime(g.teeTime) + " at " : "") + g.course;
     // A new Yes goes on the waiting list when the game is full, or others are already waiting
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
@@ -2202,7 +2256,8 @@ fieldset.lock:disabled { opacity: 0.7; }
         : `<h2>${esc(longDate(g.playDate))}${kindTag(g)}</h2><p class="big">${esc(where)}</p>`}
         <p>${esc(formatName(g))}${allowOf(g) !== null ? ", " + allowOf(g) + "% handicap" : ""}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
         ${g.status === "cancelled" ? "" : `<div class="facts" style="margin:0 0 12px"><div><small>Playing</small><b>${sp.taken}${sp.max ? ` of ${sp.max}` : ""}</b></div>` +
-          (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") + "</div>"}
+          (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") +
+          (cs.max !== null ? `<div><small>Carts taken</small><b>${cs.taken} of ${cs.max}</b></div>` : "") + "</div>"}
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
         ${g.major ? `<p class="hint">A Major: places earn points from the Major column of the points table.</p>` : ""}
         ${g.tour ? `<p class="hint">Golf tour: this event doesn’t count for the club champs.</p>` : ""}
@@ -2221,7 +2276,8 @@ fieldset.lock:disabled { opacity: 0.7; }
         html += `<div class="seg" role="group" aria-label="Are you playing?">
           ${yesButton(mine && mine.answer, toWaitingList, notYet)}
           <button type="button" data-ans="no" aria-pressed="${!!(mine && mine.answer === "no")}">No, not this time</button></div>`;
-        if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>`;
+        if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart && !mine.cart ? " disabled" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>` +
+          (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.max} carts are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
         if (mine && mine.answer === "wait") {
           // The first person waiting can take a free spot themselves
           const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
@@ -2440,7 +2496,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     if (!isOrg()) return go("games");
     const [g, { courses }] = await Promise.all([
       id ? api("GET", "/games/" + id).then((r) => r.game)
-        : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null,
+        : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null, maxCarts: null,
           divisions: [{ name: "Division A", from: null, to: "18.0" }, { name: "Division B", from: "18.1", to: null }] },
       api("GET", "/courses")]);
     // The course: one from the list (Wainui for a new game). An older game's course typed by hand stays as "Other".
@@ -2483,7 +2539,9 @@ fieldset.lock:disabled { opacity: 0.7; }
           <div class="actions"><button type="button" class="btn" data-evdiv="add">Add a division</button><button type="button" class="btn" data-evdiv="remove">Remove the last division</button></div></div>
         <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
           "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}
-          <div><label class="check"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
+          ${input("Number of carts available", "maxCarts", g.maxCarts === null || g.maxCarts === undefined ? "" : String(g.maxCarts), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
+          "Optional. Once this many carts are taken (guests’ too), members can’t ask for one. Organisers can still give anyone a cart.")}</div>
+        <div class="row2"><div><label class="check"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
             <span class="hint">Members ranked on the leaderboard before it get extra strokes on their handicap for this game, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>
         <div class="row2">${input("Price per game (NZ$)", "priceGame", centsText(g.priceGameCents), 'inputmode="decimal" placeholder="0"', "Leave empty if it’s free")}
           ${input("Price per cart (NZ$)", "priceCart", centsText(g.priceCartCents), 'inputmode="decimal" placeholder="0"', "Leave empty if there are no carts to pay for")}</div>
@@ -2561,15 +2619,17 @@ fieldset.lock:disabled { opacity: 0.7; }
     const a = t.mine ? t.mine.answer : null;
     if (a === "yes") return '<span class="pill yes">Joining</span>';
     if (a === "wait") return '<span class="pill ask">Waiting list</span>';
+    if (a === "maybe") return '<span class="pill ask">Maybe</span>';
     if (a === "no") return '<span class="pill">Not joining</span>';
     return t.startDate > today ? '<span class="pill ask">Not answered</span>' : "";
   }
   const dirLink = (url) => (url ? `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Directions</a>` : "");
   async function showTours() {
     const { today, tours } = await api("GET", "/tours");
+    backTo = "tours";
     const up = tours.filter((t) => t.endDate >= today).reverse(), past = tours.filter((t) => t.endDate < today);
     const row = (t) => `<li><div><a href="#tour=${t.id}"><b>${esc(t.name)}</b></a><small>${esc(tourWhen(t))}</small>
-      <small>${esc(plural(t.courseCount, "course"))} · ${esc(tourCount(t.yesCount, t.maxPlayers))} joining${t.waitCount ? `, ${t.waitCount} waiting` : ""}</small></div>${tourPill(t, today)}</li>`;
+      <small>${esc(plural(t.courseCount, "course"))} · ${esc(tourCount(t.yesCount, t.maxPlayers))} joining${t.waitCount ? `, ${t.waitCount} waiting` : ""}${t.maybeCount ? `, ${t.maybeCount} maybe` : ""}</small></div>${tourPill(t, today)}</li>`;
     render(`<a class="back" href="#games">‹ Events</a>
       <div class="head-row"><h2 class="section-h">Golf tour</h2><div class="actions">${isOrg() ? '<a class="btn btn-primary" href="#newtour">New tour</a>' : ""}</div></div>
       <p class="hint" style="margin-top:0">A few days away, Blue v Red: the courses, where we stay, and who’s joining.</p>
@@ -2594,8 +2654,11 @@ fieldset.lock:disabled { opacity: 0.7; }
     const last = mine && a !== "no" ? `<h3 style="margin-top:14px">Your team last year</h3>
       <div class="seg tseg" role="group" aria-label="Your team last year">${[["blue", "Blue"], ["red", "Red"], ["", "Didn’t play"]].map(([v, l]) =>
         `<button type="button" class="${v || "none"}" data-tlast="${v}" aria-pressed="${mine.lastTeam === v}">${l}</button>`).join("")}</div>` : "";
+    // Yes, Maybe and No side by side (Maybe from December 2026, the owner asked; the app's tourAnswer() is the same)
+    const maybeBtn = `<button type="button" data-ans="maybe" data-tans="maybe" aria-pressed="${a === "maybe"}"${started && a !== "maybe" ? " disabled" : ""}>Maybe</button>`;
+    if (a === "maybe" && !started) more = more || '<p class="hint">You’ve said Maybe. Say Yes or No when you know, so the organisers can plan.</p>';
     return `<section class="panel"><h3>Are you joining?</h3>
-      <div class="seg" role="group" aria-label="Are you joining?">${yesBtn}<button type="button" data-ans="no" data-tans="no" aria-pressed="${a === "no"}">No, not this time</button></div>
+      <div class="seg tans" role="group" aria-label="Are you joining?">${yesBtn}${maybeBtn}<button type="button" data-ans="no" data-tans="no" aria-pressed="${a === "no"}">No, not this time</button></div>
       ${more}${team}${last}</section>`;
   }
   // Each team's Captain, Vice Captain and Captain's Choice, and how many players it has
@@ -2621,17 +2684,18 @@ fieldset.lock:disabled { opacity: 0.7; }
     const teamText = (v) => (v ? `<span class="tdot ${v}"></span> ${TOUR_TEAM[v]}` : '<span class="empty">–</span>');
     const row = (p, i) => `<tr${p.me ? ' class="me"' : ""}><td class="pos">${i + 1}</td><td><b>${esc(p.name)}</b></td><td class="n">${esc(p.handicapIndex || "–")}</td>` +
       (org ? `<td>${sel(p, "lastTeam", lastOpts, p.lastTeam, "Last year’s team")}</td><td>${sel(p, "team", teamOpts, p.team, "Team")}</td><td>${sel(p, "role", roleOpts, p.role, "Role")}</td>` +
-        `<td>${sel(p, "answer", [["yes", "Joining"], ["wait", "Waiting list"], ["no", "Not joining"]], "yes", "Answer")}</td>`
+        `<td>${sel(p, "answer", [["yes", "Joining"], ["wait", "Waiting list"], ["maybe", "Maybe"], ["no", "Not joining"]], "yes", "Answer")}</td>`
         : `<td>${teamText(p.lastTeam)}</td><td>${teamText(p.team)}</td><td>${p.role ? esc(TOUR_ROLE[p.role]) : ""}</td>`) + "</tr>";
     const table = d.players.length ? `<div class="scroll"><table class="lb tplayers"><thead><tr><th>#</th><th>Player</th><th class="n">Index</th><th>Last year</th><th>Team</th><th>Role</th>${org ? "<th>Answer</th>" : ""}</tr></thead>
       <tbody>${d.players.map(row).join("")}</tbody></table></div>` : '<p class="empty">Nobody has said they’re joining yet.</p>';
     const waiting = d.waiting.length ? `<h3 style="margin-top:16px">Waiting list (${d.waiting.length})</h3><ul class="mlist tlist">` + d.waiting.map((p, i) =>
       `<li><div><b>${i + 1}. ${esc(p.name)}</b><small>Index ${esc(p.handicapIndex || "–")}${p.lastTeam ? ` · ${TOUR_TEAM[p.lastTeam]} last year` : ""}</small></div>` +
       (org ? `<button type="button" class="btn small" data-tmove="${p.memberId}">Move in</button>` : "") + "</li>").join("") + "</ul>" : "";
+    const maybes = d.maybe && d.maybe.length ? `<p class="hint" style="margin-top:12px">Maybe (${d.maybe.length}): ${esc(d.maybe.map((p) => p.name).join(", "))}</p>` : "";
     const noes = org && d.notJoining && d.notJoining.length ? `<p class="hint" style="margin-top:12px">Not joining: ${esc(d.notJoining.map((p) => p.name).join(", "))}</p>` : "";
     return `<section class="panel"><h3>Players (${tourCount(d.players.length, d.tour.maxPlayers)})</h3>
       <p class="hint" style="margin-top:0">Captains first, then Vice Captains and Captain’s Choices, then by Handicap Index, lowest first.${org ? " Changes save as you make them. Giving a role takes it from whoever had it in that team." : ""}</p>
-      ${table}${waiting}${noes}</section>`;
+      ${table}${waiting}${maybes}${noes}</section>`;
   }
   // Payments (migration 0028): each player's Total is the tour's cost while they're joining, Total payments what the
   // organisers recorded, and the Balance outstanding the difference (below 0: owed back to them). The phone app's
@@ -2646,19 +2710,24 @@ fieldset.lock:disabled { opacity: 0.7; }
     if (!a || (!a.paidCents && !(joining && a.totalCents))) return "";
     const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}. Pay the organisers; they record it here.`
       : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : "Paid in full. Thanks!";
-    return `<section class="panel"><h3>Your payments</h3>${moneyFacts(a)}
-      ${a.payments.length ? `<ul class="mlist tlist paylist">${a.payments.map((x) => payLine(x)).join("")}</ul>` : ""}<p class="owe">${esc(said)}</p></section>`;
+    // Folded away until the member opens it (the owner's choice, December 2026); it stays open or shut as they left it
+    // when the page is drawn again (myMoneyOpen, kept by wireMyMoney())
+    return `<details class="panel fold" id="myMoney"${myMoneyOpen ? " open" : ""}><summary><h3>Your payments</h3>${FOLD_BTN}</summary>${moneyFacts(a)}
+      ${a.payments.length ? `<ul class="mlist tlist paylist">${a.payments.map((x) => payLine(x)).join("")}</ul>` : ""}<p class="owe">${esc(said)}</p></details>`;
   }
+  let myMoneyOpen = false;
+  const FOLD_BTN = '<span class="fold-btn"><span class="show">Show</span><span class="hide">Hide</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
+  function wireMyMoney() { const el = document.getElementById("myMoney"); if (el) el.ontoggle = () => { myMoneyOpen = el.open; }; }
   function tourMoneyHtml(d) {
     const p = d.payments;
     if (!p) return "";
     const bal = (c) => (c < 0 ? `<span class="pay-back">${money(-c)} back</span>` : c === 0 ? '<span class="pill yes">Paid</span>' : money(c));
     const table = p.players.length ? `<div class="scroll"><table class="lb tpay"><thead><tr><th>Player</th><th class="n">Total</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead>
-      <tbody>${p.players.map((x) => `<tr${x.balanceCents > 0 ? "" : ' class="paid"'}><td><b>${esc(x.name)}</b>${x.answer === "yes" ? "" : `<small class="tp-note">${x.answer === "wait" ? "Waiting list" : "Not joining"}</small>`}</td>
+      <tbody>${p.players.map((x) => `<tr${x.balanceCents > 0 ? "" : ' class="paid"'}><td><b>${esc(x.name)}</b>${x.answer === "yes" ? "" : `<small class="tp-note">${x.answer === "wait" ? "Waiting list" : x.answer === "maybe" ? "Maybe" : "Not joining"}</small>`}</td>
         <td class="n">${money(x.totalCents)}</td><td class="n">${money(x.paidCents)}</td><td class="n">${bal(x.balanceCents)}</td></tr>`).join("")}</tbody></table></div>`
       : '<p class="empty">Nobody is joining yet.</p>';
     const all = p.players.flatMap((x) => x.payments.map((y) => ({ ...y, name: x.name }))).sort((a, b) => b.paidOn.localeCompare(a.paidOn) || b.id - a.id);
-    const who = d.players.concat(d.waiting, d.notJoining || []).sort((a, b) => a.name.localeCompare(b.name));
+    const who = d.players.concat(d.waiting, d.maybe || [], d.notJoining || []).sort((a, b) => a.name.localeCompare(b.name));
     const form = who.length ? `<h3 style="margin-top:16px">Record a payment</h3>
       <form class="form" id="payForm" data-keep><div class="payform"><label>Player<select name="who"><option value="">Choose…</option>${who.map((x) => `<option value="${x.memberId}">${esc(x.name)}</option>`).join("")}</select></label>
         <label>Amount (NZ$)<input name="amount" inputmode="decimal" placeholder="250" autocomplete="off"></label>
@@ -2768,7 +2837,9 @@ fieldset.lock:disabled { opacity: 0.7; }
     const add = org && d.today <= t.endDate ? `<section class="panel"><h3>Add a player</h3><div class="actions"><select id="tourAdd" aria-label="Member to add"><option value="">Choose a member…</option>` +
       addable.map((m) => `<option value="${m.id}">${esc(m.name)}${m.handicapIndex ? ` (${esc(m.handicapIndex)})` : ""}</option>`).join("") +
       '</select><button type="button" class="btn" data-tadd="1">Add as joining</button></div><p class="hint">Organisers can add players over the number of players.</p></section>' : "";
-    render(`<a class="back" href="#tours">‹ Golf tour</a>
+    // Back to the events list or the year calendar when opened from there, else the Golf tour list
+    const back = backTo === "games" ? ["games", "Events"] : backTo.startsWith("year=") ? [backTo, backTo.slice(5) + " calendar"] : ["tours", "Golf tour"];
+    render(`<a class="back" href="#${back[0]}">‹ ${esc(back[1])}</a>
       <section class="panel"><div class="head-row"><h2 style="margin:0">${esc(t.name)}</h2>${org ? `<div class="actions"><a class="btn" href="#edittour=${t.id}">Edit tour</a><button type="button" class="btn danger" data-tdel="1">Delete</button></div>` : ""}</div>
         <div class="facts">${facts.map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join("")}</div>
         ${t.notes ? `<p class="notes">${esc(t.notes)}</p>` : ""}</section>
@@ -2776,6 +2847,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       <section class="panel"><h3>Courses</h3>${courses}</section>
       <section class="panel"><h3>Accommodation</h3>${stays}</section>
       ${tourTeamsHtml(d)}${org ? tourBoardHtml(d) : ""}${tourPlayersHtml(d, org)}${add}${tourMoneyHtml(d)}`, "games");
+    wireMyMoney();
     const nameOf = (mid) => (d.players.concat(d.waiting).find((p) => p.memberId === mid) || members.find((m) => m.id === mid) || { name: "" }).name;
     const setPlayer = (mid, body, msg) => act(async () => {
       const r = await api("PUT", `/tours/${t.id}/players/${mid}`, body);
@@ -2798,7 +2870,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         if (ans === "yes" && d.mine && d.mine.answer === "yes") return;
         return act(async () => {
           const r = await api("PUT", `/tours/${t.id}/me`, { answer: ans });
-          flash(r.answer === "wait" ? `You’re on the waiting list: number ${r.mine.waitingPlace}.` : r.answer === "yes" ? (r.mine.team ? `You’re joining the tour, in ${TOUR_TEAM[r.mine.team]}.` : "You’re joining the tour. Let us know which team you played for last year.") : "Thanks, we’ve noted you’re not joining.");
+          flash(r.answer === "wait" ? `You’re on the waiting list: number ${r.mine.waitingPlace}.` : r.answer === "yes" ? (r.mine.team ? `You’re joining the tour, in ${TOUR_TEAM[r.mine.team]}.` : "You’re joining the tour. Let us know which team you played for last year.") : r.answer === "maybe" ? "Thanks, we’ve noted you’re a Maybe. Say Yes or No when you know." : "Thanks, we’ve noted you’re not joining.");
         });
       }
       if (b.dataset.tlast !== undefined) return act(async () => {
@@ -2840,7 +2912,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       const p = d.players.find((x) => x.memberId === mid) || {};
       const msg = f === "team" ? (v ? `${name} is in ${TOUR_TEAM[v]}.` : `${name} isn’t in a team now.`)
         : f === "role" ? (v ? `${name} is ${TOUR_TEAM[p.team] || ""}’s ${TOUR_ROLE[v]}.` : `${name} has no role now.`)
-          : f === "lastTeam" ? `${name}’s team last year saved.` : v === "no" ? `${name} isn’t joining now.` : `${name} is on the waiting list.`;
+          : f === "lastTeam" ? `${name}’s team last year saved.` : v === "no" ? `${name} isn’t joining now.` : v === "maybe" ? `${name} is a Maybe now.` : `${name} is on the waiting list.`;
       setPlayer(mid, { [f]: v }, msg);
     };
   }
