@@ -21,6 +21,13 @@
   publish = "public"
   port = 8888
 
+# The phone app's pictures (public/img): browsers keep them for 30 days instead of asking again each visit, which
+# saves requests and bandwidth. A changed picture needs a new file name, or phones keep showing the old one.
+[[headers]]
+  for = "/img/*"
+  [headers.values]
+    Cache-Control = "public, max-age=2592000"
+
 [[headers]]
   for = "/*"
   [headers.values]

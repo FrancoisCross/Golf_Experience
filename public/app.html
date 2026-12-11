@@ -253,8 +253,15 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 .kocard + .kocard { margin-top: 14px; }
 .ko-home { display: block; margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: var(--green-soft); color: var(--ink); text-decoration: none; font-size: 1.1rem; }
 .ko-home small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-/* Home: the Golf Tour button under the knockouts, and the next tour's dates and your answer under it */
-.big-btn.tour-big { margin-top: 14px; }
+/* Home's two picture buttons, Match Play Knockouts and Golf Tour, side by side, each with its line under it.
+   --tile is the pictures' size (the owner asked for them smaller: 120px; the files are 360px, sharp up to 3× screens) */
+.tiles { --tile: 120px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; margin-top: 14px; text-align: center; }
+.tile { display: block; width: var(--tile); margin: 0 auto; border-radius: 12px; overflow: hidden; background: #0d1b2a; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+.tile img { display: block; width: 100%; height: auto; }
+.tile:active { transform: scale(0.97); }
+.tiles .ko-home { font-size: 0.95rem; padding: 8px 10px; }
+.tiles .ko-home small { font-size: 0.72rem; }
+.tiles .tour-home { justify-content: center; }
 .tour-home { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .tour-home small { flex: 1 0 100%; }
 .tour-home span { font-weight: 600; }
@@ -379,11 +386,15 @@ button.km .kp { width: 100%; }
 .ans[aria-pressed="true"][data-ans="yes"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 .ans[aria-pressed="true"][data-ans="no"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .ans.wait, .ans.wait:disabled { opacity: 1; background: var(--flag-soft); color: var(--ink); border-color: var(--flag); }
+.ans[aria-pressed="true"][data-ans="maybe"] { background: var(--flag-soft); color: var(--ink); border-color: var(--flag); }
+/* The golf tour's Yes, Maybe and No: three side by side */
+.seg.tans .ans { padding: 4px 6px; line-height: 1.2; min-width: 0; }
 .cartq { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 12px; font-weight: 700; cursor: pointer; }
 .cartq:has(input:checked) { border-color: var(--green); background: var(--green-soft); }
 .cartq input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--green); }
 .cartq span { flex: 1; }
 .cartq small { color: var(--muted); font-weight: 500; }
+.cartq.off { opacity: 0.55; cursor: not-allowed; }
 .cartq .cart-i { width: 28px; height: 28px; }
 .book .hint { color: var(--muted); font-size: 0.92rem; margin: 12px 0 0; }
 .panel > :last-child { margin-bottom: 0; }
@@ -500,6 +511,16 @@ button.km .kp { width: 100%; }
 .paylist li > span { flex: 1; min-width: 0; }
 .paylist small { display: block; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .paysaid { margin: 10px 0 0; font-weight: 600; }
+/* A panel folded away behind its heading, with a Show / Hide button (Your payments on the tour; the club page's is the same) */
+details.fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2 { margin: 0; }
+details.fold[open] > summary { margin-bottom: 12px; }
+.fold-btn { display: inline-flex; align-items: center; gap: 4px; flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-weight: 600; font-size: 0.9rem; color: var(--green); background: var(--surface); }
+.fold-btn svg { width: 16px; height: 16px; transition: transform 0.15s; }
+.fold-btn .hide, details.fold[open] .fold-btn .show { display: none; }
+details.fold[open] .fold-btn .hide { display: inline; }
+details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 .paycards { display: grid; gap: 8px; margin: 0 0 14px; }
 .paycard { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--b); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
 .paycard.done { border-left-color: var(--green); }
@@ -550,7 +571,6 @@ nav.tabs svg { width: 28px; height: 28px; }
 <nav class="tabs" aria-label="App">
   <a href="#home" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><rect x="9" y="13" width="6" height="7" rx="0.5"/></svg><span>Home</span></a>
   <a href="#play"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19" rx="9.5" ry="3.6" fill="currentColor"/><ellipse cx="14.2" cy="19.2" rx="1.4" ry="0.7" fill="var(--surface)"/><path d="M8 19V3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M8.6 3.5h8.4l-2.6 3.2 2.6 3.2H8.6z" fill="currentColor"/></svg><span>Play</span></a>
-  <a href="#tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/><path d="M10 12v2h4v-2"/></svg><span>Tour</span></a>
   <a href="#leaderboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/></svg><span>Leaderboard</span></a>
 </nav>
 
@@ -640,12 +660,14 @@ nav.tabs svg { width: 28px; height: 28px; }
   // Events still to come: not played yet, and the round not closed for everyone
   const upcomingOf = (games, today) => games.filter((g) => !g.roundClosed && g.playDate >= today);
 
+  // Carts in the Coming Up list: ", 2 carts", or ", 2 of 4 carts" when the event has a number of carts (the club page's is the same)
+  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts, "cart")}` : g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "");
   // An event in the Coming Up list, as the club page's gameCard(): the day, the event's name and tags, then its
   // format, tee time, course and price, then who's playing, and your answer
   function gameCard(g, today) {
     const d = dateOf(g.playDate);
     const line2 = [g.name ? formatName(g) : "", fmtTime(g.teeTime), g.course, priceText(g)].filter(Boolean).join(" · ");
-    const line3 = `${playingText(g)} playing` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "") + (g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "") +
+    const line3 = `${playingText(g)} playing` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "") + cartsText(g) +
       (g.waitCount ? `, ${g.waitCount} waiting` : "") + (g.status === "closed" ? ", bookings closed" : "");
     return `<a class="gcard${g.status === "cancelled" ? " cancelled" : ""}" href="#event=${g.id}">
       <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
@@ -719,15 +741,30 @@ nav.tabs svg { width: 28px; height: 28px; }
         : '<p class="empty">No events coming up yet.</p>') +
       section("Previous rounds", "#rounds", rounds.length ? `<div class="list">${rounds.slice(0, HOME_ROUNDS).map(roundCard).join("")}</div>`
         : '<p class="empty">No previous rounds yet.</p>') +
-      `<a class="big-btn" href="#knockouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h6v4"/><path d="M3 19h6v-4"/><path d="M9 9v6"/><path d="M9 12h5"/><path d="M14 8h7v8h-7z"/></svg>Match Play Knockouts</a>` + koLine +
-      `<a class="big-btn tour-big" href="#tour">${TOUR_ICON}Golf Tour</a>` + tourLine);
+      // The knockouts and the golf tour: a picture each, side by side (the owner's pictures, December 2026: 360px WebP,
+      // about 20 KB each, in public/img/; a new picture needs a new file name, as browsers keep them for 30 days)
+      `<div class="tiles"><div><a class="tile" href="#knockouts"><img src="img/knockout.webp" width="360" height="360" alt="Match Play Knockouts" decoding="async"></a>${koLine}</div>` +
+      `<div><a class="tile" href="#tour"><img src="img/tour.webp" width="360" height="360" alt="Golf Tour" decoding="async"></a>${tourLine}</div></div>`);
   }
 
   // Coming Up (Events' View all): every event still to come, cancelled ones included, as the club page lists them
+  // A golf tour in Coming Up, as the club page's tourCard(): its first day, name, dates and who's joining, and your
+  // answer; it opens the tour (#tour=ID), whose back link comes back here
+  function tourCard(t, today) {
+    const d = dateOf(t.startDate);
+    return `<a class="gcard" href="#tour=${t.id}">
+      <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
+      <div class="gmain"><b>${esc(t.name)}<span class="tag tour">Golf tour</span></b><small>${esc(tourWhen(t))}</small>
+      <small>${esc(tourCount(t.yesCount, t.maxPlayers))} joining${t.waitCount ? `, ${t.waitCount} waiting` : ""}${t.maybeCount ? `, ${t.maybeCount} maybe` : ""}</small>
+      <div class="gme">${tourPill(t, today)}</div></div></a>`;
+  }
   async function showEvents(draw) {
-    const { today, games } = await api("/games");
-    const up = upcomingOf(games, today);
-    draw("Coming Up", up.length ? `<div class="glist">${up.map((g) => gameCard(g, today)).join("")}</div>`
+    const [{ today, games }, tours] = await Promise.all([api("/games"), api("/tours").then((r) => r.tours, () => [])]);
+    // Events still to come and tours not over yet, by date (a tour by its first day)
+    const up = upcomingOf(games, today).map((g) => ({ at: g.playDate, html: gameCard(g, today) }))
+      .concat(tours.filter((t) => t.endDate >= today).map((t) => ({ at: t.startDate, html: tourCard(t, today) })))
+      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    draw("Coming Up", up.length ? `<div class="glist">${up.map((x) => x.html).join("")}</div>`
       : '<p class="empty">No events coming up yet. They’ll show here when an organiser adds one.</p>');
   }
 
@@ -801,7 +838,10 @@ nav.tabs svg { width: 28px; height: 28px; }
       : `<button type="button" class="ans" data-ans="yes" aria-pressed="${a === "yes"}"${notYet ? " disabled" : ""}>${a !== "yes" && toWait ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
     let more = "";
     if (a === "yes") {
-      more = `<label class="cartq"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}><span>I need a cart${g.priceCartCents ? ` <small>(${esc(money(g.priceCartCents))})</small>` : ""}</span>${CART_ICON}</label>`;
+      // Once every cart is taken (the event's number of carts), you can't ask for one; a cart you have stays yours
+      const cs = d.carts || { max: null, left: null }, noCart = cs.max !== null && cs.left === 0 && !mine.cart;
+      more = `<label class="cartq${noCart ? " off" : ""}"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart ? " disabled" : ""}><span>I need a cart${g.priceCartCents ? ` <small>(${esc(money(g.priceCartCents))})</small>` : ""}</span>${CART_ICON}</label>` +
+        (noCart ? `<p class="hint">${cs.max ? `All ${cs.max} carts are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
     } else if (a === "wait") {
       // The first person waiting can take a free spot themselves
       const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
@@ -861,10 +901,12 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (cart) cart.onchange = () => send({ answer: "yes", cart: cart.checked }, () => (cart.checked ? "Cart booked." : "Cart removed."));
   }
 
-  // What the event costs: the price per game and per cart, each shown when the organiser has set one (as the club page)
-  function priceFacts(g) {
+  // What the event costs: the price per game and per cart, each shown when the organiser has set one (as the club page),
+  // and the carts taken when the event has a number of carts
+  function priceFacts(g, carts) {
     if (g.status === "cancelled") return "";
-    const facts = [g.priceGameCents ? ["Price per game", money(g.priceGameCents)] : null, g.priceCartCents ? ["Cost per cart", money(g.priceCartCents)] : null].filter(Boolean);
+    const facts = [g.priceGameCents ? ["Price per game", money(g.priceGameCents)] : null, g.priceCartCents ? ["Cost per cart", money(g.priceCartCents)] : null,
+      carts && carts.max !== null ? ["Carts taken", `${carts.taken} of ${carts.max}`] : null].filter(Boolean);
     return facts.length ? `<div class="facts">${facts.map(([label, value]) => `<div><small>${label}</small><b>${esc(value)}</b></div>`).join("")}</div>` : "";
   }
 
@@ -877,7 +919,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     flashMsg = "";
     // Organisers and the admin can edit the game (its own screen)
     const edit = isOrganiser() ? `<a class="btn ghost editgame" href="#manage=${g.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit game</a>` : "";
-    if (draw(gameTitle(g), flash + edit + priceFacts(g) + bookingPanel(d) + players, when)) wireBooking(d);
+    if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + players, when)) wireBooking(d);
   }
 
   /* ---------- Previous Rounds (Previous rounds' View all): every event whose round is closed, a year at a time ---------- */
@@ -1375,10 +1417,10 @@ nav.tabs svg { width: 28px; height: 28px; }
     const a = t.mine ? t.mine.answer : null;
     if (a === "yes") return '<span class="pill yes">Joining</span>';
     if (a === "wait") return '<span class="pill ask">Waiting list</span>';
+    if (a === "maybe") return '<span class="pill ask">Maybe</span>';
     if (a === "no") return '<span class="pill no">Not joining</span>';
     return t.startDate > today ? '<span class="pill ask">Not answered</span>' : "";
   }
-  const TOUR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/><path d="M10 12v2h4v-2"/></svg>';
   const PIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
   const dirBtn = (url) => (url ? `<a class="btn ghost small dir" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${PIN_ICON}Directions</a>` : "");
   const dayBox = (d) => { const dt = dateOf(d); return `<div class="gdate"><small>${dt.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${dt.getDate()}</span><small>${dt.toLocaleDateString("en-NZ", { month: "short" })}</small></div>`; };
@@ -1399,8 +1441,11 @@ nav.tabs svg { width: 28px; height: 28px; }
     const team = a === "yes" && mine.team ? `<p class="tme ${mine.team}"><span class="tdot ${mine.team}"></span>You’re in <b>${TEAM_NAME[mine.team]}</b>${mine.role ? ` · ${esc(TOUR_ROLE[mine.role])}` : ""}</p>` : "";
     const last = mine && a !== "no" ? `<p class="fld">Your team last year</p><div class="seg seg3" role="group" aria-label="Your team last year">` +
       [["blue", "Blue"], ["red", "Red"], ["", "Didn’t play"]].map(([v, l]) => `<button type="button" class="ans t${v || "none"}" data-tlast="${v}" aria-pressed="${mine.lastTeam === v}">${l}</button>`).join("") + "</div>" : "";
+    // Yes, Maybe and No side by side (Maybe from December 2026, the owner asked; the club page's tourAnswerHtml() is the same)
+    const maybeBtn = `<button type="button" class="ans" data-ans="maybe" data-tans="maybe" aria-pressed="${a === "maybe"}"${started && a !== "maybe" ? " disabled" : ""}>Maybe</button>`;
+    if (a === "maybe" && !started) more = more || '<p class="hint">You’ve said Maybe. Say Yes or No when you know, so the organisers can plan.</p>';
     return `<section class="panel book" id="tbook"><h2>Are you joining?</h2>
-      <div class="seg" role="group" aria-label="Are you joining?">${yesBtn}<button type="button" class="ans" data-ans="no" data-tans="no" aria-pressed="${a === "no"}">No, not this time</button></div>
+      <div class="seg seg3 tans" role="group" aria-label="Are you joining?">${yesBtn}${maybeBtn}<button type="button" class="ans" data-ans="no" data-tans="no" aria-pressed="${a === "no"}">No, not this time</button></div>
       ${more}${team}${last}<p class="err" id="tErr" hidden></p></section>`;
   }
   function tourTeams(d) {
@@ -1424,7 +1469,8 @@ nav.tabs svg { width: 28px; height: 28px; }
     const wait = d.waiting.length ? `<h3>Waiting list (${d.waiting.length})</h3><ul class="names tplayers">` +
       d.waiting.map((p, i) => `<li${p.me ? ' class="me"' : ""}><span class="tnum">${i + 1}</span><span class="nm">${esc(p.name)}<small>Index ${esc(p.handicapIndex || "–")}</small></span></li>`).join("") + "</ul>" : "";
     return `<section class="panel"><h2>Players (${tourCount(d.players.length, d.tour.maxPlayers)})</h2><p class="hint" style="margin:0 0 6px">Captains first, then Vice Captains and Captain’s Choices, then by Handicap Index, lowest first.</p>` +
-      (d.players.length ? `<ul class="names tplayers">${d.players.map(line).join("")}</ul>` : '<p class="empty" style="margin:0">Nobody has said they’re joining yet.</p>') + wait + "</section>";
+      (d.players.length ? `<ul class="names tplayers">${d.players.map(line).join("")}</ul>` : '<p class="empty" style="margin:0">Nobody has said they’re joining yet.</p>') + wait +
+      (d.maybe && d.maybe.length ? `<p class="hint tnot">Maybe (${d.maybe.length}): ${esc(d.maybe.map((p) => p.name).join(", "))}</p>` : "") + "</section>";
   }
   // Payments (migration 0028): Total (the tour's cost while joining), Total payments (what the organisers recorded) and
   // the Balance outstanding (below 0: owed back). The club page's tourMyMoneyHtml() and tourMoneyHtml(), kept in step.
@@ -1441,9 +1487,14 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (!a || (!a.paidCents && !(joining && a.totalCents))) return "";
     const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}. Pay the organisers; they record it here.`
       : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : "Paid in full. Thanks!";
-    return `<div class="tgap"></div><section class="panel"><h2>Your payments</h2>${payFacts(a)}` +
-      (a.payments.length ? `<ul class="paylist">${a.payments.map((x) => payItem(x)).join("")}</ul>` : "") + `<p class="paysaid">${esc(said)}</p></section>`;
+    // Folded away until the member opens it (the owner's choice, December 2026; the club page's is the same); it stays open
+    // or shut as they left it when the screen is drawn again (myMoneyOpen, kept by wireMyMoney())
+    return `<div class="tgap"></div><details class="panel fold" id="myMoney"${myMoneyOpen ? " open" : ""}><summary><h2>Your payments</h2>${FOLD_BTN}</summary>${payFacts(a)}` +
+      (a.payments.length ? `<ul class="paylist">${a.payments.map((x) => payItem(x)).join("")}</ul>` : "") + `<p class="paysaid">${esc(said)}</p></details>`;
   }
+  let myMoneyOpen = false;
+  const FOLD_BTN = '<span class="fold-btn"><span class="show">Show</span><span class="hide">Hide</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
+  function wireMyMoney() { const el = document.getElementById("myMoney"); if (el) el.ontoggle = () => { myMoneyOpen = el.open; }; }
   const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>';
   const EDIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
   async function showTour(draw, id) {
@@ -1479,6 +1530,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       `<div class="sec-h tsec"><h2>Courses</h2></div>${courses}<div class="sec-h tsec"><h2>Accommodation</h2></div>${stays}` +
       '<div class="tgap"></div>' + tourTeams(d) + '<div class="tgap"></div>' + tourPlayers(d) + '<a class="big-btn tours-all" href="#tours">All tours</a>';
     if (!draw(t.name, body, tourWhen(t))) return;
+    wireMyMoney();
     const box = document.getElementById("tbook");
     if (!box) return;
     const send = async (b, msg) => {
@@ -1494,9 +1546,9 @@ nav.tabs svg { width: 28px; height: 28px; }
         return send({ lastTeam: b.dataset.tlast }, (r) => "Last year’s team saved." + (r.mine.team && !(d.mine && d.mine.team) ? ` You’re in ${TEAM_NAME[r.mine.team]} this year too.` : ""));
       }
       const ans = b.dataset.tans;
-      if (!ans || (ans === "yes" && d.mine && d.mine.answer === "yes") || (ans === "no" && d.mine && d.mine.answer === "no")) return;
+      if (!ans || (ans === "yes" && d.mine && d.mine.answer === "yes") || (ans !== "yes" && d.mine && d.mine.answer === ans)) return;
       send({ answer: ans }, (r) => (r.answer === "wait" ? `You’re on the waiting list: number ${r.mine.waitingPlace}.`
-        : ans === "yes" ? (r.mine.team ? `You’re joining the tour, in ${TEAM_NAME[r.mine.team]}.` : "You’re joining the tour. Tell us which team you played for last year.") : "Thanks, we’ve noted you’re not joining."));
+        : ans === "yes" ? (r.mine.team ? `You’re joining the tour, in ${TEAM_NAME[r.mine.team]}.` : "You’re joining the tour. Tell us which team you played for last year.") : r.answer === "maybe" ? "Thanks, we’ve noted you’re a Maybe. Say Yes or No when you know." : "Thanks, we’ve noted you’re not joining."));
     };
   }
   // Every tour, the latest first
@@ -1682,7 +1734,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       opts.map(([o, l]) => `<option value="${o}"${o === v ? " selected" : ""}>${esc(l)}</option>`).join("") + "</select></label>";
     const card = (p, i) => `<div class="tpcard ${p.team || ""}"><div class="tphead"><span class="tnum">${i + 1}</span><b>${esc(p.name)}</b><small>Index ${esc(p.handicapIndex || "–")}</small></div>
       <div class="two">${sel(p, "team", [["", "Not yet"], ["blue", "Blue"], ["red", "Red"]], p.team, "Team")}${sel(p, "role", [["", "No role"]].concat(Object.entries(TOUR_ROLE)), p.role, "Role")}</div>
-      <div class="two">${sel(p, "lastTeam", [["", "–"], ["blue", "Blue"], ["red", "Red"]], p.lastTeam, "Last year")}${sel(p, "answer", [["yes", "Joining"], ["wait", "Waiting list"], ["no", "Not joining"]], "yes", "Answer")}</div></div>`;
+      <div class="two">${sel(p, "lastTeam", [["", "–"], ["blue", "Blue"], ["red", "Red"]], p.lastTeam, "Last year")}${sel(p, "answer", [["yes", "Joining"], ["wait", "Waiting list"], ["maybe", "Maybe"], ["no", "Not joining"]], "yes", "Answer")}</div></div>`;
     const blue = d.players.filter((p) => p.team === "blue").length, red = d.players.filter((p) => p.team === "red").length;
     const inTour = new Set(d.players.concat(d.waiting).map((p) => p.memberId));
     const addable = members.filter((m) => !inTour.has(m.id)).sort((a, b) => a.name.localeCompare(b.name));
@@ -1697,6 +1749,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       ${d.today <= t.endDate ? `<section class="panel tgap2"><h2>Add a player</h2><div class="addrow"><select id="tourAdd" aria-label="Member to add"><option value="">Choose a member…</option>` +
         addable.map((m) => `<option value="${m.id}">${esc(m.name)}${m.handicapIndex ? ` (${esc(m.handicapIndex)})` : ""}</option>`).join("") +
         `</select><button type="button" class="btn" data-tadd="1">Add</button></div><p class="hint">Organisers can add players over the number of players.</p></section>` : ""}
+      ${d.maybe && d.maybe.length ? `<p class="hint tnot">Maybe: ${esc(d.maybe.map((p) => p.name).join(", "))}</p>` : ""}
       ${d.notJoining && d.notJoining.length ? `<p class="hint tnot">Not joining: ${esc(d.notJoining.map((p) => p.name).join(", "))}</p>` : ""}`;
     if (!draw("Teams and players", html, t.name)) return;
     const nameOf = (mid) => (d.players.concat(d.waiting).find((p) => p.memberId === mid) || members.find((m) => m.id === mid) || { name: "" }).name;
@@ -1715,7 +1768,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       const mid = +s.dataset.tp, f = s.dataset.f, v = s.value, name = nameOf(mid), p = d.players.find((x) => x.memberId === mid) || {};
       put(mid, { [f]: v }, f === "team" ? (v ? `${name} is in ${TEAM_NAME[v]}.` : `${name} isn’t in a team now.`)
         : f === "role" ? (v ? `${name} is ${TEAM_NAME[p.team] || ""}’s ${TOUR_ROLE[v]}.` : `${name} has no role now.`)
-          : f === "lastTeam" ? `${name}’s team last year saved.` : v === "no" ? `${name} isn’t joining now.` : `${name} is on the waiting list.`);
+          : f === "lastTeam" ? `${name}’s team last year saved.` : v === "no" ? `${name} isn’t joining now.` : v === "maybe" ? `${name} is a Maybe now.` : `${name} is on the waiting list.`);
     };
     // Someone moved in or added goes into last year's team when they have one: the message says which
     const joined = (mid) => (r) => { const p = r.players.find((x) => x.memberId === mid); return `${nameOf(mid)} is now joining${p && p.team ? `, in ${TEAM_NAME[p.team]}` : ""}. Let them know.`; };
@@ -1749,7 +1802,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       `<div class="seg"><button type="button" class="btn" data-psave="${x.memberId}">Save payment</button><button type="button" class="btn ghost" data-pcancel="1">Cancel</button></div>` +
       `<p class="err" id="payErr" hidden></p></div>`;
     const card = (x) => `<div class="paycard${x.balanceCents > 0 ? "" : " done"}" id="pay${x.memberId}"><div class="tphead"><b>${esc(x.name)}</b>` +
-      (x.answer === "yes" ? (x.balanceCents === 0 ? '<span class="pill yes">Paid</span>' : "") : `<small>${x.answer === "wait" ? "Waiting list" : "Not joining"}</small>`) + "</div>" +
+      (x.answer === "yes" ? (x.balanceCents === 0 ? '<span class="pill yes">Paid</span>' : "") : `<small>${x.answer === "wait" ? "Waiting list" : x.answer === "maybe" ? "Maybe" : "Not joining"}</small>`) + "</div>" +
       payFacts(x, ["Total", "Paid"]) +
       (x.payments.length ? `<ul class="paylist">${x.payments.map((y) => payItem(y, true)).join("")}</ul>` : "") +
       `<div id="pc${x.memberId}"></div>` +
@@ -2015,7 +2068,9 @@ nav.tabs svg { width: 28px; height: 28px; }
   const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
     tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments" };
   // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
-  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", play: "play", tour: "tour", tours: "tour", tourform: "tour", tourplayers: "tour", tourpay: "tour" };
+  // The tab bar is Home, Play and Leaderboard (the owner's choice, December 2026: no Tour tab); the tour's screens,
+  // reached from Home's Golf Tour button and Coming Up, are under Home
+  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", play: "play" };
   function markTab(key) {
     const tab = TAB_OF[key] || "home";
     document.querySelectorAll("nav.tabs a").forEach((a) => {
@@ -2031,7 +2086,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const from = key === "event" ? (here === "events" ? "events" : here.startsWith("manage=") ? eventBack : null)
       : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") ? here : null)
       : key === "tourform" ? (arg ? "tour=" + arg : here === "tours" ? "tours" : "tour") : key === "tourplayers" || key === "tourpay" ? "tour=" + arg
-      : key === "tour" ? (here === "tours" ? "tours" : null) : "home";
+      : key === "tour" ? (here === "tours" ? "tours" : arg && here === "events" ? "events" : null) : "home";
     backTo = from || (here.startsWith(key + "=") ? backTo : "home");
     if (key === "event") eventBack = backTo;
     here = SCREENS[key] ? location.hash.slice(1) : "home";

@@ -260,7 +260,18 @@ function vMoney(v) {
 function vAnswer(v) { if (v !== "yes" && v !== "no") fail(400, "Choose Yes or No."); return v; }
 // An organiser can also put a member on the waiting list
 function vOrgAnswer(v) { if (v !== "yes" && v !== "no" && v !== "wait") fail(400, "Choose Yes, No or Waiting."); return v; }
+// The golf tour's answers also have Maybe (migration 0030): a member's own (yes, maybe or no), and an organiser's (also wait)
+function vTourAnswer(v) { if (v !== "yes" && v !== "maybe" && v !== "no") fail(400, "Choose Yes, Maybe or No."); return v; }
+function vOrgTourAnswer(v) { if (v !== "yes" && v !== "maybe" && v !== "no" && v !== "wait") fail(400, "Choose Joining, Waiting list, Maybe or Not joining."); return v; }
 // How many can play in a game: a whole number from 1 to 200, or empty for no limit
+// The number of carts available for an event: 0 to 200, empty for no limit (migration 0029)
+function vMaxCarts(v) {
+  if (v === undefined || v === null || v === "") return null;
+  const t = String(v).trim();
+  if (t === "") return null;
+  if (!/^\d{1,3}$/.test(t) || +t > 200) fail(400, "Enter the number of carts as a whole number from 0 to 200, or leave it empty for no limit.");
+  return +t;
+}
 function vMaxPlayers(v) {
   if (v === undefined || v === null || v === "") return null;
   const t = String(v).trim();
@@ -373,6 +384,7 @@ function gameFields(b, cur) {
     priceCart: pick("priceCart", "price_cart_cents", vMoney),
     notes: pick("notes", "notes", (v) => str(v, 1000, "Notes")),
     maxPlayers: pick("maxPlayers", "max_players", vMaxPlayers),
+    maxCarts: pick("maxCarts", "max_carts", vMaxCarts),
     matchPlay: pick("matchPlay", "match_play", vFlag("Choose whether the players also play singles match play.")),
     // The % of each player's course handicap they play off; empty means 100% (migration 0025)
     allowance: pick("allowance", "allowance", (v) => {
@@ -958,7 +970,7 @@ function gameOut(g) {
     bookingsOpenOn: g.tour ? null : addDays(g.play_date, -BOOKING_DAYS),
     id: g.id, name: g.name, major: g.major, tour: g.tour, course: g.course, playDate: g.play_date, teeTime: g.tee_time, format: g.format,
     priceGameCents: g.price_game_cents, priceCartCents: g.price_cart_cents, notes: g.notes, status: g.status,
-    maxPlayers: g.max_players, courseId: g.course_id ?? null, roundClosed: !!g.round_closed_at,
+    maxPlayers: g.max_players, maxCarts: g.max_carts ?? null, courseId: g.course_id ?? null, roundClosed: !!g.round_closed_at,
     tee: g.tee ?? "", matchPlay: !!g.match_play, allowance: g.allowance ?? null, final: !!g.final,
     divisions: (Array.isArray(g.divisions) ? g.divisions : []).map((d) => ({ name: d.name, from: indexText(d.lo), to: indexText(d.hi) })),
     knockoutId: g.knockout_id ?? null, knockoutName: g.knockout_name ?? ""
@@ -967,7 +979,7 @@ function gameOut(g) {
 // An event's details, as gameOut() needs them, for a query on "games g". Every route that sends events reads them
 // with this list, so a new event field is added here and in gameOut().
 const GAME_COLUMNS = `g.id, g.name, g.major, g.tour, g.course, g.course_id, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.format,
-  g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.round_closed_at, g.tee, g.match_play, g.allowance, g.final, g.knockout_id, g.divisions,
+  g.price_game_cents, g.price_cart_cents, g.notes, g.status, g.max_players, g.max_carts, g.round_closed_at, g.tee, g.match_play, g.allowance, g.final, g.knockout_id, g.divisions,
   (SELECT k.name FROM knockouts k WHERE k.id = g.knockout_id) AS knockout_name`;
 const gameColumns = () => db().sql.raw(GAME_COLUMNS);
 async function gameById(id) {
@@ -1029,6 +1041,8 @@ const pointsForPlace = (table, major, place) => (place ? (major ? table.major : 
 
 // Spots in a game: members who said Yes plus guests, against its number of players (no limit when that's empty)
 const spotsOf = (g, taken) => ({ max: g.max_players, taken, left: g.max_players === null ? null : Math.max(0, g.max_players - taken) });
+// Carts in a game: members playing with a cart plus guests with one, against its number of carts (no limit when empty)
+const cartsOf = (g, taken) => ({ max: g.max_carts ?? null, taken, left: g.max_carts === null || g.max_carts === undefined ? null : Math.max(0, g.max_carts - taken) });
 // Waiting bookings ({ member_id, waiting_since }) in order: first to ask, first in
 const waitingOrder = (list) => list.slice().sort((a, b) => new Date(a.waiting_since) - new Date(b.waiting_since) || a.member_id - b.member_id);
 
@@ -1139,8 +1153,8 @@ route("POST", "/games", async ({ me, body }) => {
   await checkKnockout(f);
   const c = await gameCourse(body, f, null);
   const tee = await eventTee(body, c.courseId, null);
-  const rows = await db().sql`INSERT INTO games (name, major, tour, course, course_id, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, max_players, tee, match_play, allowance, final, knockout_id, divisions, created_by)
-    VALUES (${f.name}, ${f.major}, ${f.tour}, ${c.course}, ${c.courseId}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${f.maxPlayers}, ${tee}, ${f.matchPlay}, ${f.allowance}, ${f.final}, ${f.knockoutId}, ${JSON.stringify(f.divisions)}::jsonb, ${me.id}) RETURNING id`;
+  const rows = await db().sql`INSERT INTO games (name, major, tour, course, course_id, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, max_players, max_carts, tee, match_play, allowance, final, knockout_id, divisions, created_by)
+    VALUES (${f.name}, ${f.major}, ${f.tour}, ${c.course}, ${c.courseId}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${f.maxPlayers}, ${f.maxCarts}, ${tee}, ${f.matchPlay}, ${f.allowance}, ${f.final}, ${f.knockoutId}, ${JSON.stringify(f.divisions)}::jsonb, ${me.id}) RETURNING id`;
   return json({ game: gameOut(await gameById(rows[0].id)) });
 });
 
@@ -1171,6 +1185,7 @@ route("GET", "/games/:id", async ({ me }, id) => {
           roundClosed: !!mine.round_closed_at, sentPoints: mine.card_points ?? null }
       : null,
     spots: spotsOf(g, yes.length + guests.length),
+    carts: cartsOf(g, yes.filter((r) => r.cart).length + guests.filter((x) => x.cart).length),
     waiting: waiting.map((r) => ({ name: r.name, me: r.id === me.id })),
     going: [
       ...yes.map((r) => ({ name: r.name, cart: r.cart, guest: false, team: r.team, matchNo: r.match_no, knockout: rival(r), me: r.id === me.id })),
@@ -1272,7 +1287,7 @@ route("PATCH", "/games/:id", async ({ me, body }, id) => {
   const c = await gameCourse(body, f, g);
   const tee = await eventTee(body, c.courseId, g);
   await db().sql`UPDATE games SET name = ${f.name}, major = ${f.major}, tour = ${f.tour}, course = ${c.course}, course_id = ${c.courseId}, play_date = ${f.playDate}, tee_time = ${f.teeTime}, format = ${f.format},
-    price_game_cents = ${f.priceGame}, price_cart_cents = ${f.priceCart}, notes = ${f.notes}, max_players = ${f.maxPlayers}, tee = ${tee}, match_play = ${f.matchPlay}, allowance = ${f.allowance}, final = ${f.final}, knockout_id = ${f.knockoutId},
+    price_game_cents = ${f.priceGame}, price_cart_cents = ${f.priceCart}, notes = ${f.notes}, max_players = ${f.maxPlayers}, max_carts = ${f.maxCarts}, tee = ${tee}, match_play = ${f.matchPlay}, allowance = ${f.allowance}, final = ${f.final}, knockout_id = ${f.knockoutId},
     divisions = ${JSON.stringify(f.divisions)}::jsonb, status = ${status}, updated_at = NOW() WHERE id = ${g.id}`;
   // Another course has other tees: the players' tees for this game go back to their usual ones
   if (c.courseId !== g.course_id) {
@@ -1308,7 +1323,7 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   if (g.play_date < nzToday()) fail(400, "This event has already been played.");
   if (g.round_closed_at) fail(400, "The round has been closed, so answers can’t change now. Ask an organiser if yours needs to.");
   let answer = vAnswer(body.answer);
-  const cur = (await db().sql`SELECT answer, round_closed_at FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id}`)[0];
+  const cur = (await db().sql`SELECT answer, cart, round_closed_at FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id}`)[0];
   // Yes opens 30 days before the event (golf tour events any time); someone already playing or waiting can still change their booking
   const opens = g.tour ? null : addDays(g.play_date, -BOOKING_DAYS);
   if (answer === "yes" && opens && nzToday() < opens && !(cur && (cur.answer === "yes" || cur.answer === "wait"))) {
@@ -1319,6 +1334,13 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'`);
   // A cart is kept while waiting, so they have it when they get in
   const cart = answer !== "no" && body.cart === true;
+  // Once every cart is taken, a member can't ask for one (someone who already has one keeps it); organisers can still
+  // give anyone a cart (migration 0029). Two members asking for the last cart at the same moment could both get it.
+  if (cart && !(cur && cur.cart) && g.max_carts !== null) {
+    const taken = (await db().sql`SELECT (SELECT COUNT(*)::int FROM bookings WHERE game_id = ${g.id} AND answer = 'yes' AND cart)
+      + (SELECT COUNT(*)::int FROM guests WHERE game_id = ${g.id} AND cart) AS n`)[0].n;
+    if (taken >= g.max_carts) fail(400, g.max_carts ? `All ${g.max_carts} carts for this event are taken. Ask an organiser if you need one.` : "There are no carts for this event. Ask an organiser if you need one.");
+  }
   // In an event with a number of players, a member who says Yes takes a numbered spot: the lowest one free, up to the
   // number of players less the guests. The database lets each spot be taken once (migration 0019), so two members
   // saying Yes at the same moment for the last spot both try the same number: one gets it, and the other is checked
@@ -1790,11 +1812,12 @@ route("GET", "/games/:id/scores", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
   await scoreAccess(g, me);
-  return json({ scores: await scoresOf(g.id) });
+  return json({ scores: await scoresOf(g.id), roundClosed: !!g.round_closed_at });
 });
 // The scoring app's changes: { changes: [{ key, hole, score }] }, score "" to clear a hole. Changes that can't be made
 // (a closed round, another group's player, a player no longer in the game) are left out and counted in refused.
-// The answer is every score in the game after the changes, as { key: [18 scores, "" for none] }.
+// The answer is every score in the game after the changes, as { key: [18 scores, "" for none] }, and roundClosed (true once
+// the round is closed for everyone: the scoring app then stops asking every minute; GET answers it too).
 route("POST", "/games/:id/scores", async ({ me, body }, id) => {
   need(me);
   const g = await gameById(+id);
@@ -1817,7 +1840,7 @@ route("POST", "/games/:id/scores", async ({ me, body }, id) => {
     saved AS (INSERT INTO scores (game_id, player_key, hole, score, updated_by) SELECT ${g.id}, k, h, s, ${me.id} FROM ch WHERE s <> ''
       ON CONFLICT (game_id, player_key, hole) DO UPDATE SET score = EXCLUDED.score, updated_by = EXCLUDED.updated_by, updated_at = NOW() RETURNING 1)
     SELECT (SELECT COUNT(*) FROM gone) + (SELECT COUNT(*) FROM saved) AS n`;
-  return json({ scores: await scoresOf(g.id), saved: ok.size, refused });
+  return json({ scores: await scoresOf(g.id), saved: ok.size, refused, roundClosed: !!g.round_closed_at });
 });
 
 // An organiser reopens one player's round, so their scores can be changed and the round closed again
@@ -2865,20 +2888,22 @@ route("GET", "/tours", async ({ me }) => {
   const rows = await db().sql`SELECT ${db().sql.raw(TOUR_COLUMNS)},
       (SELECT COUNT(*)::int FROM tour_players p WHERE p.tour_id = t.id AND p.answer = 'yes') AS yes_count,
       (SELECT COUNT(*)::int FROM tour_players p WHERE p.tour_id = t.id AND p.answer = 'wait') AS wait_count,
+      (SELECT COUNT(*)::int FROM tour_players p WHERE p.tour_id = t.id AND p.answer = 'maybe') AS maybe_count,
       (SELECT COUNT(*)::int FROM tour_courses c WHERE c.tour_id = t.id) AS course_count,
       mine.answer AS my_answer, mine.team AS my_team, mine.role AS my_role, mine.last_team AS my_last_team
     FROM tours t LEFT JOIN tour_players mine ON mine.tour_id = t.id AND mine.member_id = ${me.id}
     ORDER BY t.start_date DESC, t.id DESC`;
   return json({
     today: nzToday(),
-    tours: rows.map((t) => ({ ...tourOut(t), yesCount: t.yes_count, waitCount: t.wait_count, courseCount: t.course_count,
+    tours: rows.map((t) => ({ ...tourOut(t), yesCount: t.yes_count, waitCount: t.wait_count, maybeCount: t.maybe_count, courseCount: t.course_count,
       mine: t.my_answer ? { answer: t.my_answer, team: t.my_team, role: t.my_role, lastTeam: t.my_last_team } : null }))
   });
 });
 
 // A tour: its details, courses and places to stay (each with directions), the players joining (Captains, Vice Captains and
 // Captain's Choices first, then by Handicap Index)
-// with last year's team, this year's team and role, the waiting list, and your own answer. Organisers also see who said No.
+// with last year's team, this year's team and role, the waiting list, who said Maybe (by name), and your own answer.
+// Organisers also see who said No.
 // Payments (migration 0028): each player's total is the tour's cost while they're joining, their payments are what the
 // admin and organisers recorded, and their balance is the total less the payments (below 0: they're owed a refund).
 // A member sees their own (myPayments); organisers see everyone's and the tour's totals (payments).
@@ -2921,6 +2946,7 @@ async function tourDetail(id, me) {
     courses: courses.map((c) => ({ id: c.id, courseId: c.course_id, course: c.course, playDate: c.play_date, teeTime: c.tee_time, address: c.address, mapsUrl: c.maps_url, directions: directionsTo(c.address, c.maps_url) })),
     stays: stays.map((s) => ({ id: s.id, name: s.name, address: s.address, mapsUrl: s.maps_url, checkIn: s.check_in, checkOut: s.check_out, directions: directionsTo(s.address, s.maps_url) })),
     players, waiting,
+    maybe: rows.filter((r) => r.answer === "maybe").sort((a, b) => a.name.localeCompare(b.name)).map(person),
     spots: { max: t.max_players, taken: players.length, left: t.max_players === null ? null : Math.max(0, t.max_players - players.length) },
     mine: mineRow ? { answer: mineRow.answer, lastTeam: mineRow.last_team, team: mineRow.team, role: mineRow.role,
       waitingPlace: mineRow.answer === "wait" ? waiting.findIndex((w) => w.me) + 1 : null } : null,
@@ -2995,9 +3021,9 @@ route("DELETE", "/tours/:id", async ({ me }, id) => {
   return json({ ok: true });
 });
 
-// A member's own answer ({ answer: yes or no }) and the team they played for last year ({ lastTeam: blue, red or "" }).
-// Either can be left out to keep it. Joining is open until the tour starts; after that a member can still say they're
-// not joining, until it ends. When the tour is full, or others are already waiting, Yes goes on the waiting list.
+// A member's own answer ({ answer: yes, maybe or no }) and the team they played for last year ({ lastTeam: blue, red or "" }).
+// Either can be left out to keep it. Joining (and Maybe) is open until the tour starts; after that a member can still
+// say they're not joining, until it ends. Maybe is like No: no spot, team or role, and nothing to pay. When the tour is full, or others are already waiting, Yes goes on the waiting list.
 // A member's Yes takes a numbered spot, as with events, so two members can't both take the last one.
 // Saying No takes them out of their team and role. Joining with last year's team puts them in it, when they have no team.
 route("PUT", "/tours/:id/me", async ({ me, body }, id) => {
@@ -3006,10 +3032,12 @@ route("PUT", "/tours/:id/me", async ({ me, body }, id) => {
   const today = nzToday();
   if (today > t.end_date) fail(400, "This tour is over.");
   const cur = (await db().sql`SELECT answer, last_team FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${me.id}`)[0];
-  let answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Say whether you’re joining the tour first.")) : vAnswer(body.answer);
+  let answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Say whether you’re joining the tour first.")) : vTourAnswer(body.answer);
   const lastTeam = body.lastTeam === undefined ? (cur ? cur.last_team : "") : vTeam(body.lastTeam, "the team you played for last year");
   if (answer === "yes" && today >= t.start_date && !(cur && (cur.answer === "yes" || cur.answer === "wait")))
     fail(400, "The tour has started, so you can’t join it here. Ask an organiser.");
+  if (body.answer === "maybe" && today >= t.start_date && !(cur && cur.answer === "maybe"))
+    fail(400, "The tour has started, so it’s too late for Maybe. Say No, or ask an organiser if you want to join.");
   const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM tour_players WHERE tour_id = ${t.id} AND answer = 'wait'`);
   const save = async () => {
     let ans = answer, spot = null;
@@ -3041,7 +3069,7 @@ route("PUT", "/tours/:id/me", async ({ me, body }, id) => {
   return json({ ...(await tourDetail(t.id, me)), answer });
 });
 
-// Organisers and the admin set a member's answer (yes, no or wait; yes can go over the number of players; "" removes it),
+// Organisers and the admin set a member's answer (yes, maybe, no or wait; yes can go over the number of players; "" removes it),
 // last year's team, this year's team (blue, red or "") and role (captain, vice, choice or ""). Anything left out stays.
 // Giving a role takes it from whoever had it in that team. A player who moves team loses their role unless one is sent.
 const roleClash = (e) => !!e && (e.code === "23P01" || (!!e.cause && e.cause.code === "23P01"));
@@ -3054,7 +3082,7 @@ route("PUT", "/tours/:id/players/:id", async ({ me, body }, id, memberId) => {
     return json(await tourDetail(t.id, me));
   }
   const cur = (await db().sql`SELECT * FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${m.id}`)[0];
-  const answer = body.answer === undefined ? (cur ? cur.answer : fail(400, `Choose whether ${m.name} is joining first.`)) : vOrgAnswer(body.answer);
+  const answer = body.answer === undefined ? (cur ? cur.answer : fail(400, `Choose whether ${m.name} is joining first.`)) : vOrgTourAnswer(body.answer);
   const lastTeam = body.lastTeam === undefined ? (cur ? cur.last_team : "") : vTeam(body.lastTeam, "last year’s team");
   let team = body.team === undefined ? (cur ? cur.team : "") : vTeam(body.team, "this year’s team");
   // Someone joining who played for a team last year goes into that team, unless they're in one already or a team is sent
