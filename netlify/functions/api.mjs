@@ -2907,14 +2907,17 @@ route("GET", "/tours", async ({ me }) => {
 // Payments (migration 0028): each player's total is the tour's cost while they're joining, their payments are what the
 // admin and organisers recorded, and their balance is the total less the payments (below 0: they're owed a refund).
 // A member sees their own (myPayments); organisers see everyone's and the tour's totals (payments).
+// A payment a member added themselves (migration 0031) waits for an organiser to check it (confirmed false): it shows
+// in checkingCents, not in paidCents, so it doesn't change the balance until it's confirmed.
 async function tourPayments(t, rows, me) {
-  const pays = await db().sql`SELECT id, member_id, amount_cents, to_char(paid_on, 'YYYY-MM-DD') AS paid_on, note FROM tour_payments
+  const pays = await db().sql`SELECT id, member_id, amount_cents, to_char(paid_on, 'YYYY-MM-DD') AS paid_on, note, confirmed FROM tour_payments
     WHERE tour_id = ${t.id} ORDER BY paid_on, id`;
-  const payOut = (x) => ({ id: x.id, amountCents: x.amount_cents, paidOn: x.paid_on, note: x.note });
+  const payOut = (x) => ({ id: x.id, amountCents: x.amount_cents, paidOn: x.paid_on, note: x.note, confirmed: x.confirmed });
   const account = (memberId, answer) => {
     const list = pays.filter((x) => x.member_id === memberId), totalCents = answer === "yes" ? t.cost_cents : 0;
-    const paidCents = list.reduce((a, x) => a + x.amount_cents, 0);
-    return { totalCents, paidCents, balanceCents: totalCents - paidCents, payments: list.map(payOut) };
+    const paidCents = list.reduce((a, x) => a + (x.confirmed ? x.amount_cents : 0), 0);
+    const checkingCents = list.reduce((a, x) => a + (x.confirmed ? 0 : x.amount_cents), 0);
+    return { totalCents, paidCents, checkingCents, balanceCents: totalCents - paidCents, payments: list.map(payOut) };
   };
   const mineRow = rows.find((r) => r.member_id === me.id);
   const out = { myPayments: account(me.id, mineRow ? mineRow.answer : null) };
@@ -2926,7 +2929,8 @@ async function tourPayments(t, rows, me) {
   const players = [...names.values()].filter((r) => r.answer === "yes" || pays.some((x) => x.member_id === r.member_id))
     .sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ memberId: r.member_id, name: r.name, answer: r.answer, ...account(r.member_id, r.answer) }));
   const sum = (k) => players.reduce((a, p) => a + p[k], 0);
-  out.payments = { totalCents: sum("totalCents"), paidCents: sum("paidCents"), balanceCents: sum("balanceCents"), players };
+  out.payments = { totalCents: sum("totalCents"), paidCents: sum("paidCents"), checkingCents: sum("checkingCents"), balanceCents: sum("balanceCents"),
+    toCheck: pays.filter((x) => !x.confirmed).length, players };
   return out;
 }
 async function tourDetail(id, me) {
@@ -2964,18 +2968,53 @@ route("POST", "/tours/:id/players/:id/payments", async ({ me, body }, id, member
   const m = await memberById(+memberId);
   if (!(await db().sql`SELECT 1 FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${m.id}`).length)
     fail(400, `${m.name} isn’t in this tour. Add them as joining first.`);
-  const amount = /^(NZ)?\$?\s*\d{1,5}(\.\d{1,2})?$/i.test(String(body.amount ?? "").trim()) ? vMoney(body.amount) : 0;
-  if (!amount) fail(400, "Enter the amount paid, for example 250 or 250.50.");
-  const paidOn = body.paidOn ? vDate(body.paidOn, "the day it was paid") : nzToday();
-  const note = str(body.note, 80, "Note");
+  const { amount, paidOn, note } = paymentFields(body);
   await db().sql`INSERT INTO tour_payments (tour_id, member_id, amount_cents, paid_on, note, created_by) VALUES (${t.id}, ${m.id}, ${amount}, ${paidOn}, ${note}, ${me.id})`;
   return json(await tourDetail(t.id, me));
 });
-route("DELETE", "/tours/:id/payments/:id", async ({ me }, id, payId) => {
+function paymentFields(body) {
+  const amount = /^(NZ)?\$?\s*\d{1,5}(\.\d{1,2})?$/i.test(String(body.amount ?? "").trim()) ? vMoney(body.amount) : 0;
+  if (!amount) fail(400, "Enter the amount paid, for example 250 or 250.50.");
+  const paidOn = body.paidOn ? vDate(body.paidOn, "the day it was paid") : nzToday();
+  return { amount, paidOn, note: str(body.note, 80, "Note") };
+}
+// A member adds a payment they've made (migration 0031): it waits for an organiser to check it, and doesn't count
+// towards their balance until then. Organisers' and the admin's own count straight away, as the ones they record do.
+// Up to 10 waiting at a time, and not for a day still to come.
+const MAX_TO_CHECK = 10;
+route("POST", "/tours/:id/me/payments", async ({ me, body }, id) => {
+  need(me);
+  const t = await tourById(+id);
+  if (!(await db().sql`SELECT 1 FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${me.id}`).length)
+    fail(400, "Say whether you’re joining the tour first, then add your payment.");
+  const { amount, paidOn, note } = paymentFields(body);
+  if (paidOn > nzToday()) fail(400, "The day you paid can’t be in the future.");
+  const org = me.role !== "member";
+  if (!org && (await db().sql`SELECT COUNT(*)::int AS n FROM tour_payments WHERE tour_id = ${t.id} AND member_id = ${me.id} AND NOT confirmed`)[0].n >= MAX_TO_CHECK)
+    fail(400, `You have ${MAX_TO_CHECK} payments waiting for an organiser to check. Wait until they’ve been checked before adding more.`);
+  await db().sql`INSERT INTO tour_payments (tour_id, member_id, amount_cents, paid_on, note, created_by, confirmed, confirmed_by, confirmed_at)
+    VALUES (${t.id}, ${me.id}, ${amount}, ${paidOn}, ${note}, ${me.id}, ${org}, ${org ? me.id : null}, ${org ? new Date().toISOString() : null})`;
+  return json(await tourDetail(t.id, me));
+});
+// Organisers and the admin confirm a payment a member added, once they've seen it arrive
+route("POST", "/tours/:id/payments/:id/confirm", async ({ me }, id, payId) => {
   need(me, "organiser");
   const t = await tourById(+id);
-  const r = await db().sql`DELETE FROM tour_payments WHERE id = ${+payId} AND tour_id = ${t.id} RETURNING id`;
-  if (!r.length) fail(404, "That payment isn’t in this tour. It may have been deleted already.");
+  const r = await db().sql`UPDATE tour_payments SET confirmed = TRUE, confirmed_by = COALESCE(confirmed_by, ${me.id}), confirmed_at = COALESCE(confirmed_at, NOW())
+    WHERE id = ${+payId} AND tour_id = ${t.id} RETURNING id`;
+  if (!r.length) fail(404, "That payment isn’t in this tour. It may have been deleted.");
+  return json(await tourDetail(t.id, me));
+});
+// Organisers and the admin delete any payment (one recorded by mistake, or one that never arrived); a member deletes
+// one of their own while it's still waiting to be checked
+route("DELETE", "/tours/:id/payments/:id", async ({ me }, id, payId) => {
+  need(me);
+  const t = await tourById(+id);
+  const org = me.role !== "member";
+  const x = (await db().sql`SELECT member_id, confirmed FROM tour_payments WHERE id = ${+payId} AND tour_id = ${t.id}`)[0];
+  if (!x) fail(404, "That payment isn’t in this tour. It may have been deleted already.");
+  if (!org && (x.member_id !== me.id || x.confirmed)) fail(403, x.member_id === me.id ? "An organiser has checked this payment, so only they can delete it. Ask them if it’s wrong." : "Only organisers can delete someone else’s payment.");
+  await db().sql`DELETE FROM tour_payments WHERE id = ${+payId} AND tour_id = ${t.id}`;
   return json(await tourDetail(t.id, me));
 });
 
