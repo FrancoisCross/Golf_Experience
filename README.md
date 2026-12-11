@@ -116,13 +116,13 @@ The club page needs Netlify's local server, which runs the server code and a loc
 
 1. In VS Code, open a terminal (**Terminal > New Terminal**) in this folder.
 2. The first time only, run `npm install`.
-3. Run `netlify dev`. Leave it running.
-4. The first time only, and after any new database change, open a second terminal and run `netlify database migrations apply`.
+3. The first time only, and after any new database change, run `netlify database migrations apply`. Run it while `netlify dev` is **stopped**: the local database can only be open in one program at a time, and opening it from two at once can damage it.
+4. Run `netlify dev`. Leave it running.
 5. Open <http://localhost:8888>. The first person to open it on an empty database creates the admin account (a password is optional).
 
 The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
 
-To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. Run `netlify database reset`, then `netlify database migrations apply`, then `npm run test:api` while `netlify dev` is running. It plays an admin, an organiser, a member and a stranger, and should end with "150 passed, 0 failed".
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. With `netlify dev` stopped, run `netlify database reset`, then `netlify database migrations apply`; then start `netlify dev` and run `npm run test:api` while it is running. It plays an admin, an organiser, a member and a stranger, and should end with "153 passed, 0 failed".
 
 ---
 

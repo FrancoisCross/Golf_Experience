@@ -113,22 +113,47 @@ button:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 560px) { .form .row2 { grid-template-columns: 1fr; } }
 .form .row3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
 /* Match play knockout: each round's matches, the winner ticked and shaded */
-.ko-rounds { display: grid; gap: 14px; }
-@media (min-width: 900px) { .ko-rounds { grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); overflow-x: auto; align-items: start; } }
-.ko-round h4 { margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-.ko-m { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; background: var(--surface); }
-.ko-m.final { border-color: var(--flag); }
-.ko-p { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-.ko-p small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
-.ko-p.won { background: var(--green-soft); font-weight: 700; }
-.ko-p.won b { color: var(--green); font-size: 1.1rem; }
-.ko-p.lost > span { color: var(--muted); text-decoration: line-through; }
-.ko-p.lost small { text-decoration: none; }
-.ko-res { padding: 6px 10px; font-size: 0.85rem; color: var(--muted); }
-.ko-res:empty { display: none; }
-.ko-edit { padding: 0 10px 10px; }
-.ko-edit summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 0.9rem; padding: 4px 0; }
-.ko-edit .form { margin-top: 8px; }
+/* A knockout's draw, as the phone app's (app.html's .kscroll, .kbracket, .kcol, .km, .kp: keep in step): a column a round,
+   each match a box of two names, each round's matches centred between the two they come from; it scrolls sideways */
+.ko-you { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--green-soft); font-size: 1.15rem; }
+.ko-you small { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.ko-you.won { background: var(--flag-soft); }
+.ko-you.out { background: var(--surface-2); }
+.kscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; padding: 4px 16px 12px; }
+.kbracket { display: flex; gap: 22px; width: max-content; }
+.kcol { display: flex; flex-direction: column; width: 172px; }
+.kcol h4 { margin: 0 0 6px; text-align: center; font-size: 0.85rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.kms { flex: 1; display: flex; flex-direction: column; justify-content: space-around; }
+.km { margin: 7px 0; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.kp { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 34px; padding: 5px 10px; background: var(--banner); color: #FFFFFF; font-size: 0.88rem; font-weight: 600; line-height: 1.2; }
+.kp + .kp { border-top: 1px solid rgba(255, 255, 255, 0.3); }
+.kp span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp small { flex: none; color: #F5C518; font-weight: 700; }
+.kp.lost { background: #4F6157; color: rgba(255, 255, 255, 0.75); }
+.kp.tbd { background: #8FA39A; color: rgba(255, 255, 255, 0.9); font-style: italic; font-weight: 500; }
+.kp.me { box-shadow: inset 4px 0 0 #F5C518; }
+.kp.me span, .kp.me .ko-mv { color: #F5C518; }
+.km.champ .kp { min-height: 44px; font-size: 0.95rem; }
+/* Organisers: first-round names are buttons to swap players, and a bar under a match opens its result and players */
+.kp .ko-mv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 4px; margin: -2px -4px; font-weight: 600; }
+.kp .ko-mv:hover { background: rgba(255, 255, 255, 0.15); }
+.kp .ko-mv.picked { background: #F5C518; color: #13261C; outline: 2px solid #FFFFFF; }
+.kp .ko-mv.over { background: rgba(255, 255, 255, 0.2); outline: 2px dashed #FFFFFF; }
+.kbar { display: block; width: 100%; border: 0; background: var(--surface); color: var(--green); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 6px 10px; text-align: center; cursor: pointer; touch-action: manipulation; }
+.kbar:hover { background: var(--green-soft); }
+.km.pick { outline: 3px solid var(--flag); outline-offset: 2px; }
+.ko-tools { margin-top: 6px; padding: 14px; border: 2px solid var(--flag); border-radius: 12px; background: var(--surface-2); }
+.ko-tools-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ko-tools-h h4 { margin: 0; font-size: 1.05rem; }
+.ko-tools > .hint { margin-top: 2px; }
+.kp.tbd span { font-style: italic; }
+/* The winners of a knockout: each division's, then the overall winner */
+.ko-wins { list-style: none; margin: 0; padding: 0; }
+.ko-wins li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ko-wins li:last-child { border-bottom: 0; }
+.ko-wins small { color: var(--muted); font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.ko-wins li.overall { margin-top: 4px; padding: 10px 12px; border-radius: 10px; border-bottom: 0; background: var(--flag-soft); }
+.ko-wins li.overall b { font-size: 1.1rem; }
 .ko-win { border: 0; padding: 0; margin: 0; }
 .ko-win legend { font-weight: 600; font-size: 0.88rem; color: var(--muted); padding: 0; }
 .ko-list { list-style: none; padding: 0; margin: 0 0 10px; }
@@ -142,7 +167,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .ko-mv.picked { background: var(--flag-soft); outline: 2px solid var(--flag); }
 .ko-mv.over { background: var(--green-soft); outline: 2px dashed var(--green); }
 .ko-mv.dragging { opacity: 0.45; }
-.ko-champ { background: var(--flag-soft); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 1.1rem; }
 .form label { display: grid; gap: 4px; font-size: 0.88rem; font-weight: 600; color: var(--muted); align-content: start; }
 .form label input, .form label select, .form label textarea { font-weight: 500; width: 100%; }
 .form label .hint { font-weight: 400; font-size: 0.8rem; }
@@ -215,6 +239,21 @@ label.check input { width: 22px; height: 22px; }
 .mgroup .section-h { margin: 0; }
 .mlist small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 560px) { .mlist li { grid-template-columns: 1fr; } }
+/* Members: every Handicap Index on one screen (#handicaps), the Save bar kept in view above the phone's tab bar */
+.hcps { padding-bottom: 0; }
+.hfind { display: grid; gap: 4px; font-weight: 600; margin-bottom: 10px; }
+.hcps small { display: block; color: var(--muted); font-size: 0.82rem; }
+.hcps tr[hidden] { display: none; }
+.hcps .hcpin { width: 120px; text-align: right; }
+.hcps .hcpin input { width: 96px; text-align: right; font-size: 16px; }
+.hcps tr.changed td:first-child { border-left: 4px solid var(--flag); }
+.hcps tr.changed input { background: var(--flag-soft); }
+.hcps tr.bad input { border-color: var(--error); outline: 1px solid var(--error); }
+.hsave { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 10px -16px 0; padding: 10px 16px;
+  background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
+.hsave span { flex: 1; color: var(--muted); font-size: 0.9rem; }
+.hsave span.bad { color: var(--error); font-weight: 600; }
+@media (max-width: 820px) { .hsave { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
 /* Members: adding members from a spreadsheet */
 .import h3 { font-size: 1.2rem; margin: 18px 0 4px; }
 .import ul { list-style: none; margin: 0; padding: 0; }
@@ -810,6 +849,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       if ((m = h.match(/^editcourse=(\d+)$/))) return await showCourseForm(+m[1]);
       if (h === "members") return await showMembers();
       if ((m = h.match(/^member=(\d+)$/))) return await showMember(+m[1]);
+      if (h === "handicaps") return await showHandicaps();
       if (h === "me") return showMe();
       return await showGames();
     } catch (e) {
@@ -1014,6 +1054,9 @@ fieldset.lock:disabled { opacity: 0.7; }
       flash(r.answer === "wait" ? `You’re on the waiting list: number ${r.waitingPlace}. If a spot comes up, an organiser can move you in.`
         : answer === "yes" ? "You’re booked in." : "Thanks, we’ve noted you’re not playing.");
     });
+    if (answer === "no" && g.status === "closed") {
+      return ask(`Say you’re not playing? You’ll come out of ${was === "wait" ? "the waiting list" : "the line-up and your group, and your spot goes"}. Bookings are closed, so only an organiser can put you back in.`, "Not playing", send);
+    }
     if (answer === "no" && was === "yes" && g.playDate === today) {
       return ask("Say you’re not playing? It’s the day of the event, so you’ll come out of the line-up, and the scoring app won’t have you in your group.", "Not playing", send);
     }
@@ -1298,13 +1341,15 @@ fieldset.lock:disabled { opacity: 0.7; }
   /* ---------- Match play knockout: divisions by handicap, the draw, results and each division's winner ---------- */
   const koRange = (d) => (d.from === null && d.to === null ? "Any handicap" : d.from === null ? `Handicap up to ${d.to}` : d.to === null ? `Handicap ${d.from} and above` : `Handicap ${d.from} to ${d.to}`);
   const KO_MAX_DIVISIONS = 8; // the same as the server
+  const koX = {}; // "knockout-division": how far its draw is scrolled sideways
+  document.addEventListener("scroll", (e) => { const t = e.target; if (t && t.dataset && t.dataset.kx) koX[t.dataset.kx] = t.scrollLeft; }, true);
   const koHcp = (p) => (p.handicapIndex ? `Index ${p.handicapIndex}` : "No Handicap Index");
   async function showKnockouts(y) {
     const d = await api("GET", "/knockouts?year=" + y);
     const thisYear = new Date().getFullYear();
     const state = (x) => (x.champion ? `won by ${x.champion}` : x.drawn ? "in play" : "draw not made yet");
     const list = d.knockouts.map((k) => `<li><a href="#knockout=${k.id}"><b>${esc(k.name)}</b></a>
-        <small>${esc(plural(k.players, "player"))}${k.divisions.map((x) => ` · ${esc(x.name)}: ${esc(state(x))}`).join("")}</small></li>`).join("");
+        <small>${esc(plural(k.players, "player"))}${k.divisions.map((x) => ` · ${esc(x.name)}: ${esc(state(x))}`).join("")}${k.overall ? ` · Overall: ${k.overall.champion ? "won by " + esc(k.overall.champion) : "to be decided"}` : ""}</small></li>`).join("");
     render(`<a class="back" href="#games">‹ Events</a>
       <div class="head-row"><h2 class="section-h">${y} match play knockout</h2><div class="actions">${yearNav("knockouts", y, thisYear)}</div></div>
       <p class="hint" style="margin-top:0">Singles match play in divisions by handicap. The players in each division play each other, round by round, until its final.</p>
@@ -1324,18 +1369,30 @@ fieldset.lock:disabled { opacity: 0.7; }
     const playerName = (p) => (p ? esc(p.name) : '<span class="empty">To be decided</span>');
     const entryOptions = (cur) => `<option value="">Nobody yet</option>` + d.entries.map((e) =>
       `<option value="${e.id}"${e.id === (cur && cur.entryId) ? " selected" : ""}>${esc(e.name)}${e.handicapIndex ? ` (${esc(e.handicapIndex)})` : ""}${e.out ? " – out" : ""}</option>`).join("");
-    // One match: both players, who won and the score; organisers can enter the result or change the players
+    // Who is signed in, in this knockout (their name is in yellow in the draw)
+    const mine = status && status.me && d.entries.find((e) => e.memberId === status.me.id);
+    const meIn = (p) => !!(p && mine && p.entryId === mine.id);
+    // One match, as the phone app's koBox() (keep in step): its two players, the winner in white with the score, the
+    // loser greyed. For organisers, first-round names are buttons to swap players (mv: the division) and a bar under
+    // the box opens the match's result and players in a panel under the draw (matchTools())
     const canDrag = matchMedia("(hover: hover) and (pointer: fine)").matches;
-    const matchCard = (m, last, mv) => {
-      const who = (p) => `${playerName(p)}${p ? `<small>${esc(koHcp(p))}</small>` : ""}`;
-      const name = (p) => (mv && p ? `<button type="button" class="ko-mv" data-ko-mv="${p.entryId}" data-ko-mvdiv="${mv}" data-name="${esc(p.name)}"${canDrag ? ' draggable="true"' : ""} aria-label="Move ${esc(p.name)}">${who(p)}</button>` : `<span>${who(p)}</span>`);
-      const side = (p, s) => `<div class="ko-p${m.winner === s ? " won" : m.winner ? " lost" : ""}">${name(p)}${m.winner === s ? '<b aria-label="Winner">✓</b>' : ""}</div>`;
-      const res = m.bye ? "Bye" : m.winner ? esc(m.score || "Won") + (m.playedOn ? ` · ${esc(longDate(m.playedOn))}` : "") : m.a && m.b ? "To play" : "";
-      let tools = "";
-      if (org && !m.bye) {
+    const where = {}; // match id: { m, r, div }
+    const koBox = (m, mv) => {
+      const cell = (p, side) => {
+        const from = side === "a" ? m.fromA : m.fromB; // the overall final: which division's winner comes here
+        if (!p) return `<div class="kp tbd"><span>${side === "b" && m.bye ? "Bye" : from ? "Winner of " + esc(from) : "–"}</span></div>`;
+        const won = m.winner === side, lost = m.winner && !won;
+        const tip = p.name + " · " + koHcp(p) + (won && !m.bye ? ` · won${m.score ? " " + m.score : ""}${m.playedOn ? ", " + longDate(m.playedOn) : ""}` : "");
+        const nm = mv ? `<button type="button" class="ko-mv" data-ko-mv="${p.entryId}" data-ko-mvdiv="${mv}" data-name="${esc(p.name)}"${canDrag ? ' draggable="true"' : ""} aria-label="Move ${esc(p.name)}">${esc(p.name)}</button>` : `<span>${esc(p.name)}</span>`;
+        return `<div class="kp${won ? " won" : ""}${lost ? " lost" : ""}${meIn(p) ? " me" : ""}" title="${esc(tip)}">${nm}${won && m.score && !m.bye ? `<small>${esc(m.score)}</small>` : ""}</div>`;
+      };
+      const bar = org && !m.bye ? `<button type="button" class="kbar" data-ko-open="${m.id}">${m.winner ? "Change the result" : m.a && m.b ? "Enter the result" : "Choose the players"}</button>` : "";
+      return `<div class="km">${cell(m.a, "a")}${cell(m.b, "b")}${bar}</div>`;
+    };
+    // A match's result and players (organisers), in the panel under its division's draw
+    const matchTools = (m) => {
         const both = m.a && m.b;
-        tools = `<details class="ko-edit"><summary>${m.winner ? "Change the result" : both ? "Enter the result" : "Choose the players"}</summary>
-          ${both || m.winner ? `<form class="form" data-ko-result="${m.id}"><fieldset class="ko-win"><legend>Winner</legend>
+        return `${both || m.winner ? `<form class="form" data-ko-result="${m.id}"><fieldset class="ko-win"><legend>Winner</legend>
               <label class="check"><input type="radio" name="winner" value="a"${m.winner === "a" ? " checked" : ""}${m.a ? "" : " disabled"}> ${playerName(m.a)}</label>
               <label class="check"><input type="radio" name="winner" value="b"${m.winner === "b" ? " checked" : ""}${m.b ? "" : " disabled"}> ${playerName(m.b)}</label></fieldset>
             <div class="row2">${input("Score", "score", m.score, 'maxlength="20" placeholder="3&2 or 1 up" autocomplete="off"')}${input("Played on", "playedOn", m.playedOn || "", 'type="date"', "Optional")}</div>
@@ -1344,10 +1401,55 @@ fieldset.lock:disabled { opacity: 0.7; }
             <p class="hint">Put anyone into this match: a player who went out, or someone new.</p>
             <div class="row2"><label>Player 1<select name="a">${entryOptions(m.a)}</select></label><label>Player 2<select name="b">${entryOptions(m.b)}</select></label></div>
             <div class="row2">${input("Or someone new", "newName", "", 'maxlength="80" autocomplete="off" placeholder="Name"', "Replaces player 2 when given")}${input("Their Handicap Index", "newIndex", "", 'inputmode="decimal" maxlength="6" autocomplete="off"')}</div>
-            ${errP}<div class="actions"><button class="btn" type="submit">Save the players</button></div></form>`}
-        </details>`;
+            ${errP}<div class="actions"><button class="btn" type="submit">Save the players</button></div></form>`}`;
+    };
+    const toolsPanel = ({ m, r, div }) => `<div class="ko-tools"><div class="ko-tools-h"><h4>${playerName(m.a)} v ${playerName(m.b)}</h4>
+        <button type="button" class="btn" data-ko-close="1">Close</button></div>
+      <p class="hint">${esc(r.name)} · ${esc(div.name)}${m.winner ? ` · ${esc(m.score || "Won")}${m.playedOn ? ", " + esc(longDate(m.playedOn)) : ""}` : m.a && m.b ? " · to play" : ""}</p>${matchTools(m)}</div>`;
+    // Where you are in the knockout, as the phone app's koStatus() (keep in step)
+    const youHtml = () => {
+      if (!mine) return "";
+      const div = d.divisions.find((x) => x.id === mine.divisionId);
+      if (!div) return "<p class=\"ko-you\">You’re in. An organiser will put you in a division.</p>";
+      if (!div.drawn) return `<p class="ko-you">You’re in <b>${esc(div.name)}</b>. The draw hasn’t been made yet.</p>`;
+      const mm = [], add = (rounds, at) => rounds.forEach((r, i) => r.matches.forEach((m) => { if (meIn(m.a) || meIn(m.b)) mm.push({ m, r, i, rounds, at }); }));
+      add(div.rounds, div.name);
+      if (d.overall) add(d.overall.rounds, null);
+      if (!mm.length) return `<p class="ko-you">You’re in <b>${esc(div.name)}</b>, but not in its draw. Ask an organiser.</p>`;
+      const { m, r, i, rounds, at } = mm[mm.length - 1], amA = meIn(m.a), opp = amA ? m.b : m.a;
+      const one = r.name.replace(/-finals$/, "-final").toLowerCase();
+      const what = at ? `Your ${esc(one)} match, ${esc(at)}` : `Your overall ${esc(one)}`, place = at || "Overall final";
+      if (!m.winner) {
+        if (opp) return `<p class="ko-you"><small>${what}</small>v <b>${esc(opp.name)}</b></p>`;
+        const fromDiv = amA ? m.fromB : m.fromA;
+        const prev = i > 0 ? rounds[i - 1].matches : [], feed = prev.find((x) => x.slot === (m.slot - 1) * 2 + (amA ? 2 : 1));
+        const from = fromDiv ? `the winner of ${esc(fromDiv)}` : feed && feed.a && feed.b ? `the winner of ${esc(feed.a.name)} v ${esc(feed.b.name)}` : "a player still to be decided";
+        return `<p class="ko-you"><small>${what}</small>v ${from}</p>`;
       }
-      return `<div class="ko-m${last ? " final" : ""}">${side(m.a, "a")}${m.bye ? "" : side(m.b, "b")}<div class="ko-res">${res}</div>${tools}</div>`;
+      const title = !at ? "You won the overall final" : d.divisions.length > 1 ? `You won ${esc(at)}` : "You won the knockout";
+      if ((m.winner === "a") === amA) return `<p class="ko-you won"><small>${esc(place)}</small>🏆 ${title}${m.score ? ` (${esc(m.score)} in the final)` : ""}</p>`;
+      return `<p class="ko-you out"><small>${esc(place)} · out</small>Lost to <b>${esc(opp ? opp.name : "")}</b>${m.score ? ` ${esc(m.score)}` : ""} in the ${at ? "" : "overall "}${esc(one)}</p>`;
+    };
+    // The winners: each division's, then the overall winner (once a division has one)
+    const winsHtml = () => {
+      const lines = d.divisions.filter((x) => x.champion).map((x) => `<li><small>${esc(x.name)}</small><b>${esc(x.champion.name)}</b></li>`);
+      if (!lines.length) return "";
+      if (d.overall) lines.push(`<li class="overall"><small>Overall winner</small><b>${d.overall.champion ? "🏆 " + esc(d.overall.champion.name) : "To be decided"}</b></li>`);
+      return `<section class="panel"><h3>Winners</h3><ul class="ko-wins">${lines.join("")}</ul></section>`;
+    };
+    // The overall final: the division winners play each other. Organisers set it up, and can undo it until it has a result
+    const overallHtml = () => {
+      const ov = d.overall;
+      if (!ov) return org && d.divisions.length > 1 ? `<section class="panel ko-div"><h3>Overall final</h3>
+        <p class="hint" style="margin-top:0">The division winners play each other for the overall title. Each division’s winner goes into it when their division’s final has a result.</p>
+        <div class="actions"><button class="btn btn-primary" type="button" data-ko-ovsetup="1">Set up the overall final</button></div></section>` : "";
+      ov.rounds.forEach((r) => r.matches.forEach((m) => { where[m.id] = { m, r, div: ov }; }));
+      const cols = ov.rounds.map((r) => `<div class="kcol"><h4>${esc(r.name)}</h4><div class="kms">${r.matches.map((m) => koBox(m, 0)).join("")}</div></div>`).join("") +
+        (ov.champion ? `<div class="kcol"><h4>Overall winner</h4><div class="kms"><div class="km champ"><div class="kp won${meIn(ov.champion) ? " me" : ""}"><span>🏆 ${esc(ov.champion.name)}</span></div></div></div></div>` : "");
+      const played = ov.rounds.some((r) => r.matches.some((m) => m.winner));
+      return `<section class="panel ko-div"><h3>${esc(ov.name)}</h3><p class="hint" style="margin-top:0">The division winners</p>
+        <p class="hint ko-swipe" hidden>Swipe sideways to see the later rounds.</p><div class="kscroll" data-kx="${k.id}-${ov.id}"><div class="kbracket">${cols}</div></div><div data-ko-slot="${ov.id}"></div>
+        ${org && !played ? `<div class="actions" style="margin-top:10px"><button class="btn" type="button" data-ko-ovundo="1">Undo the overall final</button></div>` : ""}</section>`;
     };
     const divisionHtml = (div) => {
       const players = d.entries.filter((e) => e.divisionId === div.id);
@@ -1359,8 +1461,11 @@ fieldset.lock:disabled { opacity: 0.7; }
         const r1 = div.rounds[0].matches, r2 = div.rounds[1] ? div.rounds[1].matches : [];
         const movable = (m) => org && r1.length > 1 && (!m.winner || (m.bye && !(r2.find((x) => x.slot === Math.ceil(m.slot / 2)) || {}).winner));
         const moveText = `To change the draw, tap a player in the first round, then the player to swap with${canDrag ? " (or drag one onto the other)" : ""}. A bye can be swapped too.`;
+        div.rounds.forEach((r) => r.matches.forEach((m) => { where[m.id] = { m, r, div }; }));
+        const cols = div.rounds.map((r, i) => `<div class="kcol"><h4>${esc(r.name)}</h4><div class="kms">${r.matches.map((m) => koBox(m, i === 0 && movable(m) ? div.id : 0)).join("")}</div></div>`).join("") +
+          (div.champion ? `<div class="kcol"><h4>Winner</h4><div class="kms"><div class="km champ"><div class="kp won${meIn(div.champion) ? " me" : ""}"><span>🏆 ${esc(div.champion.name)}</span></div></div></div></div>` : "");
         body = (r1.filter(movable).length ? `<p class="hint" data-ko-mvhint="${div.id}" data-text="${esc(moveText)}">${esc(moveText)}</p>` : "") +
-          `<div class="ko-rounds">` + div.rounds.map((r, i) => `<section class="ko-round"><h4>${esc(r.name)}</h4>${r.matches.map((m) => matchCard(m, i === div.rounds.length - 1, i === 0 && movable(m) ? div.id : 0)).join("")}</section>`).join("") + "</div>" +
+          `<p class="hint ko-swipe" hidden>Swipe sideways to see the later rounds.</p><div class="kscroll" data-kx="${k.id}-${div.id}"><div class="kbracket">${cols}</div></div><div data-ko-slot="${div.id}"></div>` +
           (org && !played ? `<div class="actions" style="margin-top:10px"><button class="btn" type="button" data-ko-undraw="${div.id}">Undo the draw</button></div>` : "");
       } else {
         const size = players.length > 1 ? 2 ** Math.ceil(Math.log2(players.length)) : 0, byes = size - players.length;
@@ -1370,12 +1475,12 @@ fieldset.lock:disabled { opacity: 0.7; }
             ${list}${errP}<div class="actions"><button class="btn btn-primary" type="submit">Make the draw</button></div></form>`;
       }
       return `<section class="panel ko-div"><h3>${esc(div.name)}</h3><p class="hint" style="margin-top:0">${esc(koRange(div))} · ${esc(plural(div.players, "player"))}</p>
-        ${div.champion ? `<p class="ko-champ">🏆 Winner: <b>${esc(div.champion.name)}</b></p>` : ""}${body}</section>`;
+        ${body}</section>`;
     };
     let html = `<a class="back" href="#knockouts=${k.year}">‹ ${k.year} knockout</a>
       <div class="head-row"><h2 class="section-h">${esc(k.name)}</h2></div>
       <p class="hint" style="margin-top:0">Singles match play, ${k.year}: full handicap, off the lower of the two, as in the club’s events. Each division plays round by round until its final.</p>
-      ${d.divisions.map(divisionHtml).join("")}`;
+      ${youHtml()}${winsHtml()}${d.divisions.map(divisionHtml).join("")}${overallHtml()}`;
     if (org) {
       const noDiv = d.entries.filter((e) => !e.divisionId);
       const divOptions = (e) => `<option value="">No division</option>` + d.divisions.map((x) => `<option value="${x.id}"${x.id === e.divisionId ? " selected" : ""}>${esc(x.name)}</option>`).join("");
@@ -1404,6 +1509,11 @@ fieldset.lock:disabled { opacity: 0.7; }
     }
     koDivDraft = null;
     render(html, "games");
+    // Each draw keeps its sideways scroll; "Swipe sideways" shows only when a draw is wider than the screen
+    view.querySelectorAll("[data-kx]").forEach((x) => {
+      if (koX[x.dataset.kx]) x.scrollLeft = koX[x.dataset.kx];
+      if (x.scrollWidth > x.clientWidth + 2) x.previousElementSibling.hidden = false;
+    });
     if (!org) return;
     const save = async (fn, msg) => { await fn(); if (msg) flash(msg); refresh(); };
     // The draw, results and players of a match: one handler for every form on the page
@@ -1484,6 +1594,21 @@ fieldset.lock:disabled { opacity: 0.7; }
         if (hint) hint.textContent = `Now tap the player to swap with ${name}, or tap ${name} again to stop.`;
         return;
       }
+      if (b.dataset.koOpen || b.dataset.koClose) {
+        // A match's bar opens its result and players under the draw; the same bar again, or Close, closes it
+        const box = b.dataset.koOpen ? b.closest(".km") : null, was = box && box.classList.contains("pick");
+        view.querySelectorAll("[data-ko-slot]").forEach((x) => { x.innerHTML = ""; });
+        view.querySelectorAll(".km.pick").forEach((x) => x.classList.remove("pick"));
+        const w = where[b.dataset.koOpen];
+        if (!box || was || !w) return;
+        box.classList.add("pick");
+        const slot = view.querySelector(`[data-ko-slot="${w.div.id}"]`);
+        slot.innerHTML = toolsPanel(w);
+        slot.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        return;
+      }
+      if (b.dataset.koOvsetup) return act(() => api("POST", `/knockouts/${k.id}/overall`), "The overall final is set up.");
+      if (b.dataset.koOvundo) return ask("Undo the overall final? You can set it up again.", "Undo it", () => act(() => api("DELETE", `/knockouts/${k.id}/overall`), "Overall final undone."));
       if (b.dataset.koDivs) {
         const rows = readDivs();
         if (b.dataset.koDivs === "add" && rows.length < KO_MAX_DIVISIONS) rows.push({ id: null, name: "Division " + String.fromCharCode(65 + rows.length), from: "", to: "" });
@@ -2038,7 +2163,12 @@ fieldset.lock:disabled { opacity: 0.7; }
       } else {
         html += `<p>${mine ? (mine.answer === "yes" ? "You’re playing" + (mine.cart ? ", with a cart." : ".")
             : mine.answer === "wait" ? `You’re number ${mine.waitingPlace} on the waiting list.` : "You said you’re not playing.") : "You didn’t answer."}` +
-          `${done || (mine && mine.roundClosed) ? "" : " Ask an organiser if you need to change it."}</p>`;
+          `${done || (mine && mine.roundClosed) ? "" : g.status === "closed" && mine && (mine.answer === "yes" || mine.answer === "wait") ? "" : " Ask an organiser if you need to change it."}</p>`;
+        // Once bookings are closed, someone playing or waiting can still say they're not playing (the server allows only No)
+        if (!done && g.status === "closed" && mine && !mine.roundClosed && (mine.answer === "yes" || mine.answer === "wait")) {
+          html += `<p class="hint">Bookings are closed. If you can’t play now, let the organisers know here. Ask an organiser for any other change.</p>
+            <div class="actions"><button type="button" class="btn" data-ans="no">I can’t play now</button></div>`;
+        }
       }
       if (mine && mine.answer === "yes" && mine.owesCents) html += `<p class="owe">${mine.paid ? `Paid ${money(mine.owesCents)}. Thanks!` : `You owe ${money(mine.owesCents)}, paid to the organiser.`}</p>`;
       if (mine && mine.answer === "yes") {
@@ -2819,7 +2949,8 @@ fieldset.lock:disabled { opacity: 0.7; }
     const setUp = members.filter((m) => m.status === "active").length;
     const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
     render(`<div class="head-row"><h2 class="section-h">Members</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}, ${setUp} set up</span></div>
-      ${members.length ? `<p class="hint" style="margin-top:0">${esc(kinds.join(" · "))}</p>` : ""}
+      ${members.length ? `<p class="hint" style="margin-top:0">${esc(kinds.join(" · "))}</p>
+        <div class="actions" style="margin-bottom:14px"><a class="btn btn-primary" href="#handicaps">Update handicaps</a></div>` : ""}
       ${takeLinkBox()}
       ${joinLinkPanel(join.link)}
       <details class="panel addbox"><summary>Add a member yourself</summary>
@@ -2900,6 +3031,95 @@ fieldset.lock:disabled { opacity: 0.7; }
       if (e.target.closest("[data-remove]")) ask(`Remove ${m.name}? Their details and bookings are deleted, and this can’t be undone.`, "Remove", async () => {
         try { await api("DELETE", "/members/" + id); flash(`${m.name} removed.`); go("members"); } catch (x) { flash(x.message, "err"); refresh(); }
       });
+    };
+  }
+
+  /* ---------- Handicaps: every member's Handicap Index on one screen ---------- */
+  // Organisers change any number of indexes and save them together, each with PATCH /members/:id. The form is
+  // data-keep, so after a failed save the screen is drawn again with what was typed still there.
+  const indexOk = (v) => { const m = v.match(/^(\+?)(\d{1,2}(?:\.\d)?)$/); if (!m) return v === ""; const n = (m[1] ? -1 : 1) * parseFloat(m[2]); return n >= -10 && n <= 54; };
+  async function showHandicaps() {
+    if (!isOrg()) return go("games");
+    const { members } = await api("GET", "/members");
+    const row = (m) => {
+      const facts = [m.golfNzNumber && "Golf NZ " + m.golfNzNumber, m.membership !== "full" && MEMBERSHIP_NAME[m.membership]].filter(Boolean);
+      return `<tr data-row="${m.id}" data-name="${esc(m.name.toLowerCase())}"><td><b>${esc(m.name)}</b>${facts.length ? `<small>${facts.map(esc).join(" · ")}</small>` : ""}</td>
+        <td class="hcpin">${canManage(m) ? `<input name="i${m.id}" value="${esc(m.handicapIndex || "")}" inputmode="decimal" maxlength="6" autocomplete="off" enterkeyhint="next" aria-label="${esc(m.name)}’s Handicap Index">`
+          : `<span title="Only the admin can change organisers’ details">${esc(m.handicapIndex || "–")}</span>`}</td></tr>`;
+    };
+    render(`<a class="back" href="#members" data-hback>‹ All members</a>
+      <div class="head-row"><h2 class="section-h">Handicaps</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}</span></div>
+      <p class="hint" style="margin-top:0">Change any Handicap Index, then Save. For example 12.4, or +2.1 for a plus handicap; leave it empty for none. Events already played keep the index used on the day.</p>
+      <form id="hcp" data-keep class="panel hcps" novalidate>
+        <label class="hfind">Find a member<input type="search" id="hfind" autocomplete="off" placeholder="Type a name"></label>
+        <table class="bk"><thead><tr><th>Member</th><th class="hcpin">Handicap Index</th></tr></thead>
+          <tbody>${members.map(row).join("")}</tbody></table>
+        <p class="empty" id="hnone" hidden>Nobody by that name.</p>
+        <div class="hsave"><span id="hcount">No changes</span><button type="button" class="btn" id="hundo" hidden>Undo</button><button type="submit" class="btn btn-primary" id="hgo" disabled>Save</button></div>
+      </form>`, "members");
+    const form = document.getElementById("hcp");
+    const inputs = [...form.querySelectorAll("input[name^=i]")];
+    const changed = () => inputs.filter((el) => el.value.trim() !== el.defaultValue);
+    const update = () => {
+      let bad = 0;
+      for (const el of inputs) {
+        const tr = el.closest("tr"), ok = indexOk(el.value.trim());
+        tr.classList.toggle("changed", el.value.trim() !== el.defaultValue);
+        tr.classList.toggle("bad", !ok);
+        if (!ok) bad++;
+      }
+      const n = changed().length;
+      document.getElementById("hcount").textContent = bad ? `${bad === 1 ? "One index isn’t" : bad + " indexes aren’t"} right: use 12.4, or +2.1 for a plus handicap`
+        : n ? `${n} ${n === 1 ? "change" : "changes"} not saved yet` : "No changes";
+      document.getElementById("hcount").className = bad ? "bad" : "";
+      document.getElementById("hgo").disabled = !n || !!bad;
+      document.getElementById("hundo").hidden = !n;
+    };
+    update();
+    form.oninput = (e) => {
+      if (e.target.id !== "hfind") return update();
+      const q = e.target.value.trim().toLowerCase();
+      let shown = 0;
+      for (const tr of form.querySelectorAll("tr[data-row]")) { const on = !q || tr.dataset.name.includes(q); tr.hidden = !on; if (on) shown++; }
+      document.getElementById("hnone").hidden = !!shown;
+    };
+    // Enter goes to the next member shown, as in a spreadsheet
+    form.onkeydown = (e) => {
+      if (e.key !== "Enter" || !e.target.name || !e.target.name.startsWith("i")) return;
+      e.preventDefault();
+      const shown = inputs.filter((el) => !el.closest("tr").hidden);
+      const next = shown[shown.indexOf(e.target) + 1];
+      if (next) { next.focus(); next.select(); } else document.getElementById("hgo").focus();
+    };
+    document.getElementById("hundo").onclick = () => { inputs.forEach((el) => { el.value = el.defaultValue; }); update(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const todo = changed();
+      if (!todo.length) return;
+      const btn = document.getElementById("hgo");
+      btn.disabled = true;
+      let saved = 0;
+      try {
+        for (const el of todo) {
+          btn.textContent = `Saving ${saved + 1} of ${todo.length}…`;
+          await api("PATCH", "/members/" + el.name.slice(1), { handicapIndex: el.value.trim() });
+          saved++;
+        }
+      } catch (x) {
+        if (x.status === 401) { status = null; flash("Please sign in again.", "err"); return refresh(); }
+        const who = members.find((m) => "i" + m.id === todo[saved].name);
+        flash(`${saved ? `${saved} saved. ` : ""}${who ? who.name + ": " : ""}${x.message}`, "err");
+        return refresh(); // the screen keeps what was typed for the ones not saved
+      }
+      if (todo.some((el) => +el.name.slice(1) === status.me.id)) await loadStatus();
+      form.dataset.sent = "1";
+      flash(`${saved === 1 ? "One handicap" : saved + " handicaps"} saved.`);
+      refresh();
+    };
+    view.onclick = (e) => {
+      if (!e.target.closest("[data-hback]") || !changed().length) return;
+      e.preventDefault();
+      ask(`Leave without saving ${plural(changed().length, "change")}?`, "Leave without saving", () => go("members"));
     };
   }
 

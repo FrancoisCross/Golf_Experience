@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0C6B43">
 <title>AGA match</title>
+<!-- Opened from the phone app (app.html's Play: scoring.html?game=ID&app=1): the app's look, before the page draws -->
+<script>if (/[?&]app=1(&|$)/.test(location.search)) document.documentElement.classList.add("app");</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -466,6 +468,99 @@ details.tgroup { margin-bottom: 10px; }
 details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
 .tcount { font-weight: 500; font-size: 0.88rem; color: var(--ok); margin-left: 6px; }
 .tcount.bad { color: var(--error); font-weight: 700; }
+
+/* Opened from the phone app (html.app, scoring.html?app=1): the owner's design, "nice and clean" (December 2026).
+   Only a bar of tabs at the top, pinned (‹ back to the app's Play, Scores, Match Play and Board, the Stableford
+   leaderboard); on Scores the hole with ‹ and Next, its par and stroke index, a table of each player and their score,
+   and the 1 to 9 pad. No handicap lines, hole result, match banner, hole strip or Clear scores (Match Play and Board
+   have the results); the close box still shows once a card is complete, and the singles box only to send a knockout
+   result. The Game and Players screens have no tab (the Game screen still shows when a round can't start). The
+   website's look is unchanged. */
+.app body { padding-bottom: 0; }
+.app header.top { position: sticky; top: 0; z-index: 30; padding: env(safe-area-inset-top, 0px) 0 0; background-image: none; }
+.app .top-in { padding: 0; }
+.app .top-row, .app h1, .app #subTitle, .app #tab-game, .app #tab-players { display: none !important; }
+.app .tabs, .app .tabs[class] { position: static; display: grid; grid-template-columns: 48px repeat(3, 1fr); gap: 0; width: auto; max-width: none; margin: 0; padding: 0;
+  border-radius: 0; background: var(--banner); border: 0; box-shadow: none; }
+.app .tabs a { flex-direction: row; justify-content: center; min-height: 52px; padding: 6px 4px; border-radius: 0; color: #FFFFFF; font-size: 1rem; font-weight: 700;
+  border-left: 1px solid rgba(255, 255, 255, 0.18); border-bottom: 3px solid transparent; }
+.app .tabs a.appback { border-left: 0; font-size: 1.7rem; font-weight: 600; line-height: 1; }
+.app .tabs svg { display: none; }
+.app .tabs a:hover { background: rgba(255, 255, 255, 0.08); }
+.app .tabs a[aria-current="page"] { background: rgba(255, 255, 255, 0.14); color: #FFFFFF; border-bottom-color: var(--flag); }
+.app .wrap { margin-top: 0; border-radius: 0; padding: 16px 16px 32px; }
+.app #holeRes, .app #matchBanner, .app #strip, .app #view-scores .foot { display: none !important; }
+.app #singlesBox:not(:has([data-ko-send], .cmsg)) { display: none; }
+/* The hole: its par and stroke index at the top (the hole number heads the score column); ‹ Back and Next › under the pad */
+.app .holebar { display: block; background: none; border: 0; border-radius: 0; padding: 0; }
+.app .holebar .mid { display: block; text-align: left; }
+.app #holeTitle { display: none; }
+.app #holeMeta { margin: 0 4px 10px; text-align: left; font-size: 1.2rem; font-weight: 600; color: var(--ink); }
+.app .appdock { position: sticky; bottom: 0; z-index: 10; background: var(--bg); margin-top: 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+.app .appnav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.app .appnav button { width: auto; height: 52px; margin: 0; border-radius: 12px; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.4rem; font-weight: 700; }
+.app #prevHole { background: var(--surface); color: var(--green); border: 1px solid var(--line); }
+.app #nextHole { background: var(--green); color: #FFFFFF; border: 1px solid var(--green); }
+.app .appnav button:disabled { opacity: 0.4; }
+/* The players: a table of Player and Score, a row each, every other row shaded, the chosen one yellow */
+.app .teams[id] { display: block; margin-top: 0 !important; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.app .ehead { display: grid; grid-template-columns: minmax(0, 1fr) 104px; background: var(--green); color: #FFFFFF; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.25rem; font-weight: 700; }
+.app .ehead span { padding: 9px 14px; }
+.app .ehead span + span { border-left: 1px solid rgba(255, 255, 255, 0.25); text-align: center; padding-left: 4px; padding-right: 4px; }
+.app .ehead .eprev { color: rgba(255, 255, 255, 0.7); font-size: 1rem; font-weight: 600; align-self: center; }
+.app .ehead .ecur { background: rgba(0, 0, 0, 0.18); box-shadow: inset 0 -3px 0 var(--flag); }
+/* From hole 2: the previous hole's scores, small and grey, to the left of the current hole's (focus on the current) */
+.app #entry.hasprev .ehead, .app #entry.hasprev .prow { grid-template-columns: minmax(0, 1fr) 58px 104px; }
+.app #entry.hasprev .prow { grid-template-areas: "name prev box" "res prev box"; }
+.app .pprev { grid-area: prev; align-self: stretch; display: flex; align-items: center; justify-content: center; border-left: 1px solid var(--line);
+  color: var(--muted); font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.25rem; font-weight: 600; }
+.app .team { border: 0; padding: 0; overflow: visible; }
+.app .team h3, .app .team > .empty { display: none; }
+/* Each row: the name, and under it the handicap and the round so far (appSub()); the score box spans both */
+.app .prow { grid-template-columns: minmax(0, 1fr) 104px; grid-template-areas: "name box" "res box"; gap: 0; margin: 0; padding: 0; min-height: 56px; border-top: 1px solid var(--line); background: var(--surface); }
+.app .prow.alt { background: var(--surface-2); }
+.app .prow.sel { background: var(--flag-soft); box-shadow: inset 5px 0 0 var(--flag); }
+.app .pname { align-self: end; padding: 5px 14px 0; font-size: 1.15rem; }
+.app .psub { align-self: start; padding: 0 14px 5px; font-size: 0.85rem; color: var(--muted); }
+.app .sbox, .app .prow.sel .sbox { width: 100%; height: 100%; min-height: 56px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; font-size: 1.8rem; }
+.app .prow.sel .sbox { color: var(--green); }
+.app .sbox:disabled { opacity: 0.5; }
+/* The pad: 1 to 9 in a 3 by 3 grid of cells */
+.app .pad, .app .pad[id] { position: static; max-width: none; gap: 1px; margin-top: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--line); }
+.app .pad button { height: 58px; border: 0; border-radius: 0; background: var(--surface); font-size: 1.8rem; }
+/* Under each number, what it would give the chosen player (padResults()): net against par and Stableford points */
+.app .pad button.wr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.app .pad .pr { font-family: "Barlow", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 0.72rem; font-weight: 700; letter-spacing: 0; white-space: nowrap; color: var(--muted); }
+.app .pad .pr.under { color: var(--under); } .app .pad .pr.par { color: var(--green); } .app .pad .pr.bogey { color: var(--bogey); } .app .pad .pr.double { color: var(--double); }
+.app .pad button:active:not(:disabled) .pr { color: inherit; }
+/* Board: a player's card opened under their line has no team-coloured edge, so the card has the room (the owner's choice) */
+.app .lb tr.sfx .sfcard { border-left: 1px solid var(--line); padding: 10px 6px 6px; }
+/* A short screen (an iPhone SE in Safari shows about 550px): smaller rows, so four players and the pad fit */
+@media (max-height: 620px) {
+  .app .wrap { padding-top: 10px; }
+  .app .appnav button { height: 44px; }
+  .app .appnav { margin-top: 6px; }
+  .app #holeMeta { margin: 0 4px 6px; font-size: 1.05rem; }
+  .app .ehead span { padding-top: 5px; padding-bottom: 5px; font-size: 1.1rem; }
+  .app .prow, .app .sbox, .app .prow.sel .sbox { min-height: 44px; }
+  .app .sbox, .app .prow.sel .sbox { font-size: 1.5rem; }
+  .app .appdock { margin-top: 8px; }
+  .app .pad button { height: 46px; font-size: 1.5rem; }
+}
+@media (max-width: 380px) {
+  .app .ehead, .app .prow { grid-template-columns: minmax(0, 1fr) 76px; }
+  .app #entry.hasprev .ehead, .app #entry.hasprev .prow { grid-template-columns: minmax(0, 1fr) 50px 76px; }
+  /* the Board's cards: smaller numbers so the holes don't run together (as the app's own cards) */
+  .app .lb tr.sfx .sfcard { padding: 8px 4px 4px; }
+  .app .hcard th, .app .hcard td, .app .lb .hcard th, .app .lb .hcard td { font-size: 0.72rem; }
+  .app .hcard th[scope="row"] { width: 3.5em; padding-left: 4px; }
+  .app .hcard .tot, .app .lb .hcard .tot { width: 2.2em; }
+  .app .hcard tr.hd th, .app .lb .hcard tr.hd th { font-size: 0.85rem; }
+  .app .hcard .dots { left: calc(50% + 0.75em); }
+  .app .pname { padding: 4px 10px 0; font-size: 1.05rem; }
+  .app .psub { padding: 0 10px 4px; font-size: 0.8rem; }
+  .app .ehead span { padding: 9px 10px; }
+}
 </style>
 </head>
 <body>
@@ -607,6 +702,24 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 <script>
 (function () {
   var KEY = "wainui-match-v3";
+  // Opened from the phone app (scoring.html?app=1): its back link, tab names and Next button; the address keeps ?app=1
+  var APP = document.documentElement.classList.contains("app");
+  var appSearch = function () { return APP ? "?app=1" : ""; };
+  if (APP) {
+    // The back link to the app's Play screen is the first cell of the tabs, which are the whole header
+    var back = document.querySelector(".clublink"), nav = document.querySelector(".tabs");
+    back.href = "app.html#play"; back.textContent = "‹"; back.className = "appback"; back.setAttribute("aria-label", "Back to Play");
+    nav.insertBefore(back, nav.firstChild);
+    document.querySelector("#tab-stableford span").textContent = "Board";
+    // ‹ Back and Next › go under the number pad, the two pinned together at the foot of the screen (.appdock)
+    var pad0 = document.getElementById("pad"), dock = document.createElement("div"), hnav = document.createElement("div");
+    dock.className = "appdock"; hnav.className = "appnav";
+    pad0.parentNode.insertBefore(dock, pad0);
+    dock.appendChild(pad0); dock.appendChild(hnav);
+    hnav.appendChild(document.getElementById("prevHole")); hnav.appendChild(document.getElementById("nextHole"));
+    document.getElementById("prevHole").textContent = "‹ Back";
+    document.getElementById("nextHole").textContent = "Next ›";
+  }
   try { localStorage.removeItem("wainui-2stc-setup-v1"); localStorage.removeItem("wainui-2stc-setup-v2"); } catch (e) {}
   var DEFAULT_SI = [12, 4, 14, 2, 8, 18, 10, 16, 6, 13, 17, 5, 1, 7, 9, 3, 11, 15];
   var DEFAULT_PAR = [4, 4, 3, 5, 4, 5, 4, 3, 4, 4, 3, 4, 5, 5, 4, 4, 3, 4];
@@ -1627,8 +1740,18 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     for (var j = 0; j < ks.length; j++) if (scoreArr(ks[j])[h] === "") return ks[j];
     return key;
   }
+  // The phone app's line under a name: the handicap played off (as on the Board), then the round so far, Stableford
+  // points and strokes ("HCP 14 · 7 pts · 12 strokes"); a team ball has its team handicap
+  function appSub(key) {
+    var t = /^T(\d+)([AB])$/.exec(key), hcp = t ? teamHcp(t[2], +t[1]) : playingHcp(playerOf(key));
+    var sf = sfTotals(cardUnits(key, "stableford")), st = sfStrokes(key, 0, 17), s = "HCP " + fmtCH(hcp);
+    if (st.holes) s += " · " + (sf.pts === null ? "–" : sf.pts) + (sf.pts === 1 ? " pt" : " pts") + " · " + strokesText(st) + (st.gross === 1 && !st.pickups ? " stroke" : " strokes");
+    return s;
+  }
   function entryRow(key, label, sub, strokes, badge) {
-    var c = unit(scoreArr(key)[holeOf(curMatch())], strokes, 0, "net"), dots = "", off = isClosedKey(key) || !canScoreKey(key) ? " disabled" : "";
+    // (the phone app also shows the previous hole's score, to the left of this one's)
+    var hNow = holeOf(curMatch()), prev = hNow > 0 ? scoreArr(key)[hNow - 1] : "";
+    var c = unit(scoreArr(key)[hNow], strokes, 0, "net"), dots = "", off = isClosedKey(key) || !canScoreKey(key) ? " disabled" : "";
     if (isClosedKey(key)) badge = (badge || "") + '<span class="rc">Round closed</span>';
     for (var i = 0; i < strokes; i++) dots += '<span class="dot"></span>';
     if (strokes < 0) dots = ' <span class="giveback">−' + (-strokes) + "</span>";
@@ -1636,7 +1759,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var sel = key === selKey;
     return '<div class="prow' + (sel ? " sel" : "") + (off ? " off" : "") + '" data-row="' + key + '">' +
       '<div class="pname">' + label + (badge || "") + ' <span aria-hidden="true">' + dots + '</span><span class="sr">, ' + sLabel + "</span></div>" +
-      '<div class="psub">' + (sub ? sub + '<span aria-hidden="true"> · </span>' : "") + '<span class="pres" id="res-' + key + '"></span></div>' +
+      '<div class="psub">' + (APP ? appSub(key) : (sub ? sub + '<span aria-hidden="true"> · </span>' : "") + '<span class="pres" id="res-' + key + '"></span>') + "</div>" +
+      (APP && hNow > 0 ? '<div class="pprev"><span class="sr">Hole ' + hNow + ": </span>" + (prev === "" ? "–" : esc(prev)) + "</div>" : "") +
       '<button type="button" class="sbox' + (c.raw === "" ? " empty" : "") + '" data-pick="' + key + '" aria-pressed="' + sel + '" aria-label="Strokes for ' + label.replace(/<[^>]*>/g, "") +
         ": " + (c.raw === "" ? "none yet" : esc(c.raw)) + '"' + off + ">" + (c.raw === "" ? "–" : esc(c.raw)) + "</button>" +
     "</div>";
@@ -1647,7 +1771,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var g = G(), m = curMatch(), h = holeOf(m), par = parOf(h);
     document.getElementById("holeTitle").textContent = "Hole " + (h + 1);
     var meta = (matchNums().length > 1 ? "Match " + m + ", " : "") + "par " + (par === null ? "not set" : par) + ", stroke index " + state.si[h];
-    if (g.counts) { var k = countFor(h, Math.max(keysOf("A", m).length, 1)); meta += ", " + k + (k === 1 ? " score counts" : " scores count"); }
+    if (APP) meta = (matchNums().length > 1 && !ownMatchOnly() ? "Match " + m + " · " : "") + "Par " + (par === null ? "not set" : par) + " · Stroke index " + state.si[h];
+    if (g.counts) { var k = countFor(h, Math.max(keysOf("A", m).length, 1)); meta += (APP ? " · " : ", ") + k + (k === 1 ? " score counts" : " scores count"); }
     document.getElementById("holeMeta").textContent = meta;
     document.getElementById("prevHole").disabled = h === 0;
     document.getElementById("nextHole").disabled = h === 17;
@@ -1685,7 +1810,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       }
       html += "</section>";
     });
-    document.getElementById("entry").innerHTML = html;
+    // The phone app shows the lines as one table: a Player and Score heading, every other row shaded
+    var entry = document.getElementById("entry");
+    // its heading has the hole numbers: the previous hole's (from hole 2) and this one's, where the scores go
+    entry.innerHTML = (APP ? '<div class="ehead" aria-hidden="true"><span>Player</span>' + (h > 0 ? '<span class="eprev">Hole ' + h + "</span>" : "") +
+      '<span class="ecur">Hole ' + (h + 1) + "</span></div>" : "") + html;
+    entry.classList.toggle("hasprev", APP && h > 0);
+    if (APP) Array.prototype.forEach.call(entry.querySelectorAll(".prow"), function (r, i) { if (i % 2) r.classList.add("alt"); });
     renderPad(m, h);
     refreshScores();
   }
@@ -1695,7 +1826,26 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var name = function (k) { var t = /^T\d+([AB])$/.exec(k); return t ? TEAM_NAMES[t[1]] + " team ball" : displayName(k); };
     pad.setAttribute("aria-label", selKey ? "Number pad: score for " + name(selKey) + " on hole " + (h + 1) : "Number pad");
     pad.hidden = !entryKeys(m).length;
-    pad.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button type="button" data-pad="' + n + '"' + none + ">" + n + "</button>"; }).join("");
+    var what = APP && selKey ? padResults(selKey, h) : null;
+    pad.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) {
+      var r = what && what[n];
+      return '<button type="button"' + (r ? ' class="wr"' : "") + ' data-pad="' + n + '"' + none + (r ? ' aria-label="' + n + ", " + esc(r.text) + '"' : "") + ">" +
+        (r ? '<span class="pn">' + n + '</span><span class="pr ' + r.cls + '" aria-hidden="true">' + esc(r.text) + "</span>" : n) + "</button>";
+    }).join("");
+  }
+  // The phone app's pad: the Stableford points each score would give the chosen player on this hole, after the
+  // strokes they get there (their own handicap), from the scoring engine itself (unit()), coloured by the net result
+  // against par as the scorecards are. Only the points: the owner asked for no words (December 2026). None without a par.
+  function padResults(key, h) {
+    var par = parOf(h);
+    if (par === null) return null;
+    var st = keyStrokes(key, h), out = {};
+    for (var n = 1; n <= 9; n++) {
+      var d = n - st - par, pts = unit(String(n), st, h, "stableford").val;
+      out[n] = { text: pts === null ? "–" : pts + (pts === 1 ? " pt" : " pts"),
+        cls: d < 0 ? "under" : d === 0 ? "par" : d === 1 ? "bogey" : "double" };
+    }
+    return out;
   }
   // A number on the pad (or typed on a keyboard): the chosen line's score, then on to the next line
   function padPress(v) {
@@ -3484,13 +3634,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // Loads a club game's players, then opens the Scores screen (goTo "scores", from Start round) or the Players screen
   function loadClubGame(id, goTo) {
     if (!(state.club && state.club.id === id) && roundStatus().state === "open") {
-      history.replaceState(null, "", location.pathname + "#game");
+      history.replaceState(null, "", location.pathname + appSearch() + "#game");
       clubNote("You have a round open in " + esc(roundLabel()) + ". Continue it, or end it, before starting another game.");
       show();
       return;
     }
-    goTo = goTo === "scores" ? "scores" : "players";
-    history.replaceState(null, "", location.pathname + "#" + goTo);
+    goTo = goTo === "scores" || (APP && (goTo === "totals" || goTo === "stableford")) ? goTo : "players";
+    history.replaceState(null, "", location.pathname + appSearch() + "#" + goTo);
     clubNote("Getting the players from the club…");
     clubApi("GET", "/games/" + id + "/lineup").catch(function (e) {
       if (e.status === 401) throw clubError('Sign in on the <a href="./#game=' + id + '">club page</a> first, then load the game again.');
@@ -3499,7 +3649,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     }).then(function (d) {
       var label = clubLabel(d.game), same = !!(state.club && state.club.id === d.game.id), scores = anyScores();
       if (!same && clubNotYet(d.game, Date.now())) {
-        history.replaceState(null, "", location.pathname + "#game");
+        history.replaceState(null, "", location.pathname + appSearch() + "#game");
         clubNote("You can start " + esc(label) + " from " + esc(clubStartWhen(d.game)) + ", the day before. Until then, see the players on the <a href=\"./#game=" + d.game.id + "\">club page</a>.");
         show();
         return;
@@ -3563,6 +3713,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (n) notes.push(canManage() ? "Check the teams and matches below, and change any you need to." : "An organiser can change the groups on the club page.");
     if (r.unplaced.length) notes.push("There’s no room in " + MAX_MATCHES + " matches for " + esc(listText(r.unplaced)) + ".");
     if (r.tooMany) notes.push("The app holds up to " + MAX_PLAYERS + " players, so the last " + r.tooMany + " weren’t added.");
+    // The phone app's Play screen has already shown the game and your group: only the other notes, if any
+    if (APP) notes.splice(0, r.myMatch ? 2 : 1);
     clubNote(notes.join(" "));
     show();
     syncScores();
@@ -3572,7 +3724,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function show() {
     var views = ["game", "players", "scores", "totals", "stableford", "test"];
     var v = location.hash.slice(1);
-    if (views.indexOf(v) < 0) v = "game";
+    // From the phone app, a club game opens on Scores (the Game screen has no tab there)
+    if (views.indexOf(v) < 0) v = APP && state.club ? "scores" : "game";
     if (state.club && !state.club.you) fetchYou(); // who is using the phone, for a club game loaded before the line-up said
     views.forEach(function (n) {
       document.getElementById("view-" + n).hidden = n !== v;
@@ -3589,7 +3742,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     else { renderCourse(); renderGroups(); }
     try { window.scrollTo(0, 0); } catch (e) {}
     // On a phone the Scores screen opens at the hole, so the players show above the number pad (the notes are just above)
-    if (v === "scores" && isPhone()) scrollToHole();
+    // (not in the phone app, whose short header and tabs fit above the hole)
+    if (v === "scores" && isPhone() && !APP) scrollToHole();
   }
   function scrollToHole() {
     var bar = document.querySelector("#view-scores .holebar");
@@ -3598,7 +3752,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   window.addEventListener("hashchange", show);
   // Opened from a club game ("Open in the scoring app"): scoring.html?game=ID
   var clubGameId = (location.search.match(/[?&]game=(\d{1,9})(?:&|$)/) || [])[1];
-  if (clubGameId) loadClubGame(+clubGameId, location.hash === "#scores" ? "scores" : "players");
+  // (the phone app has no Players tab: it stays on Scores, Match Play or Board)
+  var appView = /^#(scores|totals|stableford)$/.test(location.hash) ? location.hash.slice(1) : "scores";
+  if (clubGameId) loadClubGame(+clubGameId, APP ? appView : location.hash === "#scores" ? "scores" : "players");
   show();
   if (state.club && !clubGameId) syncScores();
 })();
