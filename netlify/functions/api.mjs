@@ -2781,6 +2781,310 @@ route("POST", "/knockouts/:id/divisions/:id/swap", async ({ me, body }, id, did)
   return json(await knockoutOut(k.id));
 });
 
+/* ---------- The golf tour (migration 0027) ---------- */
+// A trip of a few days, Blue v Red. Organisers and the admin set it up (dates, cost, number of players, the courses and
+// where everyone stays); members say whether they're joining and which team they played for last year; organisers
+// put each player in Blue or Red and name each team's Captain, Vice Captain and Captain's Choice (one of each a team).
+const TOUR_MAX_COURSES = 14, TOUR_MAX_STAYS = 10, TOUR_MAX_DAYS = 31;
+const TOUR_ROLES = ["captain", "vice", "choice"];
+const TOUR_ROLE_NAME = { captain: "Captain", vice: "Vice Captain", choice: "Captain’s Choice" };
+function vTeam(v, what) {
+  if (v === undefined || v === null || v === "") return "";
+  if (v !== "blue" && v !== "red") fail(400, `Choose Blue or Red for ${what}.`);
+  return v;
+}
+function vTourRole(v) {
+  if (v === undefined || v === null || v === "") return "";
+  if (!TOUR_ROLES.includes(v)) fail(400, "Choose Captain, Vice Captain, Captain’s Choice or no role.");
+  return v;
+}
+// A Google Maps link an organiser pastes: a web address starting https://, or nothing
+function vMapsUrl(v, label) {
+  v = str(v, 1000, label);
+  if (!v) return "";
+  let u = null;
+  try { u = new URL(v); } catch { /* not a web address */ }
+  if (!u || u.protocol !== "https:") fail(400, `${label} must be a web address starting with https://, for example a Google Maps link.`);
+  return u.href;
+}
+// Directions: the Google Maps link the organiser pasted, else Google Maps directions to the address
+const directionsTo = (address, mapsUrl) => mapsUrl || (address ? "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(address) : "");
+
+// A tour's details from a request: everything is sent each time (the form has it all). Courses are kept in the order
+// they're played (by day, then start time); every course is played within the tour's dates.
+async function tourFields(b) {
+  const name = str(b.name, 80, "Name") || fail(400, "Enter a name for the tour.");
+  const startDate = vDate(b.startDate, "the day the tour starts"), endDate = vDate(b.endDate, "the day the tour ends");
+  if (endDate < startDate) fail(400, "The tour ends before it starts. Check the dates.");
+  if (addDays(startDate, TOUR_MAX_DAYS - 1) < endDate) fail(400, `A tour can be up to ${TOUR_MAX_DAYS} days long.`);
+  const costCents = vMoney(b.cost), maxPlayers = vMaxPlayers(b.maxPlayers), notes = str(b.notes, 2000, "Notes");
+  const cl = b.courses ?? [], sl = b.stays ?? [];
+  if (!Array.isArray(cl) || cl.length > TOUR_MAX_COURSES) fail(400, `A tour can have up to ${TOUR_MAX_COURSES} courses.`);
+  if (!Array.isArray(sl) || sl.length > TOUR_MAX_STAYS) fail(400, `A tour can have up to ${TOUR_MAX_STAYS} places to stay.`);
+  const list = cl.length ? await db().sql`SELECT id, name FROM courses` : [];
+  const courses = cl.map((x, i) => {
+    if (!x || typeof x !== "object") fail(400, `Course ${i + 1} isn’t valid.`);
+    let courseId = null, course;
+    if (x.courseId !== undefined && x.courseId !== null && x.courseId !== "") {
+      const c = list.find((r) => r.id === Number(x.courseId)) || fail(400, `Choose course ${i + 1} from the list. That one may have been deleted.`);
+      courseId = c.id; course = c.name;
+    } else course = str(x.course, 60, `Course ${i + 1}’s name`) || fail(400, `Choose course ${i + 1} from the list, or type its name.`);
+    const playDate = vDate(x.playDate, `the day ${course} is played`);
+    if (playDate < startDate || playDate > endDate) fail(400, `${course} is played on a day outside the tour’s dates. Check its day.`);
+    const teeTime = str(x.teeTime, 5, `${course}’s start time`);
+    if (teeTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(teeTime)) fail(400, `Enter ${course}’s start time as hours and minutes, for example 08:30.`);
+    return { course_id: courseId, course, play_date: playDate, tee_time: teeTime,
+      address: str(x.address, 200, `${course}’s address`), maps_url: vMapsUrl(x.mapsUrl, `${course}’s map link`) };
+  }).sort((a, b) => a.play_date.localeCompare(b.play_date) || (a.tee_time || "99").localeCompare(b.tee_time || "99"))
+    .map((c, i) => ({ ...c, position: i + 1 }));
+  const stays = sl.map((x, i) => {
+    if (!x || typeof x !== "object") fail(400, `Place to stay ${i + 1} isn’t valid.`);
+    const nm = str(x.name, 80, `Place to stay ${i + 1}’s name`) || fail(400, `Enter the name of place to stay ${i + 1}, for example the hotel’s.`);
+    const checkIn = x.checkIn ? vDate(x.checkIn, `the day you check in at ${nm}`) : null, checkOut = x.checkOut ? vDate(x.checkOut, `the day you check out of ${nm}`) : null;
+    if (checkIn && checkOut && checkOut < checkIn) fail(400, `${nm}’s check-out is before its check-in. Check the days.`);
+    return { position: i + 1, name: nm, address: str(x.address, 200, `${nm}’s address`), maps_url: vMapsUrl(x.mapsUrl, `${nm}’s map link`), check_in: checkIn, check_out: checkOut };
+  });
+  return { name, startDate, endDate, costCents, maxPlayers, notes, courses, stays };
+}
+const TOUR_COLUMNS = `t.id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date, t.cost_cents, t.max_players, t.notes`;
+const tourOut = (t) => ({ id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date, costCents: t.cost_cents, maxPlayers: t.max_players, notes: t.notes });
+async function tourById(id) {
+  const rows = await db().sql`SELECT ${db().sql.raw(TOUR_COLUMNS)} FROM tours t WHERE t.id = ${id}`;
+  return rows[0] || fail(404, "That tour doesn’t exist. It may have been deleted.");
+}
+// Players by Handicap Index, lowest first (plus handicaps first, no index last), then by name
+const byIndex = (a, b) => (indexNum(a.handicap_index) ?? 999) - (indexNum(b.handicap_index) ?? 999) || a.name.localeCompare(b.name);
+// The players joining: the Captains first, then the Vice Captains, then the Captain's Choices (the owner's order), then
+// everyone else; each by Handicap Index
+const TOUR_ROLE_ORDER = { captain: 1, vice: 2, choice: 3 };
+const byRoleThenIndex = (a, b) => (TOUR_ROLE_ORDER[a.role] || 4) - (TOUR_ROLE_ORDER[b.role] || 4) || byIndex(a, b);
+
+// Every tour, the latest first, with how many are joining and your own answer
+route("GET", "/tours", async ({ me }) => {
+  need(me);
+  const rows = await db().sql`SELECT ${db().sql.raw(TOUR_COLUMNS)},
+      (SELECT COUNT(*)::int FROM tour_players p WHERE p.tour_id = t.id AND p.answer = 'yes') AS yes_count,
+      (SELECT COUNT(*)::int FROM tour_players p WHERE p.tour_id = t.id AND p.answer = 'wait') AS wait_count,
+      (SELECT COUNT(*)::int FROM tour_courses c WHERE c.tour_id = t.id) AS course_count,
+      mine.answer AS my_answer, mine.team AS my_team, mine.role AS my_role, mine.last_team AS my_last_team
+    FROM tours t LEFT JOIN tour_players mine ON mine.tour_id = t.id AND mine.member_id = ${me.id}
+    ORDER BY t.start_date DESC, t.id DESC`;
+  return json({
+    today: nzToday(),
+    tours: rows.map((t) => ({ ...tourOut(t), yesCount: t.yes_count, waitCount: t.wait_count, courseCount: t.course_count,
+      mine: t.my_answer ? { answer: t.my_answer, team: t.my_team, role: t.my_role, lastTeam: t.my_last_team } : null }))
+  });
+});
+
+// A tour: its details, courses and places to stay (each with directions), the players joining (Captains, Vice Captains and
+// Captain's Choices first, then by Handicap Index)
+// with last year's team, this year's team and role, the waiting list, and your own answer. Organisers also see who said No.
+// Payments (migration 0028): each player's total is the tour's cost while they're joining, their payments are what the
+// admin and organisers recorded, and their balance is the total less the payments (below 0: they're owed a refund).
+// A member sees their own (myPayments); organisers see everyone's and the tour's totals (payments).
+async function tourPayments(t, rows, me) {
+  const pays = await db().sql`SELECT id, member_id, amount_cents, to_char(paid_on, 'YYYY-MM-DD') AS paid_on, note FROM tour_payments
+    WHERE tour_id = ${t.id} ORDER BY paid_on, id`;
+  const payOut = (x) => ({ id: x.id, amountCents: x.amount_cents, paidOn: x.paid_on, note: x.note });
+  const account = (memberId, answer) => {
+    const list = pays.filter((x) => x.member_id === memberId), totalCents = answer === "yes" ? t.cost_cents : 0;
+    const paidCents = list.reduce((a, x) => a + x.amount_cents, 0);
+    return { totalCents, paidCents, balanceCents: totalCents - paidCents, payments: list.map(payOut) };
+  };
+  const mineRow = rows.find((r) => r.member_id === me.id);
+  const out = { myPayments: account(me.id, mineRow ? mineRow.answer : null) };
+  if (me.role === "member") return out;
+  // Everyone joining, and anyone else with a payment (waiting, not joining, or no longer in the tour), by name
+  const names = new Map(rows.map((r) => [r.member_id, r]));
+  const extra = [...new Set(pays.map((x) => x.member_id))].filter((mid) => !names.has(mid));
+  if (extra.length) for (const m of await db().sql`SELECT id, name FROM members WHERE id = ANY(${extra}::int[])`) names.set(m.id, { member_id: m.id, name: m.name, answer: "" });
+  const players = [...names.values()].filter((r) => r.answer === "yes" || pays.some((x) => x.member_id === r.member_id))
+    .sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ memberId: r.member_id, name: r.name, answer: r.answer, ...account(r.member_id, r.answer) }));
+  const sum = (k) => players.reduce((a, p) => a + p[k], 0);
+  out.payments = { totalCents: sum("totalCents"), paidCents: sum("paidCents"), balanceCents: sum("balanceCents"), players };
+  return out;
+}
+async function tourDetail(id, me) {
+  const t = await tourById(id);
+  const [courses, stays, rows] = await Promise.all([
+    db().sql`SELECT id, course_id, course, to_char(play_date, 'YYYY-MM-DD') AS play_date, tee_time, address, maps_url FROM tour_courses WHERE tour_id = ${t.id} ORDER BY position, id`,
+    db().sql`SELECT id, name, address, maps_url, to_char(check_in, 'YYYY-MM-DD') AS check_in, to_char(check_out, 'YYYY-MM-DD') AS check_out FROM tour_stays WHERE tour_id = ${t.id} ORDER BY position, id`,
+    db().sql`SELECT p.*, m.name, m.handicap_index FROM tour_players p JOIN members m ON m.id = p.member_id WHERE p.tour_id = ${t.id}`]);
+  const money = await tourPayments(t, rows, me);
+  const person = (r) => ({ memberId: r.member_id, name: r.name, handicapIndex: r.handicap_index || "", lastTeam: r.last_team, team: r.team, role: r.role, me: r.member_id === me.id });
+  const players = rows.filter((r) => r.answer === "yes").sort(byRoleThenIndex).map(person);
+  const waiting = waitingOrder(rows.filter((r) => r.answer === "wait")).map(person);
+  const mineRow = rows.find((r) => r.member_id === me.id);
+  const org = me.role !== "member";
+  return {
+    today: nzToday(), tour: tourOut(t),
+    courses: courses.map((c) => ({ id: c.id, courseId: c.course_id, course: c.course, playDate: c.play_date, teeTime: c.tee_time, address: c.address, mapsUrl: c.maps_url, directions: directionsTo(c.address, c.maps_url) })),
+    stays: stays.map((s) => ({ id: s.id, name: s.name, address: s.address, mapsUrl: s.maps_url, checkIn: s.check_in, checkOut: s.check_out, directions: directionsTo(s.address, s.maps_url) })),
+    players, waiting,
+    spots: { max: t.max_players, taken: players.length, left: t.max_players === null ? null : Math.max(0, t.max_players - players.length) },
+    mine: mineRow ? { answer: mineRow.answer, lastTeam: mineRow.last_team, team: mineRow.team, role: mineRow.role,
+      waitingPlace: mineRow.answer === "wait" ? waiting.findIndex((w) => w.me) + 1 : null } : null,
+    ...(org ? { notJoining: rows.filter((r) => r.answer === "no").sort((a, b) => a.name.localeCompare(b.name)).map(person) } : {}),
+    ...money
+  };
+}
+route("GET", "/tours/:id", async ({ me }, id) => { need(me); return json(await tourDetail(+id, me)); });
+
+// Organisers and the admin record a payment for a member in the tour ({ amount, paidOn (today when left out), note }),
+// and delete one entered by mistake
+route("POST", "/tours/:id/players/:id/payments", async ({ me, body }, id, memberId) => {
+  need(me, "organiser");
+  const t = await tourById(+id);
+  const m = await memberById(+memberId);
+  if (!(await db().sql`SELECT 1 FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${m.id}`).length)
+    fail(400, `${m.name} isn’t in this tour. Add them as joining first.`);
+  const amount = /^(NZ)?\$?\s*\d{1,5}(\.\d{1,2})?$/i.test(String(body.amount ?? "").trim()) ? vMoney(body.amount) : 0;
+  if (!amount) fail(400, "Enter the amount paid, for example 250 or 250.50.");
+  const paidOn = body.paidOn ? vDate(body.paidOn, "the day it was paid") : nzToday();
+  const note = str(body.note, 80, "Note");
+  await db().sql`INSERT INTO tour_payments (tour_id, member_id, amount_cents, paid_on, note, created_by) VALUES (${t.id}, ${m.id}, ${amount}, ${paidOn}, ${note}, ${me.id})`;
+  return json(await tourDetail(t.id, me));
+});
+route("DELETE", "/tours/:id/payments/:id", async ({ me }, id, payId) => {
+  need(me, "organiser");
+  const t = await tourById(+id);
+  const r = await db().sql`DELETE FROM tour_payments WHERE id = ${+payId} AND tour_id = ${t.id} RETURNING id`;
+  if (!r.length) fail(404, "That payment isn’t in this tour. It may have been deleted already.");
+  return json(await tourDetail(t.id, me));
+});
+
+// Organisers and the admin set up a tour, and change it, with everything in one request. One statement each, so a
+// tour is saved whole (its details, courses and places to stay) or not at all.
+const tourCoursesJson = (f) => JSON.stringify(f.courses), tourStaysJson = (f) => JSON.stringify(f.stays);
+route("POST", "/tours", async ({ me, body }) => {
+  need(me, "organiser");
+  const f = await tourFields(body);
+  const rows = await db().sql`WITH t AS (INSERT INTO tours (name, start_date, end_date, cost_cents, max_players, notes, created_by)
+      VALUES (${f.name}, ${f.startDate}, ${f.endDate}, ${f.costCents}, ${f.maxPlayers}, ${f.notes}, ${me.id}) RETURNING id),
+    c AS (INSERT INTO tour_courses (tour_id, position, course_id, course, play_date, tee_time, address, maps_url)
+      SELECT t.id, x.position, x.course_id, x.course, x.play_date, x.tee_time, x.address, x.maps_url
+      FROM t, jsonb_to_recordset(${tourCoursesJson(f)}::jsonb) AS x(position int, course_id int, course text, play_date date, tee_time text, address text, maps_url text) RETURNING 1),
+    s AS (INSERT INTO tour_stays (tour_id, position, name, address, maps_url, check_in, check_out)
+      SELECT t.id, x.position, x.name, x.address, x.maps_url, x.check_in, x.check_out
+      FROM t, jsonb_to_recordset(${tourStaysJson(f)}::jsonb) AS x(position int, name text, address text, maps_url text, check_in date, check_out date) RETURNING 1)
+    SELECT id FROM t`;
+  return json(await tourDetail(rows[0].id, me));
+});
+route("PUT", "/tours/:id", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const t = await tourById(+id);
+  const f = await tourFields(body);
+  // The old courses and places to stay go, and the ones sent come in (the statement's deletes don't see its inserts)
+  await db().sql`WITH t AS (UPDATE tours SET name = ${f.name}, start_date = ${f.startDate}, end_date = ${f.endDate}, cost_cents = ${f.costCents},
+        max_players = ${f.maxPlayers}, notes = ${f.notes} WHERE id = ${t.id} RETURNING id),
+    dc AS (DELETE FROM tour_courses WHERE tour_id = ${t.id} RETURNING 1),
+    ds AS (DELETE FROM tour_stays WHERE tour_id = ${t.id} RETURNING 1),
+    c AS (INSERT INTO tour_courses (tour_id, position, course_id, course, play_date, tee_time, address, maps_url)
+      SELECT t.id, x.position, x.course_id, x.course, x.play_date, x.tee_time, x.address, x.maps_url
+      FROM t, jsonb_to_recordset(${tourCoursesJson(f)}::jsonb) AS x(position int, course_id int, course text, play_date date, tee_time text, address text, maps_url text) RETURNING 1),
+    s AS (INSERT INTO tour_stays (tour_id, position, name, address, maps_url, check_in, check_out)
+      SELECT t.id, x.position, x.name, x.address, x.maps_url, x.check_in, x.check_out
+      FROM t, jsonb_to_recordset(${tourStaysJson(f)}::jsonb) AS x(position int, name text, address text, maps_url text, check_in date, check_out date) RETURNING 1)
+    SELECT id FROM t`;
+  return json(await tourDetail(t.id, me));
+});
+route("DELETE", "/tours/:id", async ({ me }, id) => {
+  need(me, "organiser");
+  const t = await tourById(+id);
+  await db().sql`DELETE FROM tours WHERE id = ${t.id}`;
+  return json({ ok: true });
+});
+
+// A member's own answer ({ answer: yes or no }) and the team they played for last year ({ lastTeam: blue, red or "" }).
+// Either can be left out to keep it. Joining is open until the tour starts; after that a member can still say they're
+// not joining, until it ends. When the tour is full, or others are already waiting, Yes goes on the waiting list.
+// A member's Yes takes a numbered spot, as with events, so two members can't both take the last one.
+// Saying No takes them out of their team and role. Joining with last year's team puts them in it, when they have no team.
+route("PUT", "/tours/:id/me", async ({ me, body }, id) => {
+  need(me);
+  const t = await tourById(+id);
+  const today = nzToday();
+  if (today > t.end_date) fail(400, "This tour is over.");
+  const cur = (await db().sql`SELECT answer, last_team FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${me.id}`)[0];
+  let answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Say whether you’re joining the tour first.")) : vAnswer(body.answer);
+  const lastTeam = body.lastTeam === undefined ? (cur ? cur.last_team : "") : vTeam(body.lastTeam, "the team you played for last year");
+  if (answer === "yes" && today >= t.start_date && !(cur && (cur.answer === "yes" || cur.answer === "wait")))
+    fail(400, "The tour has started, so you can’t join it here. Ask an organiser.");
+  const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM tour_players WHERE tour_id = ${t.id} AND answer = 'wait'`);
+  const save = async () => {
+    let ans = answer, spot = null;
+    if (ans === "yes" && t.max_players !== null && !(cur && cur.answer === "yes")) {
+      const n = (await db().sql`SELECT COUNT(*)::int AS yes, COALESCE(array_agg(spot) FILTER (WHERE spot IS NOT NULL), '{}') AS spots
+        FROM tour_players WHERE tour_id = ${t.id} AND answer = 'yes'`)[0];
+      const waiting = await waitingNow();
+      const ahead = cur && cur.answer === "wait" ? waiting.findIndex((r) => r.member_id === me.id) : waiting.length;
+      const used = new Set(n.spots.map(Number));
+      for (let i = 1; i <= t.max_players && !spot; i++) if (!used.has(i)) spot = i;
+      if (n.yes >= t.max_players || ahead > 0 || !spot) { ans = "wait"; spot = null; }
+    }
+    const since = ans === "wait" ? new Date().toISOString() : null;
+    // Someone joining who played for a team last year goes into that team, unless they're in a team already
+    await db().sql`INSERT INTO tour_players (tour_id, member_id, answer, waiting_since, spot, last_team, team, updated_by)
+      VALUES (${t.id}, ${me.id}, ${ans}, ${since}, ${spot}, ${lastTeam}, ${ans === "yes" ? lastTeam : ""}, ${me.id})
+      ON CONFLICT (tour_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, last_team = EXCLUDED.last_team,
+        waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(tour_players.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
+        spot = CASE WHEN EXCLUDED.answer = 'yes' AND tour_players.answer = 'yes' THEN tour_players.spot ELSE EXCLUDED.spot END,
+        team = CASE WHEN EXCLUDED.answer <> 'yes' THEN '' WHEN tour_players.team = '' THEN EXCLUDED.team ELSE tour_players.team END,
+        role = CASE WHEN EXCLUDED.answer = 'yes' THEN tour_players.role ELSE '' END,
+        updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+    return ans;
+  };
+  for (let tries = 1; ; tries++) {
+    try { answer = await save(); break; }
+    catch (e) { if (tries < 3 && isDuplicate(e)) continue; throw e; }
+  }
+  return json({ ...(await tourDetail(t.id, me)), answer });
+});
+
+// Organisers and the admin set a member's answer (yes, no or wait; yes can go over the number of players; "" removes it),
+// last year's team, this year's team (blue, red or "") and role (captain, vice, choice or ""). Anything left out stays.
+// Giving a role takes it from whoever had it in that team. A player who moves team loses their role unless one is sent.
+const roleClash = (e) => !!e && (e.code === "23P01" || (!!e.cause && e.cause.code === "23P01"));
+route("PUT", "/tours/:id/players/:id", async ({ me, body }, id, memberId) => {
+  need(me, "organiser");
+  const t = await tourById(+id);
+  const m = await memberById(+memberId);
+  if (body.answer === null || body.answer === "") {
+    await db().sql`DELETE FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${m.id}`;
+    return json(await tourDetail(t.id, me));
+  }
+  const cur = (await db().sql`SELECT * FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${m.id}`)[0];
+  const answer = body.answer === undefined ? (cur ? cur.answer : fail(400, `Choose whether ${m.name} is joining first.`)) : vOrgAnswer(body.answer);
+  const lastTeam = body.lastTeam === undefined ? (cur ? cur.last_team : "") : vTeam(body.lastTeam, "last year’s team");
+  let team = body.team === undefined ? (cur ? cur.team : "") : vTeam(body.team, "this year’s team");
+  // Someone joining who played for a team last year goes into that team, unless they're in one already or a team is sent
+  if (body.team === undefined && !team && answer === "yes") team = lastTeam;
+  let role = body.role === undefined ? (cur && team === cur.team ? cur.role : "") : vTourRole(body.role);
+  if (answer !== "yes") {
+    if ((team && body.team !== undefined) || (role && body.role !== undefined)) fail(400, `${m.name} isn’t joining the tour, so they can’t be in a team. Change their answer to Joining first.`);
+    team = ""; role = "";
+  }
+  if (role && !team) fail(400, `Put ${m.name} in Blue or Red first, then give them a role.`);
+  const before = role ? (await db().sql`SELECT m.name FROM tour_players p JOIN members m ON m.id = p.member_id
+    WHERE p.tour_id = ${t.id} AND p.team = ${team} AND p.role = ${role} AND p.member_id <> ${m.id}`)[0] : null;
+  const since = answer === "wait" ? new Date().toISOString() : null;
+  try {
+    // One statement: whoever had the role in that team loses it as this player gets it (checked at the end of the statement)
+    await db().sql`WITH cleared AS (UPDATE tour_players SET role = '', updated_by = ${me.id}, updated_at = NOW()
+        WHERE tour_id = ${t.id} AND member_id <> ${m.id} AND ${role}::text <> '' AND team = ${team} AND role = ${role} RETURNING 1)
+      INSERT INTO tour_players (tour_id, member_id, answer, waiting_since, last_team, team, role, updated_by)
+      VALUES (${t.id}, ${m.id}, ${answer}, ${since}, ${lastTeam}, ${team}, ${role}, ${me.id})
+      ON CONFLICT (tour_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, last_team = EXCLUDED.last_team, team = EXCLUDED.team, role = EXCLUDED.role,
+        spot = CASE WHEN EXCLUDED.answer = 'yes' AND tour_players.answer = 'yes' THEN tour_players.spot ELSE NULL END,
+        waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(tour_players.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
+        updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+  } catch (e) {
+    if (roleClash(e)) fail(409, "Someone else changed the teams at the same moment. Look again and try once more.");
+    throw e;
+  }
+  return json({ ...(await tourDetail(t.id, me)), replaced: before ? { name: before.name, role: TOUR_ROLE_NAME[role] } : null });
+});
+
 // Emails every member who has set up their account, with a link to book
 route("POST", "/games/:id/email", async (c, id) => {
   need(c.me, "organiser");
