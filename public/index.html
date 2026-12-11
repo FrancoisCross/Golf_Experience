@@ -424,6 +424,8 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tteam dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
 .tteam dt { color: var(--muted); font-size: 0.88rem; }
 .tteam dd { margin: 0; font-weight: 700; }
+.tteam .tname { display: block; }
+.tyou { background: var(--flag-soft); box-shadow: inset 0 0 0 1px var(--flag); border-radius: 4px; padding: 0 4px; margin: 0 -4px; }
 .tplayers td { vertical-align: middle; }
 /* Tour payments: the players table, the form and the list of payments */
 .tpay td { vertical-align: middle; }
@@ -2600,9 +2602,13 @@ fieldset.lock:disabled { opacity: 0.7; }
   function tourTeamsHtml(d) {
     const box = (team) => {
       const ps = d.players.filter((p) => p.team === team);
-      const who = (role) => { const p = ps.find((x) => x.role === role); return p ? esc(p.name) : '<span class="empty">Not chosen</span>'; };
+      const nm = (p) => (p.me ? `<span class="tyou">${esc(p.name)}</span>` : esc(p.name));
+      const who = (role) => { const p = ps.find((x) => x.role === role); return p ? nm(p) : '<span class="empty">Not chosen</span>'; };
+      // Then everyone else in the team, in the players' order (by Handicap Index); your own name marked. The app's tourTeams(), kept in step.
+      const rest = ps.filter((p) => !p.role);
       return `<div class="tteam ${team}"><h3><span class="tdot ${team}"></span>${TOUR_TEAM[team]} <small>${plural(ps.length, "player")}</small></h3>
-        <dl>${Object.entries(TOUR_ROLE).map(([r, l]) => `<dt>${esc(l)}</dt><dd>${who(r)}</dd>`).join("")}</dl></div>`;
+        <dl>${Object.entries(TOUR_ROLE).map(([r, l]) => `<dt>${esc(l)}</dt><dd>${who(r)}</dd>`).join("")}` +
+        (rest.length ? `<dt>Players</dt><dd>${rest.map((p) => `<span class="tname">${nm(p)}</span>`).join("")}</dd>` : "") + "</dl></div>";
     };
     return `<section class="panel"><h3>Teams</h3><div class="tteams">${box("blue")}${box("red")}</div></section>`;
   }
