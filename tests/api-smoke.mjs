@@ -429,9 +429,17 @@ await step("A guest can only be changed through their own game", async () => {
   expect(await delGame(other), 200);
 });
 console.log("\nClosing and deleting games");
-await step("After bookings close, members can't change their answer", async () => {
+await step("After bookings close, members can only say they're not playing, which takes them out of the groups", async () => {
   expect(await org.patch("/games/" + gameId, { status: "closed" }), 200);
-  expect(await mem.put(`/games/${gameId}/booking`, { answer: "no" }), 400);
+  expect(await mem.put(`/games/${gameId}/booking`, { answer: "yes", cart: false }), 400);
+  expect(await mem.put(`/games/${gameId}/booking`, { answer: "no" }), 200);
+  let b = expect(await org.get("/games/" + gameId), 200).bookings.find((x) => x.memberId === memId);
+  assert.equal(b.answer, "no"); assert.equal(b.team, ""); assert.equal(b.matchNo, 0); assert.equal(b.cart, false);
+  expect(await mem.put(`/games/${gameId}/booking`, { answer: "yes" }), 400, "only an organiser can put them back");
+  expect(await org.put(`/games/${gameId}/bookings/${memId}`, { answer: "yes", cart: true }), 200);
+  expect(await org.put(`/games/${gameId}/bookings/${memId}`, { team: "blue", matchNo: 1 }), 200);
+  b = expect(await org.get("/games/" + gameId), 200).bookings.find((x) => x.memberId === memId);
+  assert.equal(b.answer, "yes"); assert.equal(b.team, "blue");
 });
 await step("After bookings close, organisers still can", async () => {
   expect(await org.put(`/games/${gameId}/bookings/${memId}`, { cart: false }), 200);
@@ -1359,6 +1367,73 @@ await step("Only organisers set up a knockout; it starts with Division A up to 1
   assert.deepEqual(ko.divisions.map((x) => [x.name, x.from, x.to, x.drawn]), [["Division A", null, "18", false], ["Division B", "18.1", null, false]]);
   assert.ok(expect(await mem.get("/knockouts?year=2026"), 200).knockouts.some((k) => k.id === ko.knockout.id), "members see it");
   expect(await stranger.get("/knockouts?year=2026"), 401);
+});
+await step("Members join a knockout themselves, and can leave it until they're in the draw", async () => {
+  const k = expect(await org.post("/knockouts", { name: "Join test", year: 2026 }), 200);
+  const id = k.knockout.id, open = k.divisions[0];
+  // One division with no limits, so everyone with a Handicap Index is in it
+  expect(await org.put(`/knockouts/${id}/divisions`, { divisions: [{ id: open.id, name: "Open" }] }), 200);
+  expect(await stranger.post(`/knockouts/${id}/join`), 401);
+  expect(await mem.post("/knockouts/999999/join"), NOT_FOUND);
+  let d = expect(await mem.post(`/knockouts/${id}/join`), 200);
+  const mine = d.entries.filter((e) => e.memberId === memId);
+  assert.deepEqual([mine.length, d.already, mine[0].divisionId], [1, false, open.id], "the member is in, in the division their index fits");
+  d = expect(await mem.post(`/knockouts/${id}/join`), 200);
+  assert.deepEqual([d.already, d.entries.filter((e) => e.memberId === memId).length], [true, 1], "joining again changes nothing");
+  d = expect(await mem.del(`/knockouts/${id}/join`), 200);
+  assert.ok(!d.entries.some((e) => e.memberId === memId), "and they can leave");
+  expect(await mem.del(`/knockouts/${id}/join`), NOT_FOUND);
+  // Once the division's draw is made: no joining it, and nobody in the draw leaves it here
+  const pip = expect(await org.post(`/knockouts/${id}/entries`, { name: "Pip", handicapIndex: "10" }), 200).added[0];
+  const quin = expect(await org.post(`/knockouts/${id}/entries`, { name: "Quin", handicapIndex: "12" }), 200).added[0];
+  expect(await org.post(`/knockouts/${id}/divisions/${open.id}/draw`, { byes: [] }), 200);
+  assert.match(expect(await mem.post(`/knockouts/${id}/join`), 400).error, /draw for Open is already made/);
+  expect(await org.del(`/knockouts/${id}/divisions/${open.id}/draw`), 200);
+  expect(await org.del(`/knockouts/${id}/entries/${quin}`), 200);
+  expect(await mem.post(`/knockouts/${id}/join`), 200);
+  d = expect(await org.post(`/knockouts/${id}/divisions/${open.id}/draw`, { byes: [] }), 200);
+  assert.deepEqual(koRound(d, "Open", 1).map((m) => m.slice(0, 2).sort()), [["Mike", "Pip"].sort()].map((x) => x.sort()), "the member who joined is in the draw");
+  expect(await mem.del(`/knockouts/${id}/join`), 400);
+  assert.ok(pip, "Pip was added");
+  expect(await org.del(`/knockouts/${id}`), 200);
+});
+await step("The division winners play an overall final, which an organiser sets up", async () => {
+  const k = expect(await org.post("/knockouts", { name: "Overall test", year: 2026 }), 200);
+  const id = k.knockout.id, [A, B] = k.divisions;
+  assert.equal(k.overall, null, "no overall final to start with");
+  expect(await mem.post(`/knockouts/${id}/overall`), FORBIDDEN);
+  for (const [name, hi] of [["Ann", "5"], ["Abe", "9"], ["Bea", "20"], ["Bob", "25"]]) expect(await org.post(`/knockouts/${id}/entries`, { name, handicapIndex: hi }), 200);
+  expect(await org.post(`/knockouts/${id}/divisions/${A.id}/draw`, { byes: [] }), 200);
+  let d = expect(await org.post(`/knockouts/${id}/divisions/${B.id}/draw`, { byes: [] }), 200);
+  const finalOf = (x, div) => x.divisions.find((v) => v.id === div).rounds.at(-1).matches[0];
+  // Division A's final is played before the overall final is set up, and its winner goes straight in
+  d = expect(await org.patch(`/knockouts/${id}/matches/${finalOf(d, A.id).id}`, { winner: "a", score: "3&2" }), 200);
+  d = expect(await org.post(`/knockouts/${id}/overall`), 200);
+  expect(await org.post(`/knockouts/${id}/overall`), 400);
+  let of = d.overall.rounds[0].matches[0];
+  assert.deepEqual([d.overall.rounds.length, d.overall.rounds[0].name, of.a && of.a.name, of.b, of.fromA, of.fromB, d.divisions.length],
+    [1, "Final", "Ann", null, "Division A", "Division B", 2], "Division A's winner v Division B's, still to come; it isn't one of the divisions");
+  assert.match(expect(await org.put(`/knockouts/${id}/divisions`, { divisions: [{ id: A.id, name: "A" }, { id: B.id, name: "B" }] }), 400).error, /Undo the overall final/);
+  // Division B's winner goes in when their final has a result, and a changed result changes who's in it
+  d = expect(await org.patch(`/knockouts/${id}/matches/${finalOf(d, B.id).id}`, { winner: "b", score: "1 up" }), 200);
+  assert.equal(d.overall.rounds[0].matches[0].b.name, "Bob");
+  d = expect(await org.patch(`/knockouts/${id}/matches/${finalOf(d, B.id).id}`, { winner: "a", score: "2&1" }), 200);
+  of = d.overall.rounds[0].matches[0];
+  assert.deepEqual([of.a.name, of.b.name], ["Ann", "Bea"]);
+  d = expect(await org.patch(`/knockouts/${id}/matches/${of.id}`, { winner: "b", score: "4&3", playedOn: "2026-12-05" }), 200);
+  assert.deepEqual([d.overall.champion.name, d.divisions.map((x) => x.champion.name)], ["Bea", ["Ann", "Bea"]], "the division winners, then the overall winner");
+  assert.equal(expect(await mem.get("/knockouts?year=2026"), 200).knockouts.find((x) => x.id === id).overall.champion, "Bea");
+  assert.match(expect(await org.patch(`/knockouts/${id}/matches/${finalOf(d, B.id).id}`, { winner: null }), 400).error, /overall final has been played/);
+  expect(await org.del(`/knockouts/${id}/overall`), 400);
+  expect(await mem.del(`/knockouts/${id}/overall`), FORBIDDEN);
+  expect(await org.patch(`/knockouts/${id}/matches/${of.id}`, { winner: null }), 200);
+  assert.equal(expect(await org.del(`/knockouts/${id}/overall`), 200).overall, null, "undone until it has a result");
+  // Three divisions: the first division's winner goes straight into the final, the other two play a semi-final
+  expect(await org.put(`/knockouts/${id}/divisions`, { divisions: [{ id: A.id, name: "A", to: "18" }, { id: B.id, name: "B", from: "18.1", to: "30" }, { name: "C", from: "30.1" }] }), 200);
+  d = expect(await org.post(`/knockouts/${id}/overall`), 200);
+  assert.deepEqual(d.overall.rounds.map((r) => [r.name, r.matches.map((m) => [m.slot, m.a && m.a.name, m.fromA, m.fromB])]),
+    [["Semi-finals", [[2, "Bea", "B", "C"]]], ["Final", [[1, "Ann", "A", null]]]]);
+  expect(await org.del(`/knockouts/${id}`), 200);
 });
 await step("Players go to the division their Handicap Index falls in, and move when the divisions change", async () => {
   let d = expect(await org.post(`/knockouts/${ko.knockout.id}/entries`, { memberIds: [memId] }), 200);

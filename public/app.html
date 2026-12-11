@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0C6B43">
+<title>AGA Golf</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* The phone app's home screen (December 2026). Its own page: the club page (index.html) and the scoring app
+   (scoring.html) stay as they are. The Fairway look, with the same colour variables as the other pages: keep them in step. */
+:root {
+  color-scheme: light;
+  --bg: #F3F5EF; --surface: #FFFFFF; --surface-2: #F1F4EE;
+  --ink: #13261C; --muted: #4F6157; --line: #DCE3DB;
+  --a: #1F5FAF; --a-soft: #E3EDF9; --b: #B3261E; --b-soft: #FBE6E4;
+  --flag: #F5C518; --flag-soft: #FFF4CC; --warn: #8A4B0A; --warn-soft: #FBF0DC; --error: #A3261B; --ok: #0C6B43;
+  --green: #0C6B43; --green-soft: #E1EFE6; --on-green: #FFFFFF; --banner: #0C6B43; --shadow: 0 10px 28px rgba(12, 48, 30, 0.12);
+  /* Scores against par on a card, the same as the other pages */
+  --under: #D3261E; --bogey: #4A7FCC; --double: #1E3F7A;
+  box-sizing: border-box;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0F1712; --surface: #18211B; --surface-2: #1F2A23;
+    --ink: #E6ECE8; --muted: #A2B2A8; --line: #2C3A31;
+    --a: #7FB0F0; --a-soft: #1B2A3D; --b: #F08A80; --b-soft: #3A1E1C;
+    --flag: #F5C518; --flag-soft: #2E2810; --warn: #F0B36A; --warn-soft: #2E2416; --error: #F08A80; --ok: #6FCF97;
+    --green: #6FCF97; --green-soft: #173324; --on-green: #0F1712; --banner: #0A5134; --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    --under: #F0584E; --bogey: #4A7FCC; --double: #2F5AA6;
+  }
+}
+*, *::before, *::after { box-sizing: inherit; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Barlow", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.4;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+h1, h2, .cond { font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; }
+a { color: inherit; }
+a, button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.page { max-width: 560px; margin: 0 auto; }
+
+/* The member: a green banner with mown stripes, their picture (initials), name and Handicap Index, and Edit */
+header.me { background-color: var(--banner); color: #FFFFFF; padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 44px;
+  background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0 30px, rgba(255, 255, 255, 0) 30px 60px); }
+.me-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.avatar { width: 68px; height: 68px; border-radius: 50%; background: var(--a); border: 3px solid rgba(255, 255, 255, 0.85); color: #FFFFFF;
+  display: flex; align-items: center; justify-content: center; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 1.8rem; letter-spacing: 0.02em; }
+.edit { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border-radius: 10px; font-weight: 600; text-decoration: none;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.5); color: #FFFFFF; }
+.edit svg { width: 16px; height: 16px; }
+.me h1 { font-size: 2.3rem; line-height: 1; margin: 14px 0 0; font-weight: 800; }
+.hcp { margin: 6px 0 0; font-size: 1.05rem; font-weight: 500; color: rgba(255, 255, 255, 0.92); }
+.hcp b { color: var(--flag); font-weight: 700; }
+
+/* The sections under the banner */
+main { position: relative; margin-top: -24px; background: var(--bg); border-radius: 22px 22px 0 0; padding: 20px 16px 24px; }
+.sec-h { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 2px 8px; }
+.sec-h h2 { margin: 0; font-size: 1.45rem; font-weight: 700; }
+.sec-h a { font-weight: 600; color: var(--green); text-decoration: none; padding: 6px 0 6px 12px; }
+.list { display: grid; gap: 8px; margin-bottom: 20px; }
+.card { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 12px 14px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
+.card:active { background: var(--surface-2); }
+.card .l { min-width: 0; }
+.card b { display: block; font-size: 1.05rem; }
+.card small { display: block; color: var(--muted); font-size: 0.9rem; }
+.card .r { flex: none; max-width: 48%; text-align: right; font-size: 0.9rem; }
+.winners { font-weight: 600; }
+.winners small { font-weight: 400; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.pill.yes { background: var(--green-soft); color: var(--green); }
+.pill.ask { background: var(--flag-soft); color: var(--warn); }
+.pill.no { background: var(--b-soft); color: var(--b); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+/* A screen other than Home: a back link and the screen's heading in the banner */
+.back { display: inline-block; padding: 6px 0; color: rgba(255, 255, 255, 0.9); font-weight: 600; text-decoration: none; }
+#pageHead h1 { margin-top: 6px; }
+.page-sub { margin: 6px 0 0; color: var(--flag); font-weight: 700; }
+
+/* An event: the groups as the club page's and the scoring app's groupsBoard() show them (.groups, .grp: keep them in
+   step), or who's playing before the groups are made */
+.groups { background: var(--banner); color: #FFFFFF; border-radius: 18px; padding: 14px 14px 16px; box-shadow: var(--shadow); }
+.groups .g-sum { color: rgba(255, 255, 255, 0.85); font-size: 0.9rem; margin: 0 0 12px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+/* One group a row on a phone (two would squeeze the names); two side by side on a wider screen */
+.ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.grp { background: #F5F1E6; color: #13261C; border-radius: 12px; overflow: hidden; }
+.grp.mine { box-shadow: 0 0 0 3px #F5C518; }
+.grp .g-head { background: #0A4A30; color: #FFFFFF; padding: 8px 12px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-weight: 700; font-size: 0.85rem; }
+.grp .g-head b { color: #F5C518; font-size: 1.05rem; }
+.grp ul { list-style: none; margin: 0; padding: 8px 12px 10px; }
+.grp li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-weight: 600; font-size: 0.95rem; }
+.grp li .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.grp li small, .names small { color: #4F6157; font-weight: 400; }
+.grp li.me { background: #FFF4CC; border-radius: 6px; margin: 0 -6px; padding: 3px 6px; }
+.tdot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.tdot.blue { background: #1F5FAF; } .tdot.red { background: #B3261E; }
+.cart-i { flex: none; width: 22px; height: 22px; }
+.groups .g-sum .cart-i { width: 18px; height: 18px; background: #F5F1E6; border-radius: 5px; padding: 1px; }
+.groups .g-rest { color: rgba(255, 255, 255, 0.85); font-size: 0.9rem; margin: 12px 0 0; }
+.pill.ko { background: var(--flag-soft); color: var(--ink); font-size: 0.72rem; white-space: normal; }
+.grp .pill.ko { background: #FFF4CC; color: #13261C; } /* the group cards are light in dark mode too */
+.panel h2 { margin: 0 0 8px; font-size: 1.35rem; }
+.names { list-style: none; margin: 0; padding: 0; }
+.names li { display: flex; align-items: center; gap: 8px; padding: 9px 2px; border-top: 1px solid var(--line); font-weight: 600; }
+.names li:first-child { border-top: 0; }
+.names li .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.names li.me { background: var(--flag-soft); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+.names small { color: var(--muted); }
+.panel + .panel { margin-top: 14px; }
+
+/* Previous Rounds: each round's winners, a line a division, and the years before and after */
+.wins { margin-top: 6px; display: grid; gap: 4px; }
+.wline { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.wline small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.wline b { font-size: 0.98rem; }
+.yearnav { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.btn.ghost { background: var(--surface); color: var(--green); border-color: var(--line); }
+
+/* A previous round: the results a division at a time, the singles, and each card hole by hole (the club page's
+   .lb, .hcard, .sco and .mpc: keep them in step) */
+.panel h3 { margin: 18px 0 4px; font-size: 1.25rem; }
+.winner { font-weight: 700; margin: 0 0 8px; }
+.lb { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.lb th { text-align: left; font-size: 0.78rem; color: var(--muted); font-weight: 600; padding: 4px 6px; }
+.lb td { padding: 9px 6px; border-top: 1px solid var(--line); vertical-align: middle; }
+.lb .n { text-align: right; font-variant-numeric: tabular-nums; }
+.lb .pos { width: 2.6em; font-weight: 700; }
+.lb tr.win td:first-child { box-shadow: inset 4px 0 0 var(--flag); }
+.lb tr.me td { background: var(--green-soft); }
+.lb tr.picked td { background: var(--surface-2); }
+.lb tr.cx > td { padding: 0 0 10px; border-top: 0; background: none; }
+.lb td small { display: block; color: var(--muted); font-size: 0.78rem; }
+.cardbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; font-weight: 600; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.cardbtn::after { content: " ▾"; font-size: 0.75em; color: var(--muted); }
+.cardbtn[aria-expanded="true"] { text-decoration: none; }
+.cardbtn[aria-expanded="true"]::after { content: " ▴"; }
+.rnd [data-g="A"] { --gc: var(--a); } .rnd [data-g="B"] { --gc: var(--b); }
+.cardbox { border: 1px solid var(--line); border-left: 5px solid var(--green); border-radius: 12px; padding: 8px 6px 6px; background: var(--surface); }
+.cardbox[data-g] { border-left-color: var(--gc); }
+.hcard { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; font-size: 0.82rem; margin: 0 0 8px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.hcard th, .hcard td { position: relative; border-bottom: 1px solid var(--line); vertical-align: middle; padding: 7px 0; text-align: center; font-weight: 500; }
+.hcard tr:last-child th, .hcard tr:last-child td { border-bottom: 0; }
+.hcard th[scope="row"] { width: 4.2em; text-align: left; padding-left: 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hcard .tot { width: 2.4em; font-weight: 700; padding-right: 3px; background: var(--surface-2); }
+.hcard .tot small { font-size: 0.7em; font-weight: 500; }
+.hcard tr.hd th { background: var(--green); color: var(--on-green); font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1rem; font-weight: 700; }
+.hcard[data-g] tr.hd th { background: var(--gc); color: var(--surface); }
+.hcard tr.csub th, .hcard tr.csub td { color: var(--muted); }
+.hcard tr.pts td { font-weight: 600; }
+.hcard tr.stand td { font-size: 0.68rem; font-weight: 700; }
+.hcard .va { color: var(--a); } .hcard .vb { color: var(--b); }
+.sco { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; line-height: 1; font-style: normal; font-weight: 700; }
+.sco.birdie, .sco.eagle { background: var(--under); color: #FFFFFF; border-radius: 50%; }
+.sco.eagle { box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px var(--under); }
+.sco.bogey { background: var(--bogey); color: #FFFFFF; border-radius: 3px; }
+.sco.double { background: var(--double); color: #FFFFFF; border-radius: 3px; }
+.sco.pick { color: var(--muted); }
+.sco[data-g] { color: var(--gc); }
+.sco.won { background: var(--gc); color: var(--surface); border-radius: 50%; }
+.hcard .dots { position: absolute; top: 1px; left: calc(50% + 0.85em); font-style: normal; font-size: 0.6rem; line-height: 1; color: var(--muted); letter-spacing: -0.5px; }
+.cfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 2px 6px; }
+.cfoot b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.25rem; }
+.marks { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 0 6px; margin: 6px 0 0; color: var(--muted); font-size: 0.8rem; }
+.marks span { display: inline-flex; align-items: center; gap: 5px; }
+.marks .sco { font-size: 0.72rem; }
+.cardnote { color: var(--muted); font-size: 0.85rem; margin: 6px 6px 0; }
+.mplist { display: grid; gap: 8px; }
+.mpc { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 8px 10px; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
+.mpc .side { font-weight: 600; overflow-wrap: anywhere; }
+.mpc .side small { display: block; color: var(--muted); font-weight: 500; font-size: 0.76rem; }
+.mpc .side.b { text-align: right; }
+.mpc .side.won { color: var(--gc); }
+.mpc .mid { text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 1.2rem; min-width: 4em; }
+.mpc .mid small { display: block; font-family: inherit; font-size: 0.7rem; color: var(--muted); font-weight: 600; }
+.mpc[aria-expanded="true"] { background: var(--surface-2); }
+#pageTitle .tag { vertical-align: 6px; }
+/* Small phones: the card takes the panel's full width, with smaller numbers, so 9 holes still fit */
+@media (max-width: 380px) {
+  .rnd .panel { padding: 14px 10px; }
+  .rnd .cardbox { margin: 0 -6px; padding: 6px 3px 4px; border-left-width: 4px; }
+  .hcard { font-size: 0.72rem; }
+  .hcard th[scope="row"] { width: 3.5em; padding-left: 4px; }
+  .hcard .tot { width: 2.2em; }
+  .hcard tr.hd th { font-size: 0.85rem; }
+  .sco { width: 1.5em; height: 1.5em; }
+  .hcard .dots { left: calc(50% + 0.75em); }
+}
+
+/* Leaderboard: the years, the Overall and Divisional tabs, the podium and the standings (the club page's .podium,
+   .subtabs and .lb: keep them in step) */
+.yearnav.top { margin: 0 0 12px; }
+.subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
+.subtabs a { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 10px; text-align: center; border: 2px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; line-height: 1.15; }
+.subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.sec-title { font-size: 1.45rem; font-weight: 700; margin: 22px 2px 10px; }
+.subtabs + .sec-title { margin-top: 4px; }
+.you { display: inline-block; vertical-align: 2px; margin-left: 2px; border-radius: 4px; padding: 0 5px; background: var(--green); color: var(--on-green);
+  font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.6; }
+.podium { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.podium li { grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; min-height: 128px; padding: 12px 6px 10px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow-wrap: anywhere; line-height: 1.2; }
+.podium li.p1 { min-height: 156px; border: 3px solid var(--flag); }
+.podium li.p3 { min-height: 116px; }
+.podium .medal { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #DDE3DE; color: #13261C;
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-size: 1.05rem; }
+.podium .p1 .medal { width: 36px; height: 36px; font-size: 1.25rem; background: var(--flag); }
+.podium .p3 .medal { background: #EBD3B5; }
+.podium b { font-size: 0.92rem; }
+.podium .avg { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-size: 1.6rem; line-height: 1; }
+.podium .p1 .avg { font-size: 2rem; color: var(--green); }
+.podium small { color: var(--muted); font-size: 0.76rem; }
+.scroll { overflow-x: auto; }
+.lbd { font-size: 0.88rem; }
+.lbd th, .lbd td { padding-left: 4px; padding-right: 4px; }
+.lbd td b { font-weight: 700; }
+.lb tr.sep td { background: var(--surface-2); color: var(--muted); font-size: 0.8rem; font-weight: 700; padding: 6px; }
+.lb tr.nq td { color: var(--muted); }
+.lb tr.nq td b { color: var(--ink); }
+.lb .adj { color: var(--green); font-weight: 700; }
+.lbd .n { white-space: nowrap; }
+.adj-in { display: none; color: var(--green); font-weight: 700; }
+/* Small phones: Final adj. goes under the name instead of a column of its own */
+@media (max-width: 380px) {
+  .adjc { display: none; }
+  .adj-in { display: inline; }
+  .stand { padding: 14px 6px; }
+  .stand h2 { padding: 0 6px; }
+  .lbd { font-size: 0.8rem; }
+  .lbd th, .lbd td { padding-left: 3px; padding-right: 3px; }
+  .lbd .pos { width: 2em; }
+  .podium li { padding: 10px 4px 8px; }
+  .podium b { font-size: 0.82rem; }
+}
+.lblinks { display: flex; gap: 18px; flex-wrap: wrap; margin: 12px 2px 0; }
+.lblinks a { color: var(--green); font-weight: 600; text-decoration: none; padding: 6px 0; }
+
+/* Match Play Knockouts: a card a knockout (your match or Join), and a knockout's draw in columns, one a round */
+.kocard + .kocard { margin-top: 14px; }
+.ko-home { display: block; margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: var(--green-soft); color: var(--ink); text-decoration: none; font-size: 1.1rem; }
+.ko-home small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.kofacts { color: var(--muted); font-size: 0.92rem; }
+.ko-you { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--green-soft); font-size: 1.15rem; }
+.ko-you small { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.ko-you.won { background: var(--flag-soft); }
+.ko-you.out { background: var(--surface-2); }
+.kocard > .btn { width: 100%; min-height: 50px; margin-bottom: 4px; }
+.koacts { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.linkbtn { background: none; border: 0; padding: 8px 2px; color: var(--muted); font: inherit; font-size: 0.92rem; text-decoration: underline; cursor: pointer; }
+.kocard .wins { margin-top: 8px; }
+.wline.overall { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.wline.overall b { font-size: 1.08rem; }
+.kowin h2 { margin: 0 0 4px; font-size: 1.2rem; }
+.kp.tbd span { font-style: italic; }
+.koscroll { margin: 12px 2px 0; }
+.kdiv { margin-top: 18px; }
+.kdh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 2px 8px; }
+.kdh h2 { margin: 0; font-size: 1.5rem; }
+.kdh small { color: var(--muted); font-weight: 600; }
+.konames { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.konames li { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-weight: 600; font-size: 0.92rem; }
+.konames li.me { background: var(--flag-soft); border-color: var(--flag); }
+/* The draw scrolls sideways on its own; all its columns are as tall as the first round, and each spreads its matches
+   evenly (space-around), so a match sits halfway between the two it comes from */
+.kscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; padding: 4px 16px 12px; }
+.kbracket { display: flex; gap: 22px; width: max-content; }
+.kcol { display: flex; flex-direction: column; width: 172px; }
+.kcol h3 { margin: 0 0 6px; text-align: center; font-size: 0.85rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.kms { flex: 1; display: flex; flex-direction: column; justify-content: space-around; }
+.km { margin: 7px 0; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.kp { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 34px; padding: 5px 10px; background: var(--banner); color: #FFFFFF; font-size: 0.88rem; font-weight: 600; line-height: 1.2; }
+.kp + .kp { border-top: 1px solid rgba(255, 255, 255, 0.3); }
+.kp span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp small { flex: none; color: #F5C518; font-weight: 700; }
+.kp.lost { background: #4F6157; color: rgba(255, 255, 255, 0.75); }
+.kp.tbd { background: #8FA39A; color: rgba(255, 255, 255, 0.9); font-style: italic; font-weight: 500; }
+.kp.me { box-shadow: inset 4px 0 0 #F5C518; }
+.kp.me span { color: #F5C518; }
+.km.champ .kp { min-height: 44px; font-size: 0.95rem; }
+/* Organisers tap a match to enter or change its result (the panel under the division's draw) */
+button.km { display: block; width: 100%; padding: 0; border: 0; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+button.km .kp { width: 100%; }
+.km.pick { outline: 3px solid #F5C518; outline-offset: 2px; }
+.kres { margin-top: 4px; }
+.kres h3 { margin: 0 0 2px; font-size: 1.1rem; }
+.kres .sub2 { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.kres .ans { overflow-wrap: anywhere; }
+.kres .ans[aria-pressed="true"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.kres .addrow + .addrow { margin-top: 8px; }
+.kres .koacts .btn { flex: 1; }
+.kres .err { margin: 10px 0 0; }
+.kres [hidden] { display: none !important; }
+
+/* Edit game (organisers and the admin): the event's buttons, adding a player, and the groups to drag players between */
+.editgame { width: 100%; gap: 8px; margin: 0 0 14px; min-height: 48px; }
+.editgame svg { width: 18px; height: 18px; }
+.acts-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.acts { display: grid; gap: 8px; }
+.acts .btn { width: 100%; min-height: 50px; }
+.btn.danger { background: var(--surface); color: var(--warn); border-color: var(--warn); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.small { min-height: 38px; padding: 4px 12px; font-size: 0.92rem; }
+.panel .hint { color: var(--muted); font-size: 0.92rem; margin: 10px 0 0; }
+.confirm { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--flag-soft); }
+.confirm p { margin: 0 0 10px; font-weight: 600; }
+#acts + .panel, #acts + .groups, #addp + .groups { margin-top: 14px; }
+.fld { margin: 10px 0 6px !important; font-weight: 700; }
+.addrow { display: flex; gap: 8px; }
+.addrow select, .addrow input { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+.addrow input.idx { flex: 0 0 76px; }
+.groups.ged .ge-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.groups.ged .ge-top .g-sum { margin: 0; }
+.groups.ged .btn.small { background: #F5C518; color: #13261C; border-color: #F5C518; }
+.ge-help { color: rgba(255, 255, 255, 0.85); font-size: 0.88rem; margin: 0 0 12px; }
+.grp .g-head small { margin-left: auto; font-weight: 600; opacity: 0.8; }
+.grp li.lp { min-height: 40px; border-radius: 6px; margin: 0 -6px; padding: 3px 6px; cursor: pointer; }
+.grip { flex: none; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; color: #4F6157; font-size: 1.25rem; line-height: 1; padding: 8px 6px; margin: -8px 0 -8px -6px; }
+.lp.picked, .lp.over { background: #FFF4CC; box-shadow: inset 0 0 0 2px #F5C518; }
+.lp.dragging { opacity: 0.35; }
+.grp.over { box-shadow: 0 0 0 3px #F5C518; }
+.grp.out, .grp.new { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; border: 2px dashed rgba(255, 255, 255, 0.4); }
+.grp.out .g-head, .grp.new .g-head { background: none; }
+.grp.out li small { color: rgba(255, 255, 255, 0.75); }
+.grp.out .grip { color: rgba(255, 255, 255, 0.8); }
+.grp .dz-empty { font-weight: 500; font-size: 0.9rem; opacity: 0.85; }
+.lp.ghost { position: fixed; z-index: 50; pointer-events: none; margin: 0; list-style: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
+  background: #FFFFFF; color: #13261C; font-weight: 600; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); }
+.lp.ghost .nm { flex: 1; } .lp.ghost .cart-i { width: 22px; height: 22px; }
+.toast { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 60; max-width: 520px; margin: 0 auto; padding: 12px 14px; border-radius: 12px;
+  background: #13261C; color: #FFFFFF; font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+.toast.bad { background: #B3261E; }
+.toast[hidden] { display: none; }
+
+/* Play: your event, its course and date, your group and Start round */
+.playcard h2 { font-size: 1.6rem; margin: 0 0 2px; }
+.playcard .fmt { color: var(--muted); margin: 0 0 10px; }
+.facts2 { display: grid; gap: 10px; margin-top: 10px; }
+.facts2 small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.facts2 b { font-size: 1.15rem; }
+.playcard + .groups, .playcard + .panel { margin-top: 14px; }
+.startbox { margin-top: 16px; }
+.startbox .hint { color: var(--muted); font-size: 0.92rem; margin: 10px 2px 0; }
+.startbox .hint:first-child { margin: 0 2px 10px; }
+.big-start { width: 100%; min-height: 58px; font-size: 1.25rem; border-radius: 14px; }
+.big-start:disabled { opacity: 0.5; cursor: default; }
+
+/* An event's prices: the price per game and per cart */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.facts div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+.facts small { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 600; }
+.facts b { display: block; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.6rem; line-height: 1.1; }
+
+/* Your booking on an event: Yes / No (the club page's .seg buttons), the cart, and what happens next */
+.book { margin-bottom: 14px; }
+.book .err { margin: 12px 0 0; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ans { min-height: 52px; padding: 6px 10px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700;
+  border-radius: 12px; cursor: pointer; }
+.ans:disabled { opacity: 0.5; cursor: default; }
+.ans[aria-pressed="true"][data-ans="yes"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.ans[aria-pressed="true"][data-ans="no"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.ans.wait, .ans.wait:disabled { opacity: 1; background: var(--flag-soft); color: var(--ink); border-color: var(--flag); }
+.cartq { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 12px; font-weight: 700; cursor: pointer; }
+.cartq:has(input:checked) { border-color: var(--green); background: var(--green-soft); }
+.cartq input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--green); }
+.cartq span { flex: 1; }
+.cartq small { color: var(--muted); font-weight: 500; }
+.cartq .cart-i { width: 28px; height: 28px; }
+.book .hint { color: var(--muted); font-size: 0.92rem; margin: 12px 0 0; }
+.panel > :last-child { margin-bottom: 0; }
+.book .hint + .btn { margin-top: 10px; }
+.flash { border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-weight: 600; background: var(--green-soft); color: var(--ink); }
+
+/* Coming Up: every event still to come, as the club page's events list shows them (.glist, .gcard: keep them in step) */
+.glist { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+/* On a phone your answer goes under the details (on the club page it's on the right), so they get the width */
+.gme { margin-top: 6px; }
+.gcard { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 14px; text-decoration: none; }
+.gcard:first-child { border-top: 0; }
+.gcard:active { background: var(--surface-2); }
+.gcard.cancelled .gmain b { text-decoration: line-through; }
+.gdate { text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; line-height: 1; }
+.gdate span { display: block; font-size: 1.9rem; font-weight: 700; }
+.gdate small { display: block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.06em; }
+.gmain b { display: block; font-size: 1.05rem; }
+.gmain small { display: block; color: var(--muted); font-size: 0.88rem; }
+.tag { display: inline-block; vertical-align: 2px; margin-left: 6px; border-radius: 4px; padding: 1px 6px; font-size: 0.68rem; font-weight: 700;
+  letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; background: var(--flag); color: #1C2420; }
+.tag.tour { background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.tag.final { background: var(--green); color: var(--on-green); }
+.tag.ko { background: var(--flag-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--flag); }
+.empty { color: var(--muted); font-style: italic; margin: 0 2px 20px; }
+.big-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 12px 16px; border-radius: 14px;
+  background: var(--surface); border: 2px solid var(--green); color: var(--green); text-decoration: none;
+  font-family: "Barlow Condensed", sans-serif; font-size: 1.4rem; font-weight: 700; }
+.big-btn:active { background: var(--green-soft); }
+.big-btn svg { width: 24px; height: 24px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.panel p { margin: 0 0 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border-radius: 10px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  background: var(--green); color: var(--on-green); border: 1px solid var(--green); }
+.loading { color: var(--muted); text-align: center; padding: 30px 0; }
+.err { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 12px; font-weight: 600; margin-bottom: 16px; }
+
+/* The tab bar at the foot: Home, Play (the scoring app) and Leaderboard */
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: space-around; background: var(--surface);
+  border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.06); padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+nav.tabs a { flex: 1 1 0; max-width: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px;
+  border-radius: 12px; color: var(--muted); text-decoration: none; font-size: 0.75rem; font-weight: 600; }
+nav.tabs a[aria-current="page"] { background: var(--green-soft); color: var(--green); font-weight: 700; }
+nav.tabs svg { width: 28px; height: 28px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="me">
+    <div id="pageHead" hidden><a class="back" id="back" href="#home">‹ Home</a><h1 id="pageTitle"></h1><p class="page-sub" id="pageSub" hidden></p></div>
+    <div id="homeHead">
+    <div class="me-row">
+      <div class="avatar" id="avatar" aria-hidden="true" hidden></div>
+      <a class="edit" id="edit" href="./#me" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit</a>
+    </div>
+    <h1 id="name">AGA Golf</h1>
+    <p class="hcp" id="hcp"></p>
+    </div>
+  </header>
+  <main id="view"><p class="loading">Loading…</p></main>
+</div>
+
+<nav class="tabs" aria-label="App">
+  <a href="#home" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><rect x="9" y="13" width="6" height="7" rx="0.5"/></svg><span>Home</span></a>
+  <a href="#play"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19" rx="9.5" ry="3.6" fill="currentColor"/><ellipse cx="14.2" cy="19.2" rx="1.4" ry="0.7" fill="var(--surface)"/><path d="M8 19V3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M8.6 3.5h8.4l-2.6 3.2 2.6 3.2H8.6z" fill="currentColor"/></svg><span>Play</span></a>
+  <a href="#leaderboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/></svg><span>Leaderboard</span></a>
+</nav>
+
+<script>
+(() => {
+  "use strict";
+  // How many events and previous rounds the home screen shows (the owner's choice: one of each); View all opens the rest
+  const HOME_EVENTS = 1, HOME_ROUNDS = 1;
+  const view = document.getElementById("view");
+
+  // Game formats' names, the same as the club page's FORMAT_GROUPS and the scoring app's GAMES: keep them in step
+  const FORMAT_NAME = {
+    two_stc: "2 scores to count (pairs)", better_ball: "Better ball (four-ball)", best_balls: "Best balls (teams of 3 or 4)",
+    yellow: "Yellow ball (Lone Ranger)", shamble: "Shamble", singles: "Singles match play",
+    foursomes: "Foursomes (alternate shot)", greensomes: "Greensomes", chapman: "Chapman / Pinehurst", scramble: "Scramble / Ambrose", texas: "Texas scramble",
+    stroke: "Stroke play (net)", stableford: "Stableford", modsf: "Modified Stableford", parbogey: "Par / bogey", maxscore: "Maximum score (net double bogey cap)",
+    nassau: "Nassau", skins: "Skins", vegas: "Vegas"
+  };
+  const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
+  const formatName = (g) => (FORMAT_NAME[g.format] || g.format) + (g.matchPlay && IND_FORMATS.includes(g.format) ? " + singles match play" : "");
+  const gameTitle = (g) => g.name || formatName(g);
+  const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") +
+    (g.final ? '<span class="tag final">Final game</span>' : "") + (g.knockoutId ? '<span class="tag ko">Knockout</span>' : "");
+  const centsText = (c) => (c % 100 ? (c / 100).toFixed(2) : String(c / 100));
+  const money = (c) => "NZ$" + centsText(c);
+  const priceText = (g) => [g.priceGameCents ? `${money(g.priceGameCents)} a game` : "", g.priceCartCents ? `${money(g.priceCartCents)} for a cart` : ""].filter(Boolean).join(", ");
+  const plural = (n, one) => `${n} ${n === 1 ? one : one + "s"}`;
+  // Players in an event: "12 of 24" when it has a number of players, otherwise "12"
+  const playingText = (g) => String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
+
+  const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const dateOf = (d) => new Date(d + "T12:00:00");
+  // "Sat 13 Dec", with the year when it isn't this year
+  function shortDate(d) {
+    const dt = dateOf(d), opts = { weekday: "short", day: "numeric", month: "short" };
+    if (dt.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return dt.toLocaleDateString("en-NZ", opts);
+  }
+  function fmtTime(t) {
+    if (!t) return "";
+    const [h, m] = t.split(":").map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+  }
+  const listText = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+  // "FC" for Francois Cross: the first letters of the first and last names
+  function initials(name) {
+    const w = String(name || "").trim().split(/\s+/).filter(Boolean);
+    return ((w[0] || "?")[0] + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
+  }
+
+  // The same as the club page's api(): the sign-in cookie goes with it, and the server's message comes back as the error
+  async function api(path, method, body) {
+    const opts = { method: method || "GET", credentials: "same-origin", headers: {} };
+    if (method && method !== "GET") { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body || {}); }
+    let res;
+    try { res = await fetch("/api" + path, opts); }
+    catch (e) { throw new Error("Can’t reach the club server. Check your internet connection and try again."); }
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Please try again."), { status: res.status });
+    return data;
+  }
+
+  // Your answer to an event: Accepted (Yes), Waiting list, Not accepted (No), or Not answered yet
+  function answerPill(g, today) {
+    const a = g.mine ? g.mine.answer : null;
+    if (g.status === "cancelled") return '<span class="pill warn">Cancelled</span>';
+    if (a === "yes") return '<span class="pill yes">Accepted</span>';
+    if (a === "wait") return '<span class="pill ask">Waiting list</span>';
+    if (a) return '<span class="pill no">Not accepted</span>';
+    if (g.bookingsOpenOn && today < g.bookingsOpenOn) return `<span class="pill">Opens ${esc(dateOf(g.bookingsOpenOn).toLocaleDateString("en-NZ", { day: "numeric", month: "short" }))}</span>`;
+    if (g.status === "open") return '<span class="pill ask">Not answered</span>';
+    return '<span class="pill">Bookings closed</span>';
+  }
+  function eventCard(g, today) {
+    const when = [shortDate(g.playDate), fmtTime(g.teeTime)].filter(Boolean).join(" · ");
+    return `<a class="card" href="#event=${g.id}"><div class="l"><b>${esc(g.course)}</b><small>${esc(when)}</small>${g.name ? `<small>${esc(g.name)}</small>` : ""}</div>
+      <div class="r">${answerPill(g, today)}</div></a>`;
+  }
+  function roundCard(r) {
+    const who = r.winners.length ? `<small>${r.winners.length > 1 ? "Winners" : "Winner"}</small>${esc(listText(r.winners))}` : "<small>No results yet</small>";
+    return `<a class="card" href="#round=${r.id}"><div class="l"><b>${esc(r.course)}</b><small>${esc(shortDate(r.playDate))}</small></div>
+      <div class="r winners">${who}</div></a>`;
+  }
+  const section = (title, allHref, body) =>
+    `<div class="sec-h"><h2>${title}</h2><a href="${allHref}">View all</a></div>${body}`;
+  // Events still to come: not played yet, and the round not closed for everyone
+  const upcomingOf = (games, today) => games.filter((g) => !g.roundClosed && g.playDate >= today);
+
+  // An event in the Coming Up list, as the club page's gameCard(): the day, the event's name and tags, then its
+  // format, tee time, course and price, then who's playing, and your answer
+  function gameCard(g, today) {
+    const d = dateOf(g.playDate);
+    const line2 = [g.name ? formatName(g) : "", fmtTime(g.teeTime), g.course, priceText(g)].filter(Boolean).join(" · ");
+    const line3 = `${playingText(g)} playing` + (g.guestCount ? ` (${plural(g.guestCount, "guest")})` : "") + (g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "") +
+      (g.waitCount ? `, ${g.waitCount} waiting` : "") + (g.status === "closed" ? ", bookings closed" : "");
+    return `<a class="gcard${g.status === "cancelled" ? " cancelled" : ""}" href="#event=${g.id}">
+      <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
+      <div class="gmain"><b>${esc(gameTitle(g))}${kindTag(g)}</b><small>${esc(line2)}</small><small>${esc(line3)}</small>
+      <div class="gme">${answerPill(g, today)}</div></div></a>`;
+  }
+
+  // The banner: the member on Home, a back link and the screen's heading on the others
+  // sub is a yellow line under the heading (an event's day and course).
+  // tags is HTML after the heading (an event's Major and Knockout tags).
+  function setHead(title, sub, tags) {
+    document.getElementById("homeHead").hidden = !!title;
+    document.getElementById("pageHead").hidden = !title;
+    document.getElementById("pageTitle").innerHTML = esc(title || "") + (tags || "");
+    const s = document.getElementById("pageSub");
+    s.textContent = sub || "";
+    s.hidden = !sub;
+    const back = document.getElementById("back");
+    back.href = "#" + backTo;
+    back.textContent = backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts" : "‹ Home";
+    document.title = title ? `${title} · AGA Golf` : "AGA Golf";
+  }
+  // Signed in? Without it, every screen asks the person to sign in on the club page.
+  async function signedIn() {
+    const status = await api("/status");
+    if (!status.me) {
+      setHead("");
+      view.innerHTML = `<section class="panel"><p>Sign in to see your events, previous rounds and the leaderboard.</p>
+        <a class="btn" href="./">Sign in</a></section>`;
+      return null;
+    }
+    showMe(status.me);
+    meNow = status.me;
+    return status.me;
+  }
+
+  function showMe(me) {
+    const avatar = document.getElementById("avatar");
+    avatar.textContent = initials(me.name);
+    avatar.hidden = false;
+    document.getElementById("name").textContent = me.name;
+    document.getElementById("hcp").innerHTML = me.handicapIndex ? `Handicap Index <b>${esc(me.handicapIndex)}</b>` : "No Handicap Index yet";
+    document.getElementById("edit").hidden = false;
+  }
+
+  async function showHome(draw) {
+    const { today, games } = await api("/games");
+    // Previous rounds: this year's, or last year's early in the year before any have been played
+    let { rounds } = await api("/rounds");
+    if (!rounds.length) rounds = (await api("/rounds?year=" + (+today.slice(0, 4) - 1))).rounds;
+    const upcoming = upcomingOf(games, today).filter((g) => g.status !== "cancelled").slice(0, HOME_EVENTS);
+    // Your knockout match this year, under the Match Play Knockouts button: who you play (nothing when it can't be found)
+    let koLine = "";
+    try {
+      const ks = await api("/knockouts");
+      for (const k of ks.knockouts) {
+        const st = koStatus(await api("/knockouts/" + k.id));
+        if (st.opp) { koLine = `<a class="ko-home" href="#knockout=${k.id}"><small>Your knockout match</small>v <b>${esc(st.opp)}</b></a>`; break; }
+      }
+    } catch (e) { /* the button still works */ }
+    draw("",
+      section("Events", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => eventCard(g, today)).join("")}</div>`
+        : '<p class="empty">No events coming up yet.</p>') +
+      section("Previous rounds", "#rounds", rounds.length ? `<div class="list">${rounds.slice(0, HOME_ROUNDS).map(roundCard).join("")}</div>`
+        : '<p class="empty">No previous rounds yet.</p>') +
+      `<a class="big-btn" href="#knockouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h6v4"/><path d="M3 19h6v-4"/><path d="M9 9v6"/><path d="M9 12h5"/><path d="M14 8h7v8h-7z"/></svg>Match Play Knockouts</a>` + koLine);
+  }
+
+  // Coming Up (Events' View all): every event still to come, cancelled ones included, as the club page lists them
+  async function showEvents(draw) {
+    const { today, games } = await api("/games");
+    const up = upcomingOf(games, today);
+    draw("Coming Up", up.length ? `<div class="glist">${up.map((g) => gameCard(g, today)).join("")}</div>`
+      : '<p class="empty">No events coming up yet. They’ll show here when an organiser adds one.</p>');
+  }
+
+  /* ---------- An event: the groups once they're made, else who's playing ---------- */
+  const TEAM_NAME = { blue: "Blue", red: "Red" };
+  const isPlaced = (p) => !!(p.team && p.matchNo);
+  // The placed players, by match (a group), in tee-off order: [{ m, blue: [...], red: [...] }]
+  function matchesOf(players) {
+    const by = {};
+    players.filter(isPlaced).forEach((p) => { (by[p.matchNo] = by[p.matchNo] || { m: p.matchNo, blue: [], red: [] })[p.team].push(p); });
+    return Object.values(by).sort((a, b) => a.m - b.m);
+  }
+  // Each group's tee time: the event's, then TEE_GAP minutes apart (the same as the club page and the scoring app)
+  const TEE_GAP = 8;
+  function groupTime(teeTime, m) {
+    if (!teeTime) return "";
+    const [h, mi] = teeTime.split(":").map(Number), t = h * 60 + mi + (m - 1) * TEE_GAP;
+    return fmtTime(`${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
+  }
+  const CART_ICON = '<svg class="cart-i" viewBox="0 0 24 24" fill="none" stroke="#0C6B43" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Cart">' +
+    '<path d="M5 4h13M7 4v7M17 4l2 7"/><path d="M3 11h18v5H3z" fill="#F5C518"/><circle cx="7" cy="18" r="2" fill="#FFFFFF"/><circle cx="17" cy="18" r="2" fill="#FFFFFF"/></svg>';
+  const koPill = (p) => (p.knockout ? ` <span class="pill ko">Knockout v ${esc(p.knockout)}</span>` : "");
+  const nameHtml = (p) => `<span class="nm">${esc(p.name)}${p.guest ? " <small>guest</small>" : ""}${koPill(p)}</span>${p.cart ? CART_ICON : ""}`;
+  // The groups board: a card a group with its tee time, Blue's players then Red's, your group ringed and your line
+  // highlighted (the server marks it), and anyone not in a group yet under it
+  function groupsBoard(g, going, mine) {
+    const ms = matchesOf(going), rest = going.filter((p) => !isPlaced(p));
+    const placed = going.length - rest.length, anyCart = going.some((p) => p.cart);
+    const myGroup = mine && going.some((p) => p.me && isPlaced(p)) ? mine.matchNo : 0;
+    const line = (p) => `<li${p.me ? ' class="me"' : ""}><span class="tdot ${p.team}" title="${TEAM_NAME[p.team]}"></span>${nameHtml(p)}</li>`;
+    return `<section class="groups">
+      <p class="g-sum">${plural(placed, "player")} · ${plural(ms.length, "group")}${anyCart ? ` · ${CART_ICON} = cart` : ""}</p>
+      <div class="ggrid">${ms.map((mt) => `<div class="grp${mt.m === myGroup ? " mine" : ""}"><div class="g-head">${groupTime(g.teeTime, mt.m) ? `<b>${groupTime(g.teeTime, mt.m)}</b>` : ""}Group ${mt.m}</div>` +
+        `<ul>${mt.blue.concat(mt.red).map(line).join("")}</ul></div>`).join("")}</div>
+      ${rest.length ? `<p class="g-rest">Not in a group yet: ${rest.map((p) => esc(p.name)).join(", ")}</p>` : ""}</section>`;
+  }
+  // Before the groups are made: who's playing, and anyone on the waiting list
+  function playersList(going, waiting) {
+    const players = `<section class="panel"><h2>Playing (${going.length})</h2>` + (going.length
+      ? `<ul class="names">${going.map((p) => `<li${p.me ? ' class="me"' : ""}>${nameHtml(p)}</li>`).join("")}</ul>`
+      : '<p class="empty" style="margin:0">Nobody has said they’re playing yet.</p>') + "</section>";
+    const wait = waiting.length ? `<section class="panel"><h2>Waiting list (${waiting.length})</h2><ul class="names">` +
+      waiting.map((w, i) => `<li${w.me ? ' class="me"' : ""}><span class="nm">${i + 1}. ${esc(w.name)}</span></li>`).join("") + "</ul></section>" : "";
+    return players + wait;
+  }
+  /* ---------- Your booking: are you playing, and do you need a cart? (the club page's rules, kept in step) ---------- */
+  let flashMsg = ""; // a message shown at the top of the next screen, after an answer is saved
+  // Can you still answer? Not once the event is played, cancelled, its bookings or round closed, or your own round closed
+  const canAnswer = (d) => d.game.status === "open" && d.game.playDate >= d.today && !d.game.roundClosed && !(d.mine && d.mine.roundClosed);
+  // Your answer when it can't change any more
+  function bookingDone(d) {
+    const mine = d.mine, a = mine ? mine.answer : null;
+    const said = !mine ? "You didn’t answer." : a === "yes" ? "You’re playing" + (mine.cart ? ", with a cart." : ".")
+      : a === "wait" ? `You’re number ${mine.waitingPlace} on the waiting list.` : "You said you’re not playing.";
+    const open = d.game.status === "closed" && d.game.playDate >= d.today && !d.game.roundClosed && !(mine && mine.roundClosed);
+    // Once bookings are closed, someone playing or waiting can still say they're not playing (the server allows only No)
+    if (open && (a === "yes" || a === "wait")) return `<section class="panel book" id="book"><h2>Your booking</h2><p>${esc(said)}</p>
+      <p class="hint">Bookings are closed. If you can’t play now, let the organisers know here. Ask an organiser for any other change.</p>
+      <button type="button" class="btn" data-ans="no" data-closed="1">I can’t play now</button><p class="err" id="bookErr" hidden></p></section>`;
+    return `<section class="panel book"><h2>Your booking</h2><p>${esc(said + (open ? " Bookings are closed: ask an organiser if you need to change it." : ""))}</p></section>`;
+  }
+  function bookingPanel(d) {
+    const g = d.game, mine = d.mine, a = mine ? mine.answer : null, sp = d.spots;
+    if (g.status === "cancelled") return "";
+    if (!canAnswer(d)) return bookingDone(d);
+    // A new Yes goes on the waiting list when the event is full, or others are already waiting
+    const toWait = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
+    // Yes opens 30 days before (bookingsOpenOn); someone already playing or waiting can still change their booking
+    const notYet = !!g.bookingsOpenOn && d.today < g.bookingsOpenOn && a !== "yes" && a !== "wait";
+    const yesBtn = a === "wait" ? '<button type="button" class="ans wait" aria-pressed="true" disabled>On the waiting list</button>'
+      : `<button type="button" class="ans" data-ans="yes" aria-pressed="${a === "yes"}"${notYet ? " disabled" : ""}>${a !== "yes" && toWait ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
+    let more = "";
+    if (a === "yes") {
+      more = `<label class="cartq"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}><span>I need a cart${g.priceCartCents ? ` <small>(${esc(money(g.priceCartCents))})</small>` : ""}</span>${CART_ICON}</label>`;
+    } else if (a === "wait") {
+      // The first person waiting can take a free spot themselves
+      const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
+      more = `<p class="hint">You’re number ${mine.waitingPlace} on the waiting list.` + (canTake ? " A spot is free, and you’re first in line.</p><button type=\"button\" class=\"btn\" data-ans=\"yes\">Take the spot</button>"
+        : ` If a spot comes up, an organiser can move you in${mine.waitingPlace === 1 ? ", or you can take it yourself here" : ""}.</p>`);
+    } else if (notYet) more = `<p class="hint">You can say you’re playing from ${esc(dateOf(g.bookingsOpenOn).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }))}, 30 days before the event. You can say No now if you won’t be playing.</p>`;
+    else if (toWait) more = `<p class="hint">${sp.left === 0 ? "The event is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
+    else if (!mine) more = '<p class="hint">Let the organisers know either way.</p>';
+    return `<section class="panel book" id="book"><h2>Are you playing?</h2>
+      <div class="seg" role="group" aria-label="Are you playing?">${yesBtn}<button type="button" class="ans" data-ans="no" aria-pressed="${a === "no"}">No, not this time</button></div>
+      ${more}<p class="err" id="bookErr" hidden></p></section>`;
+  }
+  // The booking panel's buttons: an answer, or the cart. Saying No on the day, after saying Yes, takes you out of the
+  // line-up, so it asks first (in the panel: browser pop-ups can be blocked).
+  function wireBooking(d) {
+    const box = document.getElementById("book");
+    if (!box) return;
+    const g = d.game, was = d.mine ? d.mine.answer : null;
+    const send = async (body, msg) => {
+      box.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
+      try {
+        const r = await api(`/games/${g.id}/booking`, "PUT", body);
+        flashMsg = msg(r);
+        router();
+      } catch (e) {
+        box.querySelectorAll("button, input").forEach((el) => { el.disabled = false; });
+        const err = document.getElementById("bookErr");
+        if (err) { err.textContent = e.message; err.hidden = false; }
+        else router();
+      }
+    };
+    const answer = (ans) => send({ answer: ans, cart: ans === "yes" && !!(d.mine && d.mine.cart) }, (r) =>
+      r.answer === "wait" ? `You’re on the waiting list: number ${r.waitingPlace}. If a spot comes up, an organiser can move you in.`
+        : ans === "yes" ? "You’re booked in." : "Thanks, we’ve noted you’re not playing.");
+    box.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.sure) return answer("no");
+      if (b.dataset.keep) return router();
+      const ans = b.dataset.ans;
+      if (!ans) return;
+      // Bookings are closed: saying No can't be undone without an organiser, so it asks first
+      if (b.dataset.closed) {
+        box.innerHTML = `<h2>Not playing?</h2><p>You’ll come out of ${was === "wait" ? "the waiting list" : "the line-up and your group, and your spot goes"}. Bookings are closed, so only an organiser can put you back in.</p>
+          <div class="seg"><button type="button" class="ans" data-sure="1">Not playing</button><button type="button" class="ans" data-keep="1">Keep me in</button></div><p class="err" id="bookErr" hidden></p>`;
+        return;
+      }
+      if (ans === "no" && was === "yes" && g.playDate === d.today) {
+        box.innerHTML = `<h2>Not playing today?</h2><p>It’s the day of the event, so you’ll come out of the line-up, and the scoring app won’t have you in your group.</p>
+          <div class="seg"><button type="button" class="ans" data-sure="1">Not playing</button><button type="button" class="ans" data-keep="1">Keep me in</button></div><p class="err" id="bookErr" hidden></p>`;
+        return;
+      }
+      if (ans === was) return; // already your answer
+      answer(ans);
+    };
+    const cart = document.getElementById("myCart");
+    if (cart) cart.onchange = () => send({ answer: "yes", cart: cart.checked }, () => (cart.checked ? "Cart booked." : "Cart removed."));
+  }
+
+  // What the event costs: the price per game and per cart, each shown when the organiser has set one (as the club page)
+  function priceFacts(g) {
+    if (g.status === "cancelled") return "";
+    const facts = [g.priceGameCents ? ["Price per game", money(g.priceGameCents)] : null, g.priceCartCents ? ["Cost per cart", money(g.priceCartCents)] : null].filter(Boolean);
+    return facts.length ? `<div class="facts">${facts.map(([label, value]) => `<div><small>${label}</small><b>${esc(value)}</b></div>`).join("")}</div>` : "";
+  }
+
+  async function showEvent(draw, id) {
+    const d = await api("/games/" + encodeURIComponent(id)), g = d.game;
+    const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + " · " + g.course;
+    const players = g.status === "cancelled" ? '<section class="panel"><p style="margin:0">This event has been cancelled.</p></section>'
+      : matchesOf(d.going).length ? groupsBoard(g, d.going, d.mine) : playersList(d.going, d.waiting);
+    const flash = flashMsg ? `<p class="flash" role="status">${esc(flashMsg)}</p>` : "";
+    flashMsg = "";
+    // Organisers and the admin can edit the game (its own screen)
+    const edit = isOrganiser() ? `<a class="btn ghost editgame" href="#manage=${g.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit game</a>` : "";
+    if (draw(gameTitle(g), flash + edit + priceFacts(g) + bookingPanel(d) + players, when)) wireBooking(d);
+  }
+
+  /* ---------- Previous Rounds (Previous rounds' View all): every event whose round is closed, a year at a time ---------- */
+  // Each round's winners: each division's when the event has divisions, else the overall winners
+  function winnerLines(r) {
+    const line = (label, names) => `<div class="wline"><small>${esc(label)}</small><b>${names.length ? esc(listText(names)) : "–"}</b></div>`;
+    const divs = (r.divisionWinners || []).filter((x) => x.winners.length);
+    if (divs.length) return divs.map((x) => line(x.name, x.winners)).join("");
+    return r.winners.length ? line(r.winners.length > 1 ? "Winners" : "Winner", r.winners) : '<div class="wline"><small>No results yet</small></div>';
+  }
+  function pastCard(r) {
+    const d = dateOf(r.playDate);
+    return `<a class="gcard" href="#round=${r.id}">
+      <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
+      <div class="gmain"><b>${esc(r.course)}${kindTag(r)}</b>${r.name ? `<small>${esc(r.name)}</small>` : ""}<div class="wins">${winnerLines(r)}</div></div></a>`;
+  }
+  // A year's rounds (this year when none is given), newest first, with links to the year before and after
+  async function showRounds(draw, y) {
+    const year = /^\d{4}$/.test(y || "") ? +y : null;
+    const d = await api("/rounds" + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
+    const nav = `<div class="yearnav"><a class="btn ghost" href="#rounds=${d.year - 1}">‹ ${d.year - 1}</a>` +
+      (d.year < thisYear ? `<a class="btn ghost" href="#rounds=${d.year + 1}">${d.year + 1} ›</a>` : "") + "</div>";
+    draw("Previous Rounds", (d.rounds.length ? `<div class="glist">${d.rounds.map(pastCard).join("")}</div>`
+      : `<p class="empty">No previous rounds in ${d.year}.</p>`) + nav, String(d.year));
+  }
+
+  /* ---------- A previous round: the results a division at a time, the singles, and each card hole by hole ---------- */
+  // The same as the club page's helpers of these names (results tables, scorecards): keep them in step
+  const fmtPts = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
+  // A place, with "=" when it's shared
+  const placeText = (r, list) => (r.place === null || r.place === undefined ? "–" : (list.filter((x) => x.place === r.place).length > 1 ? "=" : "") + r.place);
+  // "Winner: Sam, 34 points", or "Winners: Fran and Olivia, 36 points each" (points only when they all have the same)
+  function winnersText(w) {
+    const pts = w.length && w.every((r) => r.points === w[0].points) ? w[0].points : null;
+    return `${w.length > 1 ? "Winners" : "Winner"}: ${listText(w.map((r) => r.name))}` + (pts === null ? "" : `, ${pts} points${w.length > 1 ? " each" : ""}`);
+  }
+  const holesOf = (f) => Array.from({ length: 18 }, (_, h) => f(h));
+  const scoreMark = (gross, par) => { const x = gross - par; return x <= -2 ? "eagle" : x === -1 ? "birdie" : x === 0 ? "par" : x === 1 ? "bogey" : "double"; };
+  const strokeDots = (n) => (!n ? "" : `<i class="dots" aria-hidden="true">${n > 0 ? "•".repeat(Math.min(n, 3)) : "+"}</i>`);
+  const sumOf = (xs, from, to) => { let t = 0, any = false; for (let h = from; h <= to; h++) if (typeof xs[h] === "number") { t += xs[h]; any = true; } return any ? String(t) : "–"; };
+  const grossOf = (card, from, to) => {
+    let g = 0, pk = 0, n = 0;
+    for (let h = from; h <= to; h++) { const v = card[h]; if (!v) continue; n++; if (v === "P") pk++; else g += +v; }
+    return n ? g + (pk ? `<small> +${pk === 1 ? "" : pk}P</small>` : "") : "–";
+  };
+  // A card, a nine to a table: rows of { label, cls, team, cells (18), tots (Out and In) }; g colours the header
+  function cardTables(rows, g) {
+    const nine = (from) => `<table class="hcard"${g ? ` data-g="${g}"` : ""}><tr class="hd"><th scope="row">Hole</th>` +
+      holesOf((h) => h).slice(from, from + 9).map((h) => `<th scope="col">${h + 1}</th>`).join("") + `<th scope="col" class="tot">${from ? "In" : "Out"}</th></tr>` +
+      rows.map((r) => `<tr${r.cls ? ` class="${r.cls}"` : ""}><th scope="row"${r.team ? ` class="${r.team === "A" ? "va" : "vb"}"` : ""}>${r.label}</th>` +
+        r.cells.slice(from, from + 9).map((c) => `<td>${c}</td>`).join("") + `<td class="tot">${r.tots[from ? 1 : 0]}</td></tr>`).join("") + "</table>";
+    return nine(0) + nine(9);
+  }
+  const MARK_KEY = '<p class="marks"><span><i class="sco eagle">2</i> Eagle or better</span><span><i class="sco birdie">3</i> Birdie</span>' +
+    '<span><i class="sco bogey">5</i> Bogey</span><span><i class="sco double">6</i> Double bogey or worse</span><span>• A stroke received</span></p>';
+  // A player's card: stroke index, par, their score marked against par with the strokes they received, and the points
+  function stablefordCard(c, p, pos, points) {
+    const par = c.course ? c.course.par : null, rows = [];
+    if (c.course) rows.push({ label: "SI", cls: "csub", cells: c.course.si.map(String), tots: ["", ""] },
+      { label: "Par", cls: "csub", cells: par.map(String), tots: [sumOf(par, 0, 8), sumOf(par, 9, 17)] });
+    rows.push({ label: "Score", cells: holesOf((h) => {
+      const v = p.card[h];
+      return (!v ? "" : v === "P" ? '<span class="sco pick">P</span>' : `<span class="sco ${par ? scoreMark(+v, par[h]) : ""}">${esc(v)}</span>`) + strokeDots(p.strokes[h]);
+    }), tots: [grossOf(p.card, 0, 8), grossOf(p.card, 9, 17)] });
+    if (p.holePoints) rows.push({ label: "Points", cls: "pts", cells: holesOf((h) => (p.card[h] && typeof p.holePoints[h] === "number" ? String(p.holePoints[h]) : "")),
+      tots: [sumOf(p.holePoints, 0, 8), sumOf(p.holePoints, 9, 17)] });
+    const item = (l, v) => `<span>${l} <b>${v}</b></span>`;
+    return cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
+      item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + "</div>" +
+      (p.hcp !== null && p.hcp !== undefined ? `<p class="cardnote">Course handicap ${p.hcp < 0 ? "+" + -p.hcp : p.hcp}${c.allowance !== null && c.allowance !== undefined ? `, played off ${c.allowance}%` : ""}.</p>` : "") + MARK_KEY;
+  }
+  // The match after each hole: "2UP" in the leader's colour, "AS" when level
+  function mpStandings(holes) {
+    let a = 0, b = 0, played = 0, over = false;
+    return holes.map((w) => {
+      if (over || !w) return "";
+      if (w === "A") a++; else if (w === "B") b++;
+      played++;
+      if (Math.abs(a - b) > 18 - played) over = true;
+      return a === b ? "AS" : `<span class="${a > b ? "va" : "vb"}">${Math.abs(a - b)}UP</span>`;
+    });
+  }
+  function singlesText(m) {
+    const r = m.result, name = (t) => esc(m.names[t === "A" ? 0 : 1]);
+    if (!r.played) return "No scores";
+    if (r.winner === "H") return "Halved";
+    if (r.winner) return `${name(r.winner)} won ${esc(r.short)}`;
+    return (r.lead ? `${name(r.lead)} ${esc(r.short)}` : "All square") + ` after ${r.played} ${r.played === 1 ? "hole" : "holes"}`;
+  }
+  // A singles card: both players' scores, the winner of each hole circled in their colour, and the match after each hole
+  function singlesCard(c, m) {
+    const won = m.result.winner === "A" || m.result.winner === "B" ? m.result.winner : m.result.lead;
+    const first = (n) => n.split(/\s+/)[0];
+    const short = m.names[0] && first(m.names[0]) === first(m.names[1]) ? m.names : m.names.map(first);
+    const rows = [];
+    if (c.course) rows.push({ label: "Par", cls: "csub", cells: c.course.par.map(String), tots: [sumOf(c.course.par, 0, 8), sumOf(c.course.par, 9, 17)] });
+    ["A", "B"].forEach((t, i) => {
+      const card = m.cards[i] || Array(18).fill("");
+      rows.push({ label: esc(short[i]), team: t, cells: holesOf((h) => (card[h] ? `<span class="sco${m.holes[h] === t ? " won" : ""}" data-g="${t}">${esc(card[h])}</span>` : "") + strokeDots(m.strokes[i][h])),
+        tots: [grossOf(card, 0, 8), grossOf(card, 9, 17)] });
+    });
+    rows.push({ label: "Status", cls: "stand", cells: mpStandings(m.holes), tots: ["", ""] });
+    const gets = m.hcps.some((x) => x === null) ? "Not everyone had a handicap" : m.hcps[0] > 0 ? `${esc(m.names[0])} got ${m.hcps[0]} ${m.hcps[0] === 1 ? "stroke" : "strokes"}`
+      : m.hcps[1] > 0 ? `${esc(m.names[1])} got ${m.hcps[1]} ${m.hcps[1] === 1 ? "stroke" : "strokes"}` : "Level handicaps";
+    return cardTables(rows, won) + `<div class="cfoot"><span><b>${singlesText(m)}</b></span></div>` +
+      `<p class="cardnote">${gets}, at full handicap off the lower of the two. A circle marks who won the hole. Dots are the strokes received. Status is the match after each hole.</p>`;
+  }
+
+  // Whose card is open (a player's key) and which singles (its number); a new round starts with them all closed
+  let cardPick = null, mpOpen = null, cardsFor = null;
+  // A results table: Pos, Player (a tap opens their card under them, when the scoring app has one), Stableford and the
+  // points their place earns. list has place (the division place in a division's table) and champsPts.
+  function resultsTable(list, c, champsHead) {
+    const cardOf = (key) => (c ? c.players.find((p) => p.key === key && p.card.some(Boolean)) : null);
+    return `<table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Stableford</th>${champsHead ? `<th class="n">${champsHead}</th>` : ""}</tr></thead><tbody>` +
+      list.map((r) => {
+        const p = cardOf(r.key), open = !!p && cardPick === r.key, pos = placeText(r, list);
+        const who = p ? `<button type="button" class="cardbtn" data-card="${esc(r.key)}" aria-expanded="${open}">${esc(r.name)}</button>` : esc(r.name);
+        return `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}${open ? " picked" : ""}"><td class="pos">${pos}</td><td>${who}${r.guest ? " <small>Guest</small>" : ""}</td>
+          <td class="n"><b>${r.points === null ? "–" : r.points}</b></td>${champsHead ? `<td class="n">${r.champsPts === null || r.champsPts === undefined ? "–" : fmtPts(r.champsPts)}</td>` : ""}</tr>` +
+          (open ? `<tr class="cx"><td colspan="${champsHead ? 4 : 3}"><div class="cardbox">${stablefordCard(c, p, pos, r.points)}</div></td></tr>` : "");
+      }).join("") + "</tbody></table>";
+  }
+  function roundBody(d, c) {
+    const res = d.results, champs = !d.game.tour;
+    const divs = (d.game.divisions || []).map((x) => x.name).filter((n) => res.some((r) => r.division === n));
+    const panel = (title, list, head) => {
+      const w = list.filter((r) => r.place === 1);
+      return `<section class="panel"><h2>${esc(title)}</h2>${w.length ? `<p class="winner">${esc(winnersText(w))}</p>` : ""}${resultsTable(list, c, head)}</section>`;
+    };
+    let html;
+    if (!res.length) html = '<section class="panel"><p style="margin:0">No results have been entered for this round yet.</p></section>';
+    else if (divs.length) {
+      // A table a division, each placed within the division; anyone in no division (guests, or no Handicap Index) after them
+      html = divs.map((n) => panel(n, res.filter((r) => r.division === n).map((r) => ({ ...r, place: r.divisionPlace, champsPts: r.divisionChamps })), champs ? "Division points" : "")).join("");
+      const rest = res.filter((r) => !r.division);
+      if (rest.length) html += panel("Not in a division", rest.map((r) => ({ ...r, place: null, champsPts: null })), "");
+    } else html = panel("Results", res.map((r) => ({ ...r, champsPts: r.champs })), champs ? "Club champs" : "");
+    if (c && c.singles.length) {
+      html += `<section class="panel"><h2>Singles match play</h2><p class="hint" style="margin:0 0 10px">In each group, Blue’s first player against Red’s first, and so on. Tap a match to see it hole by hole.</p><div class="mplist">` +
+        c.singles.map((m, i) => {
+          const r = m.result, open = mpOpen === i;
+          const side = (t, n) => `<span class="side ${t === "A" ? "a" : "b"}${r.winner === t ? " won" : ""}" data-g="${t}">${esc(m.names[n])}<small>${t === "A" ? "Blue" : "Red"}${m.hcps[n] ? ` · gets ${m.hcps[n]}` : ""}</small></span>`;
+          return `<button type="button" class="mpc" data-mp="${i}" aria-expanded="${open}">${side("A", 0)}<span class="mid">${r.winner === "H" ? "AS" : esc(r.short || "–")}<small>Group ${m.match}${m.knockout ? " · Knockout" : ""}</small></span>${side("B", 1)}</button>` +
+            (open ? `<div class="cardbox" data-g="${r.winner === "B" || (!r.winner && r.lead === "B") ? "B" : "A"}">${singlesCard(c, m)}</div>` : "");
+        }).join("") + "</div></section>";
+    }
+    return `<div class="rnd">${html}</div>`;
+  }
+  async function showRound(draw, id) {
+    // The results and the cards together; without the cards (they can't load), the results still show
+    const [d, c] = await Promise.all([api("/games/" + encodeURIComponent(id)), api(`/games/${encodeURIComponent(id)}/cards`).catch(() => null)]);
+    const g = d.game;
+    if (cardsFor !== id) { cardPick = null; mpOpen = null; cardsFor = id; }
+    const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) +
+      (g.teeTime ? ", " + fmtTime(g.teeTime) : "") + " at " + g.course;
+    if (!draw(gameTitle(g), roundBody(d, c), when, kindTag(g))) return;
+    // A tap on a player or a match opens its card under it; tapping it again closes it
+    view.onclick = (e) => {
+      const p = e.target.closest("[data-card]"), m = e.target.closest("[data-mp]");
+      if (p) cardPick = cardPick === p.dataset.card ? null : p.dataset.card;
+      else if (m) mpOpen = mpOpen === +m.dataset.mp ? null : +m.dataset.mp;
+      else return;
+      view.innerHTML = roundBody(d, c);
+    };
+  }
+
+  /* ---------- Leaderboard: the club champs for a year, overall and a division at a time (as the club page's) ---------- */
+  // A member's facts under their name: games still to qualify, wins, Majors, and how many games count
+  function lbFacts(p, d, majors) {
+    const left = d.minGames - p.games;
+    return [p.qualified ? "" : `${left} more ${left === 1 ? "game" : "games"} to qualify`, p.wins ? `${p.wins} ${p.wins === 1 ? "win" : "wins"}` : "",
+      majors && p.majors ? `${p.majors} ${p.majors === 1 ? "Major" : "Majors"}` : "", p.games > d.bestOf ? `best ${d.bestOf} of ${p.games} count` : ""].filter(Boolean).join(" · ");
+  }
+  // The top three on a podium (1st in the middle, 2nd on the left, 3rd on the right), by average
+  function podium(q) {
+    const top = q.filter((p) => p.place <= 3).slice(0, 3);
+    if (!top.length) return "";
+    return `<ol class="podium">${top.map((p, i) => `<li class="p${p.place}" style="grid-column:${[2, 1, 3][i]}"><span class="medal">${placeText(p, q)}</span>
+      <b>${esc(p.name)}${p.me ? ' <span class="you">You</span>' : ""}</b><span class="avg">${fmtPts(p.average)}</span>
+      <small>${p.games} ${p.games === 1 ? "game" : "games"}${p.wins ? ` · ${p.wins} ${p.wins === 1 ? "win" : "wins"}` : ""}</small></li>`).join("")}</ol>`;
+  }
+  // Everyone in one table: qualified members by place, then members still to qualify, by total. adjust adds Final adj.
+  function standingsTable(title, players, d, adjust) {
+    const q = players.filter((p) => p.qualified), nq = players.filter((p) => !p.qualified), cols = adjust ? 6 : 5;
+    const row = (p) => `<tr class="${p.place === 1 ? "win" : ""}${p.qualified ? "" : " nq"}${p.me ? " me" : ""}"><td class="pos">${p.qualified ? placeText(p, q) : "–"}</td>
+      <td><b>${esc(p.name)}</b><small>${esc(lbFacts(p, d, adjust))}${adjust && p.adjust ? `<span class="adj-in">${lbFacts(p, d, adjust) ? " · " : ""}+${p.adjust} final adj.</span>` : ""}</small></td>
+      <td class="n">${p.games}</td><td class="n"><b>${fmtPts(p.total)}</b></td>
+      <td class="n">${fmtPts(p.average)}</td>${adjust ? `<td class="n adj adjc">${p.adjust ? "+" + p.adjust : ""}</td>` : ""}</tr>`;
+    return `<section class="panel stand"><h2>${esc(title)} (${players.length})</h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th>
+      <th class="n">Games</th><th class="n">Total</th><th class="n">Avg</th>${adjust ? '<th class="n adjc">Final adj.</th>' : ""}</tr></thead><tbody>` + q.map(row).join("") +
+      (nq.length ? `<tr class="sep"><td colspan="${cols}">Still to qualify: fewer than ${d.minGames} games</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>";
+  }
+  // An event in the winners list: its day, its name or format, and what to say under it. A previous round opens its
+  // results; an event still to be played opens the event.
+  function winRow(g, text) {
+    const d = dateOf(g.playDate);
+    return `<a class="gcard" href="#${g.roundClosed ? "round" : "event"}=${g.id}">
+      <div class="gdate"><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
+      <div class="gmain"><b>${esc(gameTitle(g))}${kindTag(g)}</b>${text}</div></a>`;
+  }
+  async function showLeaderboard(draw, y, which) {
+    const year = /^\d{4}$/.test(y || "") ? +y : null;
+    const d = await api("/leaderboard" + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4), key = which === "divisions" ? "divisions" : "leaderboard";
+    const top = `<div class="yearnav top"><a class="btn ghost" href="#${key}=${d.year - 1}">‹ ${d.year - 1}</a>` +
+      (d.year < thisYear ? `<a class="btn ghost" href="#${key}=${d.year + 1}">${d.year + 1} ›</a>` : "<span></span>") + "</div>" +
+      `<nav class="subtabs" aria-label="Leaderboards"><a href="#leaderboard=${d.year}"${key === "leaderboard" ? ' aria-current="page"' : ""}>Overall leaderboard</a>` +
+      `<a href="#divisions=${d.year}"${key === "divisions" ? ' aria-current="page"' : ""}>Divisional leaderboard</a></nav>`;
+    const links = `<div class="lblinks"><a href="./#points=${d.year}">Points table ›</a>${key === "leaderboard" ? `<a href="./#adjust=${d.year}">Final adjustments ›</a>` : ""}</div>`;
+    let body;
+    if (key === "leaderboard") {
+      const q = d.players.filter((p) => p.qualified);
+      const events = d.games.map((g) => {
+        const result = (g.winners.length ? winnersText(g.winners.map((name) => ({ name, points: g.winningPoints })))
+          : g.playDate > d.today ? "Coming up" : !g.roundClosed ? "Results once the round is closed" : g.entered ? "No member has 1st place" : "No positions given yet") +
+          (g.tour ? " · doesn’t count for the club champs" : "");
+        return winRow(g, `<small>${esc(result)}</small>`);
+      }).join("");
+      body = (q.length ? podium(q) : `<section class="panel"><p class="empty" style="margin:0">Nobody has qualified for ${d.year} yet: members need ${d.minGames} games.</p></section>`) +
+        (d.players.length ? standingsTable("Everyone", d.players, d, true) : "") + links +
+        `<h2 class="sec-title">Event winners</h2>` + (events ? `<div class="glist">${events}</div>` : `<p class="empty">No events in ${d.year}.</p>`);
+    } else {
+      // Each division as the overall leaderboard: its podium and table; then each event's winner in each division
+      const boards = d.divisions.map((div) => `<h2 class="sec-title">${esc(div.name)}</h2>` + podium(div.players.filter((p) => p.qualified)) + standingsTable("Everyone", div.players, d, false)).join("");
+      const events = d.games.filter((g) => (g.divisionWinners || []).some((x) => x.winners.length))
+        .map((g) => winRow(g, `<div class="wins">${winnerLines({ divisionWinners: g.divisionWinners, winners: [] })}</div>`)).join("");
+      body = (boards || `<section class="panel"><p class="empty" style="margin:0">No divisional results in ${d.year} yet. They show here once an event with divisions has its round closed.</p></section>`) +
+        links + (events ? `<h2 class="sec-title">Division winners</h2><div class="glist">${events}</div>` : "");
+    }
+    draw(`${d.year} Leaderboard`, top + body);
+  }
+
+  /* ---------- Play: your event's game, course, date and group, and Start round (the scoring app in the app's look) ---------- */
+  const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  // The club game the scoring app has on this phone (its saved state, wainui-match-v3), if any
+  function phoneGameId() {
+    try { const s = JSON.parse(localStorage.getItem("wainui-match-v3") || "null"); return s && s.club ? s.club.id : null; } catch (e) { return null; }
+  }
+  // Your group's card, as on the groups board: its tee time, Blue's players then Red's, carts, and your line highlighted
+  function myGroupCard(g, going, m) {
+    const players = going.filter((p) => p.matchNo === m && p.team), anyCart = players.some((p) => p.cart);
+    const line = (p) => `<li${p.me ? ' class="me"' : ""}><span class="tdot ${p.team}" title="${TEAM_NAME[p.team]}"></span>${nameHtml(p)}</li>`;
+    return `<section class="groups"><p class="g-sum">Your group${anyCart ? ` · ${CART_ICON} = cart` : ""}</p><div class="grp mine"><div class="g-head">` +
+      `${groupTime(g.teeTime, m) ? `<b>${groupTime(g.teeTime, m)}</b>` : ""}Group ${m}</div><ul>` +
+      players.filter((p) => p.team === "blue").concat(players.filter((p) => p.team === "red")).map(line).join("") + "</ul></div></section>";
+  }
+  async function showPlay(draw) {
+    const { today, games } = await api("/games");
+    // Your events: said Yes, not cancelled, the round not closed for everyone, from three days ago on (as the scoring
+    // app lists them). The one this phone is scoring comes first, then the next one, then a recent one still open.
+    const mine = games.filter((g) => g.mine && g.mine.answer === "yes" && g.status !== "cancelled" && !g.roundClosed && g.playDate >= addDays(today, -3));
+    const onPhone = phoneGameId();
+    const g = mine.find((x) => x.id === onPhone) || mine.find((x) => x.playDate >= today) || mine.slice().reverse().find((x) => !x.mine.roundClosed);
+    if (!g) {
+      draw("Play", `<section class="panel"><p>You’re not playing in an event coming up. Say you’re playing in one, and it shows here with your group.</p>
+        <a class="btn" href="#events">See what’s coming up</a></section>`);
+      return;
+    }
+    const d = await api("/games/" + g.id), ev = d.game;
+    const when = dateOf(ev.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + (ev.teeTime ? ", first tee " + fmtTime(ev.teeTime) : "");
+    const placed = d.mine && d.mine.matchNo && d.going.some((p) => p.me && p.team && p.matchNo === d.mine.matchNo);
+    const group = placed ? myGroupCard(ev, d.going, d.mine.matchNo)
+      : '<section class="panel"><p style="margin:0">Your group shows here once an organiser has made the groups.</p></section>';
+    // The round can start from the day before, at the tee time (startsFrom, from the server)
+    const canStart = !ev.startsFrom || Date.now() >= Date.parse(ev.startsFrom);
+    const href = `scoring.html?game=${ev.id}&app=1#scores`;
+    let start;
+    if (d.mine && d.mine.roundClosed) start = `<p class="hint">Your round is closed and sent to the club.</p><a class="btn big-start ghost" href="${href}">See the scores</a>`;
+    else if (canStart) start = `<a class="btn big-start" href="${href}">${onPhone === ev.id ? "Continue round" : "Start round"}</a>`;
+    else start = `<button type="button" class="btn big-start" disabled>Start round</button><p class="hint">You can start the round from ${esc(dateOf(addDays(ev.playDate, -1)).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }))}${ev.teeTime ? " at " + fmtTime(ev.teeTime) : ""}, the day before.</p>`;
+    draw("Play", `<section class="panel playcard"><h2>${esc(gameTitle(ev))}${kindTag(ev)}</h2>${ev.name ? `<p class="fmt">${esc(formatName(ev))}</p>` : ""}
+        <div class="facts2"><div><small>Course</small><b>${esc(ev.course)}</b></div><div><small>Date</small><b>${esc(when)}</b></div></div></section>` +
+      group + `<div class="startbox">${start}</div>`);
+  }
+
+  /* ---------- Match Play Knockouts: this year's knockouts with Join and your match, and each knockout's draw ---------- */
+  // A division's handicap range: "Up to 18.0", "18.1 and over", "10.1 to 20.0" (the server gives from and to)
+  const rangeText = (x) => (x.from && x.to ? `${x.from} to ${x.to}` : x.to ? `Up to ${x.to}` : x.from ? `${x.from} and over` : "");
+  const meIn = (p, mine) => !!(p && mine && p.entryId === mine.id);
+  // Where you are in a knockout (d from GET /knockouts/:id): not in it, in it before the draw, your match and who you
+  // play, out (lost to whom), or the division's winner. { inIt, html }
+  function koStatus(d) {
+    const mine = meNow && d.entries.find((e) => e.memberId === meNow.id);
+    if (!mine) return { inIt: false, html: "" };
+    const div = d.divisions.find((x) => x.id === mine.divisionId);
+    if (!div) return { inIt: true, html: "<p>You’re in. An organiser will put you in a division.</p>" };
+    if (!div.drawn) return { inIt: true, html: `<p>You’re in <b>${esc(div.name)}</b>. The draw hasn’t been made yet.</p>` };
+    // Your matches, round by round, in your division and then the overall final: the last one says where you are
+    const mm = [], add = (rounds, at) => rounds.forEach((r, i) => r.matches.forEach((m) => { if (meIn(m.a, mine) || meIn(m.b, mine)) mm.push({ m, r, i, rounds, at }); }));
+    add(div.rounds, div.name);
+    if (d.overall) add(d.overall.rounds, null);
+    if (!mm.length) return { inIt: true, html: `<p>You’re in <b>${esc(div.name)}</b>, but not in its draw. Ask an organiser.</p>` };
+    const { m, r, i, rounds, at } = mm[mm.length - 1], amA = meIn(m.a, mine), opp = amA ? m.b : m.a;
+    const one = r.name.replace(/-finals$/, "-final").toLowerCase(); // "quarter-final", "semi-final", "final", "round 1"
+    const what = at ? `Your ${esc(one)} match, ${esc(at)}` : `Your overall ${esc(one)}`, place = at || "Overall final";
+    if (!m.winner) {
+      if (opp) return { inIt: true, opp: opp.name, html: `<p class="ko-you"><small>${what}</small>v <b>${esc(opp.name)}</b></p>` };
+      // The other side comes from a division's final (the overall final), or a match in the round before: slot s is fed by slots 2s − 1 and 2s
+      const fromDiv = amA ? m.fromB : m.fromA;
+      const prev = i > 0 ? rounds[i - 1].matches : [], feed = prev.find((x) => x.slot === (m.slot - 1) * 2 + (amA ? 2 : 1));
+      const from = fromDiv ? `the winner of ${esc(fromDiv)}` : feed && feed.a && feed.b ? `the winner of ${esc(feed.a.name)} v ${esc(feed.b.name)}` : "a player still to be decided";
+      return { inIt: true, html: `<p class="ko-you"><small>${what}</small>v ${from}</p>` };
+    }
+    const won = (m.winner === "a") === amA;
+    const title = !at ? "You won the overall final" : d.divisions.length > 1 ? `You won ${esc(at)}` : "You won the knockout";
+    if (won) return { inIt: true, html: `<p class="ko-you won"><small>${esc(place)}</small>🏆 ${title}${m.score ? ` (${esc(m.score)} in the final)` : ""}</p>` };
+    return { inIt: true, html: `<p class="ko-you out"><small>${esc(place)} · out</small>Lost to <b>${esc(opp ? opp.name : "")}</b>${m.score ? ` ${esc(m.score)}` : ""} in the ${at ? "" : "overall "}${esc(one)}</p>` };
+  }
+  // The winners: each division's, then the overall winner (the overall final's)
+  function koWinners(d) {
+    const lines = d.divisions.filter((x) => x.champion).map((x) => `<div class="wline"><small>${esc(x.name)}</small><b>${esc(x.champion.name)}</b></div>`);
+    if (d.overall && lines.length) lines.push(`<div class="wline overall"><small>Overall</small><b>${d.overall.champion ? "🏆 " + esc(d.overall.champion.name) : "To be decided"}</b></div>`);
+    return lines.join("");
+  }
+  // A knockout in the list: its name and players, your match (or Join), each division's winner, and the draw
+  function koCard(d, thisYear) {
+    const k = d.knockout, st = koStatus(d), open = d.divisions.some((x) => !x.drawn);
+    const champs = koWinners(d);
+    const join = st.inIt ? "" : k.year >= thisYear && open ? `<button type="button" class="btn" data-join="${k.id}">Join the knockout</button>`
+      : '<p class="hint">Entries are closed: the draw is made.</p>';
+    const leave = st.inIt && !d.entries.find((e) => e.memberId === meNow.id).inDraw ? `<button type="button" class="linkbtn" data-leave="${k.id}">Leave the knockout</button>` : "";
+    return `<section class="panel kocard" id="ko${k.id}"><h2>${esc(k.name)}</h2>
+      <p class="kofacts">${plural(d.entries.length, "player")} · ${d.divisions.map((x) => esc(x.name) + (rangeText(x) ? ` (${esc(rangeText(x))})` : "")).join(" · ")}</p>
+      ${st.html}${join}${champs ? `<div class="wins">${champs}</div>` : ""}
+      <div class="koacts"><a class="btn ghost" href="#knockout=${k.id}">View the draw</a>${leave}</div><div class="kconfirm"></div></section>`;
+  }
+  async function showKnockouts(draw, y) {
+    const year = /^\d{4}$/.test(y || "") ? +y : null;
+    const list = await api("/knockouts" + (year ? "?year=" + year : ""));
+    const details = await Promise.all(list.knockouts.map((k) => api("/knockouts/" + k.id)));
+    const thisYear = new Date().getFullYear();
+    const nav = `<div class="yearnav"><a class="btn ghost" href="#knockouts=${list.year - 1}">‹ ${list.year - 1}</a><a class="btn ghost" href="#knockouts=${list.year + 1}">${list.year + 1} ›</a></div>`;
+    const body = details.length ? details.map((d) => koCard(d, thisYear)).join("") : `<p class="empty">No match play knockout in ${list.year} yet. An organiser sets it up.</p>`;
+    if (!draw("Match Play Knockouts", body + nav, String(list.year))) return;
+    view.onclick = async (e) => {
+      const j = e.target.closest("[data-join]"), l = e.target.closest("[data-leave]");
+      if (j) {
+        j.disabled = true;
+        try { const r = await api(`/knockouts/${j.dataset.join}/join`, "POST"); keepY = window.scrollY; toast(r.already ? "You’re already in." : "You’re in the knockout."); router(); }
+        catch (x) { j.disabled = false; toast(x.message, true); }
+        return;
+      }
+      if (l) {
+        const box = l.closest(".kocard").querySelector(".kconfirm");
+        box.innerHTML = `<div class="confirm"><p>Leave the knockout? You can join again until the draw is made.</p><div class="seg"><button type="button" class="btn" data-sure="${l.dataset.leave}">Leave</button><button type="button" class="btn ghost" data-keep="1">Stay in</button></div></div>`;
+        return;
+      }
+      const s = e.target.closest("[data-sure]");
+      if (s) {
+        try { await api(`/knockouts/${s.dataset.sure}/join`, "DELETE"); keepY = window.scrollY; toast("You’ve left the knockout."); router(); }
+        catch (x) { toast(x.message, true); }
+        return;
+      }
+      if (e.target.closest("[data-keep]")) e.target.closest(".kconfirm").innerHTML = "";
+    };
+  }
+
+  // A knockout's draw, a division at a time, as the owner's picture: a column a round (round 1 on the left), each match a
+  // box of its two players, each round's matches centred between the two they come from; the screen scrolls sideways
+  // Organisers can enter a result in a match with both players (not a bye)
+  const koEditable = (m) => isOrganiser() && !!(m && m.id && m.a && m.b && !m.bye);
+  function koBox(m, mine, champ) {
+    const tap = koEditable(m), tag = tap ? "span" : "div"; // a button holds spans
+    const cell = (p, side) => {
+      const from = side === "a" ? m.fromA : m.fromB; // the overall final: which division's winner comes here
+      if (!p) return `<${tag} class="kp tbd"><span>${side === "b" && m.bye ? "Bye" : from ? "Winner of " + esc(from) : "–"}</span></${tag}>`;
+      const won = m.winner === side, lost = m.winner && !won;
+      return `<${tag} class="kp${won ? " won" : ""}${lost ? " lost" : ""}${meIn(p, mine) ? " me" : ""}"><span>${esc(p.name)}</span>${won && m.score && !m.bye ? `<small>${esc(m.score)}</small>` : ""}</${tag}>`;
+    };
+    if (champ) return `<div class="km champ"><div class="kp won${meIn(champ, mine) ? " me" : ""}"><span>🏆 ${esc(champ.name)}</span></div></div>`;
+    if (tap) return `<button type="button" class="km" data-km="${m.id}" aria-label="${m.winner ? "Change" : "Enter"} the result: ${esc(m.a.name)} v ${esc(m.b.name)}">${cell(m.a, "a")}${cell(m.b, "b")}</button>`;
+    return `<div class="km">${cell(m.a, "a")}${cell(m.b, "b")}</div>`;
+  }
+  // Match play results to choose from (as the club page's Score, any text up to 20 characters with Other)
+  const KO_SCORES = ["1 up", "2 up", "2&1", "3&1", "3&2", "4&2", "4&3", "5&3", "5&4", "6&4", "6&5", "7&5", "7&6", "8&6", "8&7", "9&7", "9&8", "10&8", "Won at the 19th", "Walkover"];
+  const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+  // The result panel under a division's draw: who won, the score and the day, Save, Clear the result, Cancel
+  function koResultPanel(m, roundName, div) {
+    const other = !!m.score && !KO_SCORES.includes(m.score);
+    const opts = '<option value="">Choose the score…</option>' + KO_SCORES.map((x) => `<option${x === m.score ? " selected" : ""}>${esc(x)}</option>`).join("") +
+      `<option value="other"${other ? " selected" : ""}>Other…</option>`;
+    const who = (side) => `<button type="button" class="ans" data-kw="${side}" aria-pressed="${m.winner === side}">${esc(m[side].name)}</button>`;
+    return `<section class="panel kres" data-kmatch="${m.id}"><h3>${esc(m.a.name)} v ${esc(m.b.name)}</h3><p class="sub2">${esc(roundName)} · ${esc(div.name)}</p>
+      <p class="fld">Who won?</p><div class="seg">${who("a")}${who("b")}</div>
+      <p class="fld">Score</p><div class="addrow"><select id="kScore" aria-label="Score">${opts}</select></div>
+      <div class="addrow"${other ? "" : " hidden"} id="kOtherRow"><input id="kOther" maxlength="20" autocomplete="off" placeholder="The score, e.g. 3&2" aria-label="The score" value="${other ? esc(m.score) : ""}"></div>
+      <p class="fld">Played on</p><div class="addrow"><input id="kDate" type="date" aria-label="Played on" value="${esc(m.playedOn || todayIso())}"></div>
+      <p class="err" id="kErr" hidden></p>
+      <div class="koacts"><button type="button" class="btn" data-ksave="1">Save the result</button><button type="button" class="btn ghost" data-kcancel="1">Cancel</button></div>
+      ${m.winner ? '<div class="koacts"><button type="button" class="linkbtn" data-kclear="1">Clear the result</button></div>' : ""}<div class="kconfirm"></div></section>`;
+  }
+  function koDivision(d, div, mine) {
+    const head = `<div class="kdh"><h2>${esc(div.name)}</h2><small>${esc(rangeText(div))}${rangeText(div) ? " · " : ""}${plural(div.players, "player")}</small></div>`;
+    if (!div.drawn) {
+      const names = d.entries.filter((e) => e.divisionId === div.id).map((e) => `<li${meNow && e.memberId === meNow.id ? ' class="me"' : ""}>${esc(e.name)}</li>`).join("");
+      return `<section class="kdiv">${head}<p class="hint">The draw hasn’t been made yet.</p>${names ? `<ul class="konames">${names}</ul>` : ""}</section>`;
+    }
+    const cols = div.rounds.map((r) => `<div class="kcol"><h3>${esc(r.name)}</h3><div class="kms">${r.matches.map((m) => koBox(m, mine)).join("")}</div></div>`).join("") +
+      (div.champion ? `<div class="kcol"><h3>Winner</h3><div class="kms">${koBox(null, mine, div.champion)}</div></div>` : "");
+    return `<section class="kdiv">${head}<div class="kscroll"><div class="kbracket">${cols}</div></div><div class="kedit" data-kdiv="${div.id}"></div></section>`;
+  }
+  // The overall final: the division winners play each other (d.overall, once an organiser has set it up)
+  function koOverallHtml(d, mine) {
+    const ov = d.overall;
+    if (!ov) return isOrganiser() && d.divisions.length > 1 ? `<section class="kdiv"><div class="kdh"><h2>Overall final</h2></div>
+      <p class="hint">The division winners play each other for the overall title. Each division’s winner goes into it when their division’s final has a result.</p>
+      <button type="button" class="btn" data-ovsetup="1">Set up the overall final</button></section>` : "";
+    const cols = ov.rounds.map((r) => `<div class="kcol"><h3>${esc(r.name)}</h3><div class="kms">${r.matches.map((m) => koBox(m, mine)).join("")}</div></div>`).join("") +
+      (ov.champion ? `<div class="kcol"><h3>Overall winner</h3><div class="kms">${koBox(null, mine, ov.champion)}</div></div>` : "");
+    return `<section class="kdiv"><div class="kdh"><h2>${esc(ov.name)}</h2><small>The division winners</small></div>
+      <div class="kscroll"><div class="kbracket">${cols}</div></div><div class="kedit" data-kdiv="${ov.id}"></div></section>`;
+  }
+  let koScrollX = null; // each draw's sideways scroll, kept when the screen is drawn again after a result
+  async function showKnockout(draw, id) {
+    const d = await api("/knockouts/" + encodeURIComponent(id));
+    const mine = meNow && d.entries.find((e) => e.memberId === meNow.id), st = koStatus(d);
+    const you = st.html ? `<section class="panel kocard">${st.html}</section>` : "";
+    const drawn = d.divisions.some((x) => x.drawn);
+    const wins = koWinners(d);
+    const body = you + (wins ? `<section class="panel kowin"><h2>Winners</h2><div class="wins">${wins}</div></section>` : "") +
+      (drawn ? `<p class="hint koscroll">Swipe sideways to see the later rounds.${isOrganiser() ? " Tap a match to enter or change its result." : ""}</p>` : "") +
+      d.divisions.map((x) => koDivision(d, x, mine)).join("") + koOverallHtml(d, mine);
+    if (!draw(d.knockout.name, body, String(d.knockout.year))) return;
+    if (koScrollX) view.querySelectorAll(".kscroll").forEach((el, i) => { el.scrollLeft = koScrollX[i] || 0; });
+    koScrollX = null;
+    if (!isOrganiser()) return;
+    // Each match by id, with its round and division
+    const where = {};
+    d.divisions.forEach((div) => (div.rounds || []).forEach((r) => r.matches.forEach((m) => { where[m.id] = { m, r, div }; })));
+    if (d.overall) d.overall.rounds.forEach((r) => r.matches.forEach((m) => { where[m.id] = { m, r, div: d.overall }; }));
+    const kid = d.knockout.id;
+    let winner = null;
+    const close = () => { view.querySelectorAll(".kedit").forEach((x) => { x.innerHTML = ""; }); view.querySelectorAll(".km.pick").forEach((x) => x.classList.remove("pick")); };
+    const again = (msg) => { keepY = window.scrollY; koScrollX = [...view.querySelectorAll(".kscroll")].map((el) => el.scrollLeft); toast(msg); router(); };
+    const send = async (btn, body, msg) => {
+      const err = view.querySelector("#kErr");
+      btn.disabled = true;
+      try { await api(`/knockouts/${kid}/matches/${btn.closest(".kres").dataset.kmatch}`, "PATCH", body); again(msg); }
+      catch (x) { btn.disabled = false; const q = btn.closest(".kconfirm"); if (q) q.innerHTML = ""; if (err) { err.textContent = x.message; err.hidden = false; } else toast(x.message, true); }
+    };
+    view.onchange = (e) => { if (e.target.id === "kScore") { const row = view.querySelector("#kOtherRow"); row.hidden = e.target.value !== "other"; if (!row.hidden) view.querySelector("#kOther").focus(); } };
+    view.onclick = async (e) => {
+      const box = e.target.closest("[data-km]");
+      if (box) {
+        const w = where[box.dataset.km];
+        if (!w) return;
+        const was = box.classList.contains("pick");
+        close();
+        if (was) return; // a second tap on the same match closes the panel
+        box.classList.add("pick");
+        winner = w.m.winner || null;
+        const slot = view.querySelector(`.kedit[data-kdiv="${w.div.id}"]`);
+        slot.innerHTML = koResultPanel(w.m, w.r.name, w.div);
+        slot.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        return;
+      }
+      const ovs = e.target.closest("[data-ovsetup]");
+      if (ovs) {
+        ovs.disabled = true;
+        try { await api(`/knockouts/${kid}/overall`, "POST"); again("The overall final is set up."); }
+        catch (x) { ovs.disabled = false; toast(x.message, true); }
+        return;
+      }
+      const kw = e.target.closest("[data-kw]");
+      if (kw) { winner = kw.dataset.kw; view.querySelectorAll("[data-kw]").forEach((b) => b.setAttribute("aria-pressed", String(b === kw))); return; }
+      if (e.target.closest("[data-kcancel]")) { close(); return; }
+      const save = e.target.closest("[data-ksave]");
+      if (save) {
+        const err = view.querySelector("#kErr"), sel = view.querySelector("#kScore").value;
+        const score = sel === "other" ? view.querySelector("#kOther").value.trim() : sel;
+        const bad = !winner ? "Choose who won." : !score ? "Choose the score." : "";
+        if (bad) { err.textContent = bad; err.hidden = false; return; }
+        return send(save, { winner, score, playedOn: view.querySelector("#kDate").value }, "Result saved.");
+      }
+      const clr = e.target.closest("[data-kclear]");
+      if (clr) {
+        clr.closest(".kres").querySelector(".kconfirm").innerHTML = `<div class="confirm"><p>Clear this result? The winner comes out of the next round again.</p>
+          <div class="seg"><button type="button" class="btn danger" data-ksure="1">Clear it</button><button type="button" class="btn ghost" data-kkeep="1">Keep it</button></div></div>`;
+        return;
+      }
+      const sure = e.target.closest("[data-ksure]");
+      if (sure) return send(sure, { winner: null }, "Result cleared.");
+      if (e.target.closest("[data-kkeep]")) e.target.closest(".kconfirm").innerHTML = "";
+    };
+  }
+
+  /* ---------- Edit game (organisers and the admin, from the Event screen): the bookings, the event, cancelling it,
+     closing the scoring for everyone, adding players, and the groups (drag a player onto another to swap them) ---------- */
+  let meNow = null; // who is signed in (signedIn())
+  const isOrganiser = () => !!meNow && meNow.role !== "member";
+  // Players a side in the draw: the club page's FORMAT_SIDE and drawSide() (keep in step); a group holds two sides
+  const FORMAT_SIDE = {
+    two_stc: [2, 2], better_ball: [2, 2], best_balls: [3, 4], yellow: [3, 4], shamble: [2, 4], singles: [1, 1],
+    foursomes: [2, 2], greensomes: [2, 2], chapman: [2, 2], scramble: [2, 4], texas: [2, 4],
+    stroke: [1, 4], stableford: [1, 4], modsf: [1, 4], parbogey: [1, 4], maxscore: [1, 4],
+    nassau: [1, 2], skins: [1, 4], vegas: [2, 2]
+  };
+  const drawSide = (format) => { const sd = FORMAT_SIDE[format] || [1, 4]; return Math.min(Math.max(2, sd[0]), sd[1]); };
+  const MAX_MATCHES = 8; // the server's and the scoring app's
+  // A short message at the foot of the screen, so a change made far down the screen is seen where it was made
+  let toastTimer = 0;
+  function toast(msg, bad) {
+    let t = document.getElementById("toast");
+    if (!t) { t = document.createElement("p"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+    t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, bad ? 6000 : 3500);
+  }
+  // Everyone playing (members who said Yes, and guests), with the key the server and the scoring app use (m12, g3)
+  const playersOf = (d) => [
+    ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, cart: r.cart, knockout: r.knockout, closed: r.roundClosed })),
+    ...d.guests.map((x) => ({ key: "g" + x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, cart: x.cart, knockout: "", closed: x.roundClosed }))
+  ];
+  const placeOf = (p) => (isPlaced(p) ? { team: p.team, matchNo: p.matchNo } : { team: "", matchNo: 0 });
+  const samePlace = (a, b) => a.team === b.team && a.matchNo === b.matchNo;
+
+  // The event: its bookings, editing it (the club page's form), cancelling it, and closing the scoring for everyone
+  function manageActions(d) {
+    const g = d.game;
+    if (g.roundClosed) return `<section class="panel" id="acts"><h2>Scoring closed</h2><p>The scoring is closed for everyone, so nothing in this event can change.
+      To change anything, make the round active again.</p><div class="acts"><button type="button" class="btn ghost" data-act="reopenround">Make the round active again</button></div>
+      <div id="confirm"></div></section>`;
+    const btn = (act, label, cls, off) => `<button type="button" class="btn ${cls || "ghost"}" data-act="${act}"${off ? " disabled" : ""}>${label}</button>`;
+    const pill = g.status === "cancelled" ? '<span class="pill no">Cancelled</span>' : g.status === "closed" ? '<span class="pill">Bookings closed</span>' : '<span class="pill yes">Bookings open</span>';
+    const live = g.status !== "cancelled", onDay = d.today >= g.playDate;
+    return `<section class="panel" id="acts"><h2 class="acts-h">The event ${pill}</h2><div class="acts">` +
+      (g.status === "open" ? btn("close", "Close the bookings") : btn("open", g.status === "closed" ? "Open the bookings again" : "Reopen the event")) +
+      `<a class="btn ghost" href="./#editgame=${g.id}">Edit the event</a>` +
+      (live ? btn("cancel", "Cancel the event", "danger") + btn("closeround", "Close the scoring for everyone", "", !onDay) : "") + "</div>" +
+      (live && !onDay ? '<p class="hint">You can close the scoring from the day of the event.</p>' : "") + '<div id="confirm"></div></section>';
+  }
+  // Add a player: a member (someone waiting first, then everyone else not playing) or a guest
+  function addPanel(d) {
+    const g = d.game;
+    if (g.roundClosed || g.status === "cancelled") return "";
+    const others = d.bookings.filter((r) => r.answer !== "yes").sort((a, b) => (a.waitingPlace || 999) - (b.waitingPlace || 999));
+    const label = (r) => r.name + (r.answer === "wait" ? ` (waiting list ${r.waitingPlace})` : r.answer === "no" ? " (said No)" : "");
+    return `<section class="panel" id="addp"><h2>Add a player</h2>
+      <p class="fld">A member</p><div class="addrow"><select id="addMember" aria-label="Member to add"><option value="">Choose a member…</option>` +
+      others.map((r) => `<option value="${r.memberId}">${esc(label(r))}</option>`).join("") + `</select><button type="button" class="btn" data-act="addmember">Add</button></div>
+      <p class="fld">Or a guest</p><div class="addrow"><input id="guestName" placeholder="Name" autocomplete="off" aria-label="Guest’s name">
+      <input id="guestIdx" class="idx" placeholder="Index" inputmode="decimal" autocomplete="off" aria-label="Guest’s Handicap Index"><button type="button" class="btn" data-act="addguest">Add</button></div></section>`;
+  }
+  let pickKey = null; // the player tapped first, to go where the next tap says
+  // The groups to change: a card a group (Blue's players then Red's), then Not in a group and a new group to drop onto
+  function groupsEditor(d) {
+    const g = d.game, ps = playersOf(d);
+    if (g.status === "cancelled") return "";
+    const ms = matchesOf(ps), rest = ps.filter((p) => !isPlaced(p)), cap = 2 * drawSide(g.format), fixed = !!g.roundClosed;
+    const used = ms.map((x) => x.m), free = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => !used.includes(n));
+    const row = (p) => `<li class="lp${p.key === pickKey ? " picked" : ""}" data-key="${p.key}">${fixed ? "" : '<span class="grip" aria-hidden="true">⠿</span>'}` +
+      (p.team ? `<span class="tdot ${p.team}" title="${TEAM_NAME[p.team]}"></span>` : "") + nameHtml(p) + "</li>";
+    const card = (mt) => {
+      const list = mt.blue.concat(mt.red), t = groupTime(g.teeTime, mt.m);
+      return `<div class="grp" data-drop="${mt.m}"><div class="g-head">${t ? `<b>${t}</b>` : ""}Group ${mt.m}<small>${list.length} of ${cap}</small></div><ul>${list.map(row).join("")}</ul></div>`;
+    };
+    const help = fixed ? "" : `<p class="ge-help">Drag a player by ⠿ onto someone in another group to swap them, or onto a group with room to move them there. Or tap a player, then tap where they go.</p>`;
+    return `<section class="groups ged" id="gedit"><div class="ge-top"><p class="g-sum">${plural(ps.length, "player")} · ${plural(ms.length, "group")}</p>` +
+      (fixed || ps.length < 2 ? "" : `<button type="button" class="btn small" data-act="draw">${ms.length ? "Draw again" : "Draw the groups"}</button>`) + "</div>" + help +
+      `<div class="ggrid">${ms.map(card).join("")}` +
+      (rest.length || (!fixed && ms.length) ? `<div class="grp out" data-drop="0"><div class="g-head">Not in a group</div><ul>${rest.length ? rest.map(row).join("") : '<li class="dz-empty">Drop a player here to take them out of their group</li>'}</ul></div>` : "") +
+      (!fixed && free && ps.length ? `<div class="grp new" data-drop="${free}"><div class="g-head">New group</div><ul><li class="dz-empty">Drop a player here to start Group ${free}</li></ul></div>` : "") +
+      "</div></section>";
+  }
+
+  async function showManage(draw, id) {
+    if (!isOrganiser()) { draw("Edit game", '<section class="panel"><p style="margin:0">Only organisers and the admin can edit a game.</p></section>'); return; }
+    const d = await api("/games/" + encodeURIComponent(id)), g = d.game;
+    const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + " · " + g.course;
+    if (!draw("Edit game", manageActions(d) + addPanel(d) + groupsEditor(d), gameTitle(g) + " · " + when)) return;
+    const ps = playersOf(d), cap = 2 * drawSide(g.format), nameOf = (k) => (ps.find((p) => p.key === k) || { name: "" }).name;
+    // After a change: draw the screen again where it was, with a message at the foot
+    const again = (msg) => { keepY = window.scrollY; pickKey = null; if (msg) toast(msg); router(); };
+    const run = async (work, msg) => {
+      view.querySelectorAll("button, select, input").forEach((el) => { el.disabled = true; });
+      try { const r = await work(); again(typeof msg === "function" ? msg(r) : msg); }
+      catch (e) { toast(e.message, true); again(); }
+    };
+    // Ask first, in the event's panel (browser pop-ups can be blocked)
+    const confirmIn = (text, yes, work, msg) => {
+      const box = document.getElementById("confirm");
+      box.innerHTML = `<div class="confirm"><p>${esc(text)}</p><div class="seg"><button type="button" class="btn" data-yes="1">${esc(yes)}</button><button type="button" class="btn ghost" data-no="1">Not now</button></div></div>`;
+      box.querySelector("[data-yes]").onclick = () => run(work, msg);
+      box.querySelector("[data-no]").onclick = () => { box.innerHTML = ""; };
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    const putPlace = (key, place) => (key[0] === "m" ? api(`/games/${g.id}/bookings/${key.slice(1)}`, "PUT", place) : api(`/games/${g.id}/guests/${key.slice(1)}`, "PATCH", place));
+    // A player dropped onto another swaps places with them (the one replaced takes the first one's place); dropped onto a
+    // group with room, they join the side with fewer players (Blue when level); onto Not in a group, they come out
+    const moveTo = (key, t) => {
+      const p = ps.find((x) => x.key === key), from = placeOf(p);
+      if (t.key) {
+        const o = ps.find((x) => x.key === t.key), to = placeOf(o);
+        if (!o || o.key === key || samePlace(from, to)) return;
+        return run(async () => { await putPlace(key, to); await putPlace(o.key, from); }, `${p.name} and ${o.name} have swapped places.`);
+      }
+      const m = +t.drop;
+      if (m === 0) { if (!isPlaced(p)) return; return run(() => putPlace(key, { team: "", matchNo: 0 }), `${p.name} is out of their group.`); }
+      if (isPlaced(p) && p.matchNo === m) return;
+      const there = ps.filter((x) => isPlaced(x) && x.matchNo === m);
+      if (there.length >= cap) { toast(`Group ${m} is full. Drop ${p.name} onto a player in it to swap them.`, true); return; }
+      const blue = there.filter((x) => x.team === "blue").length, red = there.length - blue;
+      return run(() => putPlace(key, { team: blue <= red ? "blue" : "red", matchNo: m }), `${p.name} is now in Group ${m}.`);
+    };
+    const markPick = () => view.querySelectorAll(".lp[data-key]").forEach((el) => el.classList.toggle("picked", el.dataset.key === pickKey));
+    let dragged = false; // a drag just ended: its click isn't a tap
+    view.onclick = (e) => {
+      if (dragged) return;
+      const b = e.target.closest("[data-act]");
+      if (b && !b.disabled) {
+        const a = b.dataset.act;
+        const open = ps.filter((p) => !p.closed).length;
+        if (a === "close") return run(() => api("/games/" + g.id, "PATCH", { status: "closed" }), "Bookings closed. Members can no longer change their answer.");
+        if (a === "open") return run(() => api("/games/" + g.id, "PATCH", { status: "open" }), g.status === "cancelled" ? "The event is back on, with bookings open." : "Bookings are open again.");
+        if (a === "cancel") return confirmIn("Cancel this event? Members will see it as cancelled. You can reopen it later.", "Cancel the event",
+          () => api("/games/" + g.id, "PATCH", { status: "cancelled" }), "Event cancelled.");
+        if (a === "closeround") return confirmIn((open ? `${plural(open, "player")} ${open === 1 ? "hasn’t" : "haven’t"} closed their round yet: their scores are sent as they are. ` : "") +
+          "Close the scoring for everyone? Every round closes and every card goes to the club, ready for the results.", "Close the scoring",
+          () => api(`/games/${g.id}/close-round`, "POST"), "Scoring closed for everyone. The event is now under Previous rounds.");
+        if (a === "reopenround") return confirmIn("Make the round active again? The results stay, but they can’t be changed until the scoring is closed again. Players’ own rounds stay closed.",
+          "Make it active", () => api(`/games/${g.id}/reopen-round`, "POST"), "The round is active again.");
+        if (a === "draw") {
+          const go = () => api(`/games/${g.id}/draw`, "POST", { perSide: drawSide(g.format) });
+          const said = (r) => `Drawn: ${plural(r.players, "player")} in ${plural(r.matches, "group")}. Move anyone you need to.`;
+          return ps.some(isPlaced) ? confirmIn("Draw the groups again? Everyone’s group and team will be replaced by a new random draw.", "Draw again", go, said) : run(go, said);
+        }
+        if (a === "addmember") {
+          const sel = document.getElementById("addMember"), r = d.bookings.find((x) => x.memberId === +sel.value);
+          if (!r) return toast("Choose a member to add first.", true);
+          return run(() => api(`/games/${g.id}/bookings/${r.memberId}`, "PUT", { answer: "yes" }), `${r.name} is now playing. Let them know.`);
+        }
+        if (a === "addguest") {
+          const name = document.getElementById("guestName").value.trim(), idx = document.getElementById("guestIdx").value.trim();
+          if (!name) return toast("Type the guest’s name first.", true);
+          return run(() => api(`/games/${g.id}/guests`, "POST", { name, handicapIndex: idx }), `${name} is added as a guest.`);
+        }
+        return;
+      }
+      // Tap a player, then tap another player (to swap) or a group (to move there); tap them again to let go
+      const lp = e.target.closest(".lp[data-key]"), zone = e.target.closest(".grp[data-drop]");
+      if (g.roundClosed || (!lp && !zone)) return;
+      if (lp && !pickKey) { pickKey = lp.dataset.key; markPick(); return toast(`Now tap where ${nameOf(pickKey)} goes: a player to swap with, or a group.`); }
+      if (!pickKey) return;
+      if (lp && lp.dataset.key === pickKey) { pickKey = null; return markPick(); }
+      const k = pickKey;
+      pickKey = null; markPick();
+      moveTo(k, lp ? { key: lp.dataset.key } : { drop: zone.dataset.drop });
+    };
+    // Dragging by the ⠿ handle, with a finger or a mouse: the player follows, the group or player under them lights up,
+    // and the screen scrolls near its top and foot
+    let drag = null;
+    const targetAt = (x, y) => { const el = document.elementFromPoint(x, y); return el ? el.closest("#gedit .lp[data-key]") || el.closest("#gedit .grp[data-drop]") : null; };
+    const endDrag = () => {
+      if (!drag) return;
+      clearInterval(drag.timer); drag.ghost.remove(); drag.row.classList.remove("dragging");
+      if (drag.over) drag.over.classList.remove("over");
+      drag = null;
+    };
+    view.onpointerdown = (e) => {
+      const grip = e.target.closest(".grip");
+      if (!grip || drag) return;
+      e.preventDefault();
+      const row = grip.closest(".lp"), r = row.getBoundingClientRect(), ghost = row.cloneNode(true);
+      ghost.className = "lp ghost";
+      Object.assign(ghost.style, { width: r.width + "px", left: r.left + "px", top: r.top + "px" });
+      document.body.appendChild(ghost);
+      row.classList.add("dragging");
+      drag = { key: row.dataset.key, row, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, over: null, id: e.pointerId };
+      try { grip.setPointerCapture(e.pointerId); } catch (x) { /* not needed */ }
+      drag.timer = setInterval(() => {
+        if (!drag) return;
+        const step = drag.y < 90 ? -12 : drag.y > window.innerHeight - 150 ? 12 : 0;
+        if (step) { window.scrollBy(0, step); light(); }
+      }, 16);
+    };
+    const light = () => {
+      const t = targetAt(drag.x, drag.y), ok = t && t.dataset.key !== drag.key ? t : null;
+      if (drag.over !== ok) { if (drag.over) drag.over.classList.remove("over"); if (ok) ok.classList.add("over"); drag.over = ok; }
+    };
+    view.onpointermove = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.x = e.clientX; drag.y = e.clientY;
+      drag.ghost.style.left = (e.clientX - drag.dx) + "px"; drag.ghost.style.top = (e.clientY - drag.dy) + "px";
+      light();
+    };
+    view.onpointerup = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const key = drag.key, t = drag.over, moved = Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 8;
+      endDrag();
+      if (!moved) return; // a tap on the handle: the click picks the player
+      dragged = true; setTimeout(() => { dragged = false; }, 0);
+      if (t) moveTo(key, t.dataset.key ? { key: t.dataset.key } : { drop: t.dataset.drop });
+    };
+    view.onpointercancel = endDrag;
+  }
+
+  // Screens by the address's #part: #events is Coming Up, #event=12 an event, anything else is Home. Each screen asked
+  // for gets a number, so a slow answer for a screen the person has left doesn't draw over the one they moved to.
+  // backTo is where a screen's back link goes: Coming Up when the event was opened from there, else Home.
+  const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
+    leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout };
+  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout" };
+  // The tab bar's tab for each screen: Play, the leaderboards under Leaderboard, everything else under Home
+  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", play: "play" };
+  function markTab(key) {
+    const tab = TAB_OF[key] || "home";
+    document.querySelectorAll("nav.tabs a").forEach((a) => {
+      if (a.getAttribute("href") === "#" + tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  } // the heading when a screen can't load
+  // keepY: where to scroll the next screen drawn (Edit game, drawn again after a change), else the top
+  let seq = 0, here = "home", backTo = "home", eventBack = "home", keepY = null;
+  async function router() {
+    const [key, arg] = location.hash.slice(1).split("="), show = SCREENS[key] || showHome;
+    // An event goes back to Coming Up when it was opened from there (also after its Edit game), Edit game to its event,
+    // a previous round to the year of Previous Rounds it was opened from; everything else goes back Home
+    const from = key === "event" ? (here === "events" ? "events" : here.startsWith("manage=") ? eventBack : null)
+      : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") ? here : null) : "home";
+    backTo = from || (here.startsWith(key + "=") ? backTo : "home");
+    if (key === "event") eventBack = backTo;
+    here = SCREENS[key] ? location.hash.slice(1) : "home";
+    markTab(key);
+    const n = ++seq;
+    const draw = (title, html, sub, tags) => {
+      if (n !== seq) return false;
+      setHead(title, sub, tags);
+      view.onclick = view.onchange = view.onpointerdown = view.onpointermove = view.onpointerup = view.onpointercancel = null;
+      view.innerHTML = html; window.scrollTo(0, keepY || 0); keepY = null;
+      return true;
+    };
+    try {
+      if (!(await signedIn()) || n !== seq) return;
+      await show(draw, arg);
+    } catch (e) {
+      if (n !== seq) return;
+      setHead(SCREEN_TITLE[key] || "");
+      view.innerHTML = `<p class="err">${esc(e.message)}</p><button type="button" class="btn" id="retry">Try again</button>`;
+      document.getElementById("retry").onclick = router;
+    }
+  }
+  window.addEventListener("hashchange", router);
+  router();
+})();
+</script>
+</body>
+</html>

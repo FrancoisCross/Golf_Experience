@@ -1302,7 +1302,9 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   need(me);
   const g = await gameById(+id);
   if (g.status === "cancelled") fail(400, "This event has been cancelled.");
-  if (g.status !== "open") fail(400, "Bookings for this event are closed. Ask an organiser if you need to change yours.");
+  // Once bookings are closed, a member can still say they're not playing (they come out of the groups, as with any No);
+  // anything else, Yes or a cart, is for an organiser
+  if (g.status !== "open" && body.answer !== "no") fail(400, "Bookings for this event are closed. You can still say you’re not playing; ask an organiser for anything else.");
   if (g.play_date < nzToday()) fail(400, "This event has already been played.");
   if (g.round_closed_at) fail(400, "The round has been closed, so answers can’t change now. Ask an organiser if yours needs to.");
   let answer = vAnswer(body.answer);
@@ -2283,7 +2285,22 @@ async function knockoutById(id) {
   const rows = await db().sql`SELECT id, name, year, app_results FROM knockouts WHERE id = ${id}`;
   return rows[0] || fail(404, "That knockout doesn’t exist. It may have been deleted.");
 }
-const koDivisions = (id) => db().sql`SELECT id, position, name, lo, hi FROM knockout_divisions WHERE knockout_id = ${id} ORDER BY position, id`;
+// A knockout's divisions, in order (not its overall final, migration 0026)
+const koDivisions = (id) => db().sql`SELECT id, position, name, lo, hi FROM knockout_divisions WHERE knockout_id = ${id} AND NOT overall ORDER BY position, id`;
+const koOverall = async (id) => (await db().sql`SELECT id, name FROM knockout_divisions WHERE knockout_id = ${id} AND overall`)[0] || null;
+// The overall final: the division winners play each other. The divisions in order are seeds 1, 2, 3 and so on in a
+// draw of S (2, 4 or 8); round 1 pairs seed k with seed S + 1 − k, placed by seedOrder(), and a division with no
+// opponent goes straight into round 2. { rounds, feeds: [{ divisionId, name, round, slot, side }] }: where each
+// division's winner goes. Round 1 has a match only where two divisions meet.
+function overallFeeds(divs) {
+  const D = divs.length, S = 2 ** Math.ceil(Math.log2(Math.max(D, 2))), feeds = [];
+  seedOrder(S / 2).forEach((r, j) => {
+    const slot = j + 1, other = S + 1 - r;
+    if (other <= D) feeds.push({ i: r - 1, round: 1, slot, side: "a" }, { i: other - 1, round: 1, slot, side: "b" });
+    else feeds.push({ i: r - 1, round: 2, slot: Math.ceil(slot / 2), side: slot % 2 ? "a" : "b" });
+  });
+  return { rounds: Math.log2(S), feeds: feeds.map(({ i, ...f }) => ({ ...f, divisionId: divs[i].id, name: divs[i].name })) };
+}
 // Everything about a knockout: its divisions with their draws round by round, and its players
 async function knockoutOut(id) {
   const k = await knockoutById(id);
@@ -2294,6 +2311,21 @@ async function knockoutOut(id) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   const who = (eid) => (eid && byId.has(eid) ? { entryId: eid, name: byId.get(eid).name, handicapIndex: byId.get(eid).handicap_index } : null);
   const inDraw = new Set(matches.flatMap((m) => [m.player_a, m.player_b]).filter(Boolean));
+  const matchOut = (m) => ({ id: m.id, slot: m.slot, a: who(m.player_a), b: who(m.player_b), winner: m.winner, score: m.score, playedOn: m.played_on,
+    bye: m.round === 1 && !m.player_b && m.winner === "a" && m.score === "Bye" });
+  // The overall final (null until an organiser sets it up): its rounds, each match saying which division's winner
+  // comes into each side (fromA, fromB), and the overall winner
+  const ov = await koOverall(k.id);
+  let overall = null;
+  if (ov) {
+    const { rounds: R, feeds } = overallFeeds(divs), rounds = [];
+    for (const m of matches.filter((x) => x.division_id === ov.id)) (rounds[m.round - 1] ||= []).push(m);
+    const fin = rounds.length ? rounds[rounds.length - 1][0] : null;
+    const from = (m, side) => (feeds.find((f) => f.round === m.round && f.slot === m.slot && f.side === side) || {}).name || null;
+    overall = { id: ov.id, name: ov.name, champion: fin && fin.winner ? who(fin.winner === "a" ? fin.player_a : fin.player_b) : null,
+      rounds: rounds.map((list, i) => ({ round: i + 1, name: roundName(2 ** (R - i - 1), i + 1),
+        matches: list.map((m) => ({ ...matchOut(m), fromA: from(m, "a"), fromB: from(m, "b") })) })) };
+  }
   // Out: lost a match and not put back into a later one that's still to be decided
   const lost = new Set(), alive = new Set();
   for (const m of matches) {
@@ -2312,11 +2344,11 @@ async function knockoutOut(id) {
         champion: fin && fin.winner ? who(fin.winner === "a" ? fin.player_a : fin.player_b) : null,
         rounds: rounds.map((list, i) => ({
           round: i + 1, name: roundName(list.length, i + 1),
-          matches: list.map((m) => ({ id: m.id, slot: m.slot, a: who(m.player_a), b: who(m.player_b), winner: m.winner, score: m.score, playedOn: m.played_on,
-            bye: m.round === 1 && !m.player_b && m.winner === "a" && m.score === "Bye" }))
+          matches: list.map(matchOut)
         }))
       };
     }),
+    overall,
     entries: entries.map((e) => ({ id: e.id, memberId: e.member_id, name: e.name, handicapIndex: e.handicap_index, divisionId: e.division_id,
       inDraw: inDraw.has(e.id), out: lost.has(e.id) && !alive.has(e.id) }))
   };
@@ -2331,7 +2363,8 @@ route("GET", "/knockouts", async ({ me, url }) => {
   for (const k of ks) {
     const d = await knockoutOut(k.id);
     out.push({ ...d.knockout, players: d.entries.length,
-      divisions: d.divisions.map((x) => ({ name: x.name, players: x.players, drawn: x.drawn, champion: x.champion && x.champion.name })) });
+      divisions: d.divisions.map((x) => ({ name: x.name, players: x.players, drawn: x.drawn, champion: x.champion && x.champion.name })),
+      overall: d.overall ? { champion: d.overall.champion && d.overall.champion.name } : null });
   }
   return json({ year, knockouts: out });
 });
@@ -2375,6 +2408,7 @@ route("PUT", "/knockouts/:id/divisions", async ({ me, body }, id) => {
   need(me, "organiser");
   const k = await knockoutById(+id);
   const list = body.divisions;
+  if (await koOverall(k.id)) fail(400, "The overall final is set up, so the divisions can’t change. Undo the overall final first.");
   if (!Array.isArray(list) || list.length < 1 || list.length > KO_MAX_DIVISIONS) fail(400, `A knockout needs from 1 to ${KO_MAX_DIVISIONS} divisions.`);
   const cur = await koDivisions(k.id);
   const drawn = new Set((await db().sql`SELECT DISTINCT m.division_id FROM knockout_matches m JOIN knockout_divisions d ON d.id = m.division_id WHERE d.knockout_id = ${k.id}`).map((r) => r.division_id));
@@ -2399,7 +2433,7 @@ route("PUT", "/knockouts/:id/divisions", async ({ me, body }, id) => {
   }
   // One statement, so the divisions are saved whole or not at all: removed, changed and added, and the players moved
   await db().sql`WITH want AS (SELECT * FROM jsonb_to_recordset(${JSON.stringify(want)}::jsonb) AS w(id int, name text, lo numeric, hi numeric, position int)),
-      gone AS (DELETE FROM knockout_divisions d WHERE d.knockout_id = ${k.id} AND d.id NOT IN (SELECT id FROM want WHERE id IS NOT NULL) RETURNING d.id),
+      gone AS (DELETE FROM knockout_divisions d WHERE d.knockout_id = ${k.id} AND NOT d.overall AND d.id NOT IN (SELECT id FROM want WHERE id IS NOT NULL) RETURNING d.id),
       kept AS (UPDATE knockout_divisions d SET name = w.name, lo = w.lo, hi = w.hi, position = w.position
         FROM want w WHERE d.id = w.id AND d.knockout_id = ${k.id} RETURNING d.id, d.position),
       added AS (INSERT INTO knockout_divisions (knockout_id, position, name, lo, hi)
@@ -2476,6 +2510,34 @@ route("DELETE", "/knockouts/:id/entries/:id", async ({ me }, id, eid) => {
   const e = (await db().sql`SELECT id, name FROM knockout_entries WHERE id = ${+eid} AND knockout_id = ${k.id}`)[0] || fail(404, "That player isn’t in this knockout.");
   const used = await db().sql`SELECT 1 FROM knockout_matches WHERE player_a = ${e.id} OR player_b = ${e.id} LIMIT 1`;
   if (used.length) fail(400, `${e.name} is in the draw. Put someone else in their match instead.`);
+  await db().sql`DELETE FROM knockout_entries WHERE id = ${e.id}`;
+  return json(await knockoutOut(k.id));
+});
+
+// A member enters the knockout themselves (the phone app's Join, December 2026), as an organiser's entry does: they go
+// to the division their Handicap Index falls in (none without an index, for an organiser to choose). Not once that
+// division's draw is made: an organiser puts them in then. Joining again answers { already: true }.
+route("POST", "/knockouts/:id/join", async ({ me }, id) => {
+  need(me);
+  const k = await knockoutById(+id);
+  const divs = (await koDivisions(k.id)).map((x) => ({ ...x, lo: x.lo === null ? null : Number(x.lo), hi: x.hi === null ? null : Number(x.hi) }));
+  const to = divisionFor(divs, me.handicap_index);
+  if ((await db().sql`SELECT 1 FROM knockout_entries WHERE knockout_id = ${k.id} AND member_id = ${me.id}`).length) return json({ ...(await knockoutOut(k.id)), already: true });
+  if (to && (await db().sql`SELECT 1 FROM knockout_matches WHERE division_id = ${to} LIMIT 1`).length)
+    fail(400, `The draw for ${divs.find((x) => x.id === to).name} is already made, so you can’t join it here. Ask an organiser to put you in.`);
+  if ((await db().sql`SELECT COUNT(*)::int AS n FROM knockout_entries WHERE knockout_id = ${k.id}`)[0].n >= KO_MAX_PLAYERS) fail(400, `A knockout can have up to ${KO_MAX_PLAYERS} players.`);
+  const r = await db().sql`INSERT INTO knockout_entries (knockout_id, member_id, name, handicap_index) VALUES (${k.id}, ${me.id}, ${me.name}, ${me.handicap_index || ""})
+    ON CONFLICT DO NOTHING RETURNING id`;
+  if (r.length) await placeEntries(k.id, [r[0].id]);
+  return json({ ...(await knockoutOut(k.id)), already: !r.length });
+});
+// A member takes themselves out again, until they're in the draw (then an organiser puts someone else in their match)
+route("DELETE", "/knockouts/:id/join", async ({ me }, id) => {
+  need(me);
+  const k = await knockoutById(+id);
+  const e = (await db().sql`SELECT id FROM knockout_entries WHERE knockout_id = ${k.id} AND member_id = ${me.id}`)[0] || fail(404, "You’re not in this knockout.");
+  const used = await db().sql`SELECT 1 FROM knockout_matches WHERE player_a = ${e.id} OR player_b = ${e.id} LIMIT 1`;
+  if (used.length) fail(400, "You’re in the draw, so you can’t leave it here. Ask an organiser.");
   await db().sql`DELETE FROM knockout_entries WHERE id = ${e.id}`;
   return json(await knockoutOut(k.id));
 });
@@ -2560,10 +2622,9 @@ route("PATCH", "/knockouts/:id/matches/:id", async ({ me, body }, id, mid) => {
 // or changed result takes the player who went through out again. One statement, so the result and the next round always agree.
 // gameId: the event the result came from (the scoring app), else null.
 async function koSave(m, a, b, winner, score, played, gameId = null) {
-  const next = (await db().sql`SELECT * FROM knockout_matches WHERE division_id = ${m.division_id} AND round = ${m.round + 1} AND slot = ${Math.ceil(m.slot / 2)}`)[0] || null;
-  const side = m.slot % 2 ? "player_a" : "player_b";
+  const { next, side, overall } = await koNext(m);
   const through = winner ? (winner === "a" ? a : b) : null, before = m.winner ? (m.winner === "a" ? m.player_a : m.player_b) : null;
-  if (next && through !== before && next.winner) fail(400, "The next round’s match has been played. Clear its result first.");
+  if (next && through !== before && next.winner) fail(400, overall ? "The overall final has been played. Clear its result first." : "The next round’s match has been played. Clear its result first.");
   const moveOn = !!(next && through !== before), put = moveOn ? through || (next[side] === before ? null : next[side]) : null;
   await db().sql`WITH cur AS (UPDATE knockout_matches SET player_a = ${a}, player_b = ${b}, winner = ${winner}, score = ${score}, played_on = ${played},
       game_id = ${winner ? gameId : null} WHERE id = ${m.id} RETURNING 1)
@@ -2571,6 +2632,56 @@ async function koSave(m, a, b, winner, score, played, gameId = null) {
       player_b = CASE WHEN ${side === "player_b"}::boolean THEN ${put}::int ELSE player_b END
     WHERE ${moveOn}::boolean AND id = ${moveOn ? next.id : 0}`;
 }
+
+// The match a match's winner goes into, and on which side ("player_a" or "player_b"): the next round's (slot s feeds
+// slot ⌈s/2⌉, a for odd, b for even), or after a division's final, the overall final when it's set up
+async function koNext(m) {
+  const next = (await db().sql`SELECT * FROM knockout_matches WHERE division_id = ${m.division_id} AND round = ${m.round + 1} AND slot = ${Math.ceil(m.slot / 2)}`)[0];
+  if (next) return { next, side: m.slot % 2 ? "player_a" : "player_b", overall: false };
+  const none = { next: null, side: null, overall: false };
+  const d = (await db().sql`SELECT knockout_id, overall FROM knockout_divisions WHERE id = ${m.division_id}`)[0];
+  if (!d || d.overall) return none;
+  const ov = await koOverall(d.knockout_id);
+  if (!ov) return none;
+  // Only a division's final has no next round in its division
+  const f = overallFeeds(await koDivisions(d.knockout_id)).feeds.find((x) => x.divisionId === m.division_id);
+  if (!f) return none;
+  const n = (await db().sql`SELECT * FROM knockout_matches WHERE division_id = ${ov.id} AND round = ${f.round} AND slot = ${f.slot}`)[0];
+  return n ? { next: n, side: "player_" + f.side, overall: true } : none;
+}
+
+// The overall final: an organiser sets it up once the knockout has 2 or more divisions (the division winners already
+// known go straight in; the others when their division's final has a result), and can undo it until it has a result
+route("POST", "/knockouts/:id/overall", async ({ me }, id) => {
+  need(me, "organiser");
+  const k = await knockoutById(+id);
+  const divs = await koDivisions(k.id);
+  if (divs.length < 2) fail(400, "The overall final needs 2 or more divisions: their winners play each other.");
+  if (await koOverall(k.id)) fail(400, "The overall final is already set up.");
+  const champ = new Map((await knockoutOut(k.id)).divisions.map((x) => [x.id, x.champion ? x.champion.entryId : null]));
+  const { rounds, feeds } = overallFeeds(divs), rows = [];
+  for (let r = 1; r <= rounds; r++) for (let s = 1; s <= 2 ** (rounds - r); s++) {
+    const fs = feeds.filter((f) => f.round === r && f.slot === s);
+    if (r === 1 && !fs.length) continue; // a division with no opponent goes straight into round 2
+    const row = { round: r, slot: s, a: null, b: null };
+    for (const f of fs) row[f.side] = champ.get(f.divisionId) || null;
+    rows.push(row);
+  }
+  // One statement, so the overall final is set up whole or not at all
+  await db().sql`WITH d AS (INSERT INTO knockout_divisions (knockout_id, position, name, overall) VALUES (${k.id}, ${KO_MAX_DIVISIONS + 1}, 'Overall final', TRUE) RETURNING id)
+    INSERT INTO knockout_matches (division_id, round, slot, player_a, player_b)
+    SELECT d.id, v.round, v.slot, v.a, v.b FROM d, jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS v(round int, slot int, a int, b int)`;
+  return json(await knockoutOut(k.id));
+});
+route("DELETE", "/knockouts/:id/overall", async ({ me }, id) => {
+  need(me, "organiser");
+  const k = await knockoutById(+id);
+  const ov = (await koOverall(k.id)) || fail(404, "The overall final isn’t set up.");
+  if ((await db().sql`SELECT 1 FROM knockout_matches WHERE division_id = ${ov.id} AND winner IS NOT NULL LIMIT 1`).length)
+    fail(400, "The overall final has a result, so it can’t be undone. Clear its result first.");
+  await db().sql`DELETE FROM knockout_divisions WHERE id = ${ov.id}`;
+  return json(await knockoutOut(k.id));
+});
 
 // An organiser puts someone else in a knockout match, in the place of a player who can't play it (who said No to this
 // event): { match, out, in }, out and in member ids. Someone not in the knockout yet joins it, in the match's division.
@@ -2580,7 +2691,7 @@ route("POST", "/games/:id/knockout-replace", async ({ me, body }, id) => {
   const g = await gameById(+id);
   notClosed(g);
   if (!g.knockout_id) fail(400, "This event isn’t part of a match play knockout.");
-  const m = (await db().sql`SELECT km.*, ea.member_id AS a, eb.member_id AS b FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id
+  const m = (await db().sql`SELECT km.*, d.overall, ea.member_id AS a, eb.member_id AS b FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id
       LEFT JOIN knockout_entries ea ON ea.id = km.player_a LEFT JOIN knockout_entries eb ON eb.id = km.player_b
     WHERE km.id = ${Number.isInteger(body.match) ? body.match : 0} AND d.knockout_id = ${g.knockout_id}`)[0] || fail(404, "That match isn’t in this event’s knockout.");
   if (m.winner) fail(400, "That match has been played.");
@@ -2592,7 +2703,7 @@ route("POST", "/games/:id/knockout-replace", async ({ me, body }, id) => {
     WHERE d.knockout_id = ${g.knockout_id} AND km.winner IS NULL AND e.member_id = ${who.id}`;
   if (busy.length) fail(400, `${who.name} already has a knockout match to play.`);
   await db().sql`WITH e AS (INSERT INTO knockout_entries (knockout_id, member_id, name, handicap_index, division_id)
-      VALUES (${g.knockout_id}, ${who.id}, ${who.name}, ${who.handicap_index ?? ""}, ${m.division_id})
+      VALUES (${g.knockout_id}, ${who.id}, ${who.name}, ${who.handicap_index ?? ""}, ${m.overall ? null : m.division_id})
       ON CONFLICT (knockout_id, member_id) WHERE member_id IS NOT NULL DO UPDATE SET name = knockout_entries.name RETURNING id)
     UPDATE knockout_matches SET player_a = CASE WHEN ${side === "a"}::boolean THEN (SELECT id FROM e) ELSE player_a END,
       player_b = CASE WHEN ${side === "b"}::boolean THEN (SELECT id FROM e) ELSE player_b END
