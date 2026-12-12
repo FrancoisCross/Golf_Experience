@@ -2392,10 +2392,10 @@ await step("Challenges: the admin keeps them and their points, events include th
   expect(await pts(gid, { ["m" + memId]: 40, ["m" + orgId]: 30 }), 200);
   g = expect(await mem.get("/games/" + gid), 200);
   const mike = g.results.find((r) => r.name === "Mike"), olivia = g.results.find((r) => r.name === "Olivia");
-  // The Pink Shooter: the full member who finished last (Olivia, 2nd of 2; Mike is 1st, or not a full member)
+  // The Pink Scooter: the full member who finished last (Olivia, 2nd of 2; Mike is 1st, or not a full member)
   assert.deepEqual(g.pinkShooter, ["Olivia"]);
   const lbPink = expect(await mem.get("/leaderboard?year=" + year), 200);
-  assert.ok(lbPink.pink.some((p) => p.name === "Olivia" && p.points >= 1), "a point on the Pink Shooter board");
+  assert.ok(lbPink.pink.some((p) => p.name === "Olivia" && p.points >= 1), "a point on the Pink Scooter board");
   assert.deepEqual(lbPink.games.find((x) => x.id === gid).pinkShooter, ["Olivia"]);
   // Once the round is closed for everyone only organisers change the entries
   expect(await enter(mem, c1, "m" + memId), 400);

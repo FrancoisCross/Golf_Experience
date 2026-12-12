@@ -1499,9 +1499,9 @@ fieldset.lock:disabled { opacity: 0.7; }
   // The two leaderboards, as tabs: everyone together, and each division on its own
   // (and, December 2026, the Challenges and Match Play leaderboards)
   const lbTabs = (y, which) => `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "overall", "Overall leaderboard"], ["divisions", "divisions", "Divisional leaderboard"],
-    ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"], ["pinkboard", "pink", "Pink Shooter"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+    ["pinkboard", "pink", "Pink Scooter"], ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
 
-  /* ---------- The Pink Shooter award: a point for each event a full member finished last in ---------- */
+  /* ---------- The Pink Scooter award: a point for each event a full member finished last in ---------- */
   async function showPinkBoard(y) {
     const d = await api("GET", "/leaderboard?year=" + y);
     backTo = "pinkboard=" + y;
@@ -1509,14 +1509,14 @@ fieldset.lock:disabled { opacity: 0.7; }
     const table = d.pink.length ? `<section class="panel"><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th></tr></thead><tbody>` +
         d.pink.map((p) => `<tr class="${p.place === 1 ? "pinktop" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.pink)}</td><td><b>${esc(p.name)}</b></td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`).join("") +
         "</tbody></table></div></section>"
-      : `<section class="panel"><p class="empty">No Pink Shooter awards in ${y} yet. They show here once an event’s round is closed and its places are in.</p></section>`;
-    const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => dayRow(g, "month", `<small>Pink Shooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
+      : `<section class="panel"><p class="empty">No Pink Scooter awards in ${y} yet. They show here once an event’s round is closed and its places are in.</p></section>`;
+    const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => dayRow(g, "month", `<small>Pink Scooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
     render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("pinkboard", y, thisYear)}</div></div>
       ${lbTabs(y, "pink")}
-      <p class="hint" style="margin-top:0">The Pink Shooter award goes to the full member who finishes last in each event, overall (not in a division), by the event’s finishing order: the positions an organiser gives, else the Stableford points. Each award is ${d.pinkPoints === 1 ? "one point" : d.pinkPoints + " points"}, and players level in last place each get one.
+      <p class="hint" style="margin-top:0">The Pink Scooter award goes to the full member who finishes last in each event, overall (not in a division), by the event’s finishing order: the positions an organiser gives, else the Stableford points. Each award is ${d.pinkPoints === 1 ? "one point" : d.pinkPoints + " points"}, and players level in last place each get one.
         An event counts once its round is closed for everyone. Golf tour events, guests and members who aren’t full members don’t count.</p>
       ${table}
-      ${events ? `<h2 class="section-h" style="margin-top:22px">Each event’s Pink Shooter</h2><section class="panel">${events}</section>` : ""}`, "leaderboard");
+      ${events ? `<h2 class="section-h" style="margin-top:22px">Each event’s Pink Scooter</h2><section class="panel">${events}</section>` : ""}`, "leaderboard");
   }
 
   /* ---------- The Challenges leaderboard: a year's challenge wins, each challenge's points and the total ---------- */
@@ -2376,8 +2376,8 @@ fieldset.lock:disabled { opacity: 0.7; }
       <p class="hint">${can ? "Enter who won each challenge as you play. The last one entered is the winner, so a better shot later is simply entered again. " : ""}A member who wins a challenge gets its points added to their points for this event on the club champs leaderboard${g.tour ? " (golf tour events don’t count)" : ""}. Guests can win, but earn no points.
         ${!can && g.status !== "cancelled" && g.playDate > d.today ? " The players enter the winners on the day of the event." : ""}</p></section>`;
   }
-  // The Pink Shooter: the full member who finished last in the event (one point each on the Pink Shooter leaderboard)
-  const pinkLine = (names) => ((names || []).length ? `<p class="pinkline"><span class="pinkpill">Pink Shooter</span> ${esc(listText(names))}</p>` : "");
+  // The Pink Scooter: the full member who finished last in the event (one point each on the Pink Scooter leaderboard)
+  const pinkLine = (names) => ((names || []).length ? `<p class="pinkline"><span class="pinkpill">Pink Scooter</span> ${esc(listText(names))}</p>` : "");
   function resultsTable(d) {
     const res = d.results, win = res.filter((r) => r.place === 1), champs = !d.game.tour;
     if (!res.length) return "";
@@ -2444,7 +2444,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         ? `Give each member who played the position they finished in: ${given ? `${given} of ${n} done.` : "none given yet."} Their position earns their club champs points.`
         : "Every member who played has their position, and it earns their club champs points.") + "</p>";
     if (!todo) html += resultsTable(d);
-    // Until every position is given, the Pink Shooter follows the places so far
+    // Until every position is given, the Pink Scooter follows the places so far
     else if ((d.pinkShooter || []).length) html += pinkLine(d.pinkShooter).replace("</p>", " <small class=\"hint\">(from the places so far)</small></p>");
     html += `<details class="addbox" style="margin-top:12px"${todo ? " open" : ""}><summary>${todo ? "Give the positions" : "Change the positions or points"}</summary>
       <form class="form" id="resForm" data-keep><p class="hint" style="margin:0">The positions start from the Stableford points, and follow the points as you type them. Players on the same points are placed on a countback of the cards the phones sent:
@@ -2535,7 +2535,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
     const notYet = yesWaits(g, d.today, mine && mine.answer);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
-    const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Shooter"
+    const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
       : back.startsWith("rounds") ? "Previous rounds" : "All events";
     const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds" : "games";
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>

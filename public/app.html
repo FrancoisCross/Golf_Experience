@@ -279,12 +279,12 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 /* Leaderboard: the years, the Overall and Divisional tabs, the podium and the standings (the club page's .podium,
    .subtabs and .lb: keep them in step) */
 .yearnav.top { margin: 0 0 12px; }
-/* The five leaderboards in one row, each the owner's round picture with its name under it (public/img/lb-*.webp) */
-.subtabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0 0 14px; }
-.subtabs a { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0 6px; border-radius: 12px; text-align: center;
-  color: var(--muted); font-size: 0.72rem; font-weight: 700; text-decoration: none; line-height: 1.1; }
-@media (max-width: 370px) { .subtabs a { font-size: 0.62rem; } }
-.subtabs img { display: block; width: min(56px, 92%); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 2px 6px rgba(12, 48, 30, 0.25); }
+/* The five leaderboards, each the owner's round picture with its name under it (public/img/lb-*.webp): three on the
+   first line, the other two centred under them (the owner's layout) */
+.subtabs { display: flex; flex-wrap: wrap; justify-content: center; row-gap: 6px; margin: 0 0 14px; }
+.subtabs a { flex: 0 0 33.333%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0 6px; border-radius: 12px; text-align: center;
+  color: var(--muted); font-size: 0.8rem; font-weight: 700; text-decoration: none; line-height: 1.1; }
+.subtabs img { display: block; width: min(68px, 80%); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 2px 6px rgba(12, 48, 30, 0.25); }
 .pinkpill { display: inline-block; border-radius: 999px; padding: 2px 10px; background: #FCE4EC; color: #AD1457; font-weight: 700; font-size: 0.85rem; box-shadow: inset 0 0 0 1px #F48FB1; }
 .pinkline .pinkpill { margin-right: 6px; }
 .lb tr.pinktop td:first-child { box-shadow: inset 4px 0 0 #EC407A; }
@@ -1258,8 +1258,8 @@ nav.tabs svg { width: 28px; height: 28px; }
       const rest = res.filter((r) => !r.division);
       if (rest.length) html += panel("Not in a division", rest.map((r) => ({ ...r, place: null, champsPts: null })), "");
     } else html = panel("Results", res.map((r) => ({ ...r, champsPts: r.champs })), champs ? "Club champs" : "");
-    // The Pink Shooter: the full member who finished last (the club page's pinkLine(), kept in step)
-    if ((d.pinkShooter || []).length) html += `<section class="panel"><p class="pinkline" style="margin:0"><span class="pinkpill">Pink Shooter</span> ${esc(listText(d.pinkShooter))}</p></section>`;
+    // The Pink Scooter: the full member who finished last (the club page's pinkLine(), kept in step)
+    if ((d.pinkShooter || []).length) html += `<section class="panel"><p class="pinkline" style="margin:0"><span class="pinkpill">Pink Scooter</span> ${esc(listText(d.pinkShooter))}</p></section>`;
     // The event's challenges and their winners (the club page's challengesPanel(), kept in step)
     if ((d.challenges || []).length) html += `<section class="panel"><h2>Challenges</h2><ul class="chl">` + d.challenges.map((x) =>
       `<li><span class="chname">${chIcon(x.icon, true)}<b>${esc(x.name)}</b>${x.hole ? ` <small>Hole ${x.hole}</small>` : ""}</span><span class="${x.winner && x.winner.me ? "me" : ""}">${x.winner ? esc(x.winner.name) + (x.winner.guest ? " (guest)" : "") + (x.winner.detail ? ` <small>${esc(x.winner.detail)}</small>` : "") : "No winner"}</span></li>`).join("") +
@@ -1331,11 +1331,11 @@ nav.tabs svg { width: 28px; height: 28px; }
     const year = /^\d{4}$/.test(y || "") ? +y : null;
     const key = ["divisions", "chboard", "mpboard", "pinkboard"].includes(which) ? which : "leaderboard";
     const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
-    // Five tabs in one row, each with its picture (the owner's order and pictures): Overall, Divisional, Match Play, Challenges and Pink Shooter
+    // Five tabs, each with its picture (the owner's order and pictures): Overall, Divisional and Pink Scooter, then Match Play and Challenges
     const top = `<div class="yearnav top"><a class="btn ghost" href="#${key}=${d.year - 1}">‹ ${d.year - 1}</a>` +
       (d.year < thisYear ? `<a class="btn ghost" href="#${key}=${d.year + 1}">${d.year + 1} ›</a>` : "<span></span>") + "</div>" +
-      `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "Overall", "overall"], ["divisions", "Divisional", "divisional"], ["mpboard", "Match Play", "matchplay"], ["chboard", "Challenges", "challenges"], ["pinkboard", "Pink Shooter", "pink"]]
-        .map(([h, l, pic]) => `<a href="#${h}=${d.year}"${key === h ? ' aria-current="page"' : ""}><img src="img/lb-${pic}.webp" alt="" width="56" height="56">${l}</a>`).join("") + "</nav>";
+      `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "Overall", "overall"], ["divisions", "Divisional", "divisional"], ["pinkboard", "Pink Scooter", "pink"], ["mpboard", "Match Play", "matchplay"], ["chboard", "Challenges", "challenges"]]
+        .map(([h, l, pic]) => `<a href="#${h}=${d.year}"${key === h ? ' aria-current="page"' : ""}><img src="img/lb-${pic}.webp" alt="" width="68" height="68">${l}</a>`).join("") + "</nav>";
     if (key === "chboard") return draw(`${d.year} Leaderboard`, top + challengeBoard(d));
     if (key === "mpboard") return draw(`${d.year} Leaderboard`, top + matchBoard(d));
     if (key === "pinkboard") return draw(`${d.year} Leaderboard`, top + pinkBoard(d));
@@ -1363,16 +1363,16 @@ nav.tabs svg { width: 28px; height: 28px; }
     draw(`${d.year} Leaderboard`, top + body);
   }
 
-  // The Pink Shooter award (the club page's showPinkBoard(), kept in step): a point for each event a full member finished
+  // The Pink Scooter award (the club page's showPinkBoard(), kept in step): a point for each event a full member finished
   // last in, from /leaderboard (pink, and each game's pinkShooter)
   function pinkBoard(d) {
-    if (!d.pink.length) return `<section class="panel"><p class="empty" style="margin:0">No Pink Shooter awards in ${d.year} yet. They show here once an event’s round is closed.</p></section>`;
+    if (!d.pink.length) return `<section class="panel"><p class="empty" style="margin:0">No Pink Scooter awards in ${d.year} yet. They show here once an event’s round is closed.</p></section>`;
     const row = (p) => `<tr class="${p.place === 1 ? "pinktop" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.pink)}</td><td><b>${esc(p.name)}</b></td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`;
-    const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => winRow(g, `<small>Pink Shooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
-    return `<section class="panel stand"><h2><span class="pinkpill">Pink Shooter</span></h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th></tr></thead><tbody>` +
+    const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => winRow(g, `<small>Pink Scooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
+    return `<section class="panel stand"><h2><span class="pinkpill">Pink Scooter</span></h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th></tr></thead><tbody>` +
       d.pink.map(row).join("") + `</tbody></table></div>
       <p class="hint">The full member who finishes last in each event, overall (not in a division), gets a point. Players level in last place each get one. Golf tour events and guests don’t count.</p></section>` +
-      (events ? `<h2 class="sec-title">Each event’s Pink Shooter</h2><div class="glist">${events}</div>` : "");
+      (events ? `<h2 class="sec-title">Each event’s Pink Scooter</h2><div class="glist">${events}</div>` : "");
   }
   // The Challenges leaderboard (the club page's showChallengeBoard(), kept in step): each member's total, and under their
   // name each challenge's icon and points
