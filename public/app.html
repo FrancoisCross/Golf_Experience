@@ -53,8 +53,12 @@ a, button { touch-action: manipulation; -webkit-tap-highlight-color: transparent
 .page { max-width: 560px; margin: 0 auto; }
 
 /* The member: a green banner with mown stripes, their picture (initials), name and Handicap Index, and Edit */
-header.me { background-color: var(--banner); color: #FFFFFF; padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 44px;
-  background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0 30px, rgba(255, 255, 255, 0) 30px 60px); }
+/* Every screen's banner shows the course picture (the owner asked, December 2026): the admin's choice on the club page
+   (--pic and --pos, set by setBanner() from /status), else the app's own (img/course.webp); darkened so the writing shows */
+header.me { background-color: #2F6B34; color: #FFFFFF; padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 44px;
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.3) 45%, rgba(0, 0, 0, 0.6)), var(--pic, url("img/course.webp"));
+  background-size: cover; background-position: center var(--pos, 55%); }
+#pageHead .back, #pageHead h1, #pageHead .page-sub { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
 .me-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .avatar { width: 68px; height: 68px; border-radius: 50%; background: var(--a); border: 3px solid rgba(255, 255, 255, 0.85); color: #FFFFFF;
   display: flex; align-items: center; justify-content: center; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 1.8rem; letter-spacing: 0.02em; }
@@ -67,8 +71,8 @@ header.me { background-color: var(--banner); color: #FFFFFF; padding: calc(16px 
 
 /* Home's banner (the owner's design, December 2026): the owner's photo of a course (img/course.webp, 1200px wide,
    darkened at the top and foot so the writing shows), your initials and Edit, then your Handicap Index in a ring with your name beside it */
-header.me.hero { background-color: #2F6B34; background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.04) 35%, rgba(0, 0, 0, 0.16) 60%, rgba(0, 0, 0, 0.55)), url("img/course.webp");
-  background-size: cover; background-position: center 55%; padding-bottom: 54px; } /* 24px of it under the curve of main */
+header.me.hero { background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.04) 35%, rgba(0, 0, 0, 0.16) 60%, rgba(0, 0, 0, 0.55)), var(--pic, url("img/course.webp"));
+  padding-bottom: 54px; } /* 24px of it under the curve of main */
 .hero .avatar { width: 44px; height: 44px; font-size: 1.05rem; background: rgba(0, 0, 0, 0.28); border: 2px solid rgba(255, 255, 255, 0.9); font-family: "Barlow", sans-serif; font-weight: 600; }
 .hero .edit { min-height: 36px; padding: 6px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.32); border-color: rgba(255, 255, 255, 0.35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .me-id { display: flex; align-items: center; gap: 16px; margin-top: 34px; }
@@ -743,6 +747,7 @@ nav.tabs svg { width: 28px; height: 28px; }
   // Signed in? Without it, every screen asks the person to sign in on the club page.
   async function signedIn() {
     const status = await api("/status");
+    setBanner(status.banner);
     if (!status.me) {
       setHead("");
       view.innerHTML = `<section class="panel"><p>Sign in to see your events, previous rounds and the leaderboard.</p>
@@ -753,6 +758,16 @@ nav.tabs svg { width: 28px; height: 28px; }
     meNow = status.me;
     return status.me;
   }
+
+  // The banner picture the admin chose on the club page ({ id, pos } from /status), or null for the app's own. The phone
+  // remembers it, so the next visit shows it straight away.
+  function setBanner(b) {
+    const h = document.querySelector("header.me");
+    h.style.setProperty("--pic", b ? `url("/api/banner/${b.id}")` : "");
+    h.style.setProperty("--pos", b ? b.pos + "%" : "");
+    try { b ? localStorage.setItem("aga-banner", JSON.stringify(b)) : localStorage.removeItem("aga-banner"); } catch (e) { /* private browsing */ }
+  }
+  try { const b = JSON.parse(localStorage.getItem("aga-banner") || "null"); if (b && +b.id) setBanner({ id: +b.id, pos: +b.pos || 0 }); } catch (e) { /* none kept */ }
 
   function showMe(me) {
     const avatar = document.getElementById("avatar");
@@ -772,25 +787,28 @@ nav.tabs svg { width: 28px; height: 28px; }
     document.getElementById("edit").hidden = false;
   }
 
-  async function showHome(draw) {
-    const { today, games } = await api("/games");
+  // Home's information, all asked for at the same time (December 2026: one after another, Home took several seconds).
+  // The router starts it alongside /status; `pre` is that promise.
+  function homeData() {
+    // This year's knockouts, each with its draw, to find your match
+    const kos = api("/knockouts").then((r) => Promise.all(r.knockouts.map((k) => api("/knockouts/" + k.id).then((d) => ({ k, d }))))).catch(() => []); // the card still opens the knockouts
+    return Promise.all([api("/games"), api("/rounds"), kos, api("/tours").then((r) => r.tours, () => [])]);
+  }
+  async function showHome(draw, arg, pre) {
+    const [{ today, games }, r, kos, tours] = await (pre || homeData());
     // Previous rounds: this year's, or last year's early in the year before any have been played
-    let { rounds } = await api("/rounds");
+    let rounds = r.rounds;
     if (!rounds.length) rounds = (await api("/rounds?year=" + (+today.slice(0, 4) - 1))).rounds;
     const upcoming = upcomingOf(games, today).filter((g) => g.status !== "cancelled").slice(0, HOME_EVENTS);
     // This year's knockout: its name and players, and your match when you have one (v NAME), else a Knockout tag
     let ko = { href: "#knockouts", sub: "None this year yet", pill: '<span class="pill tan">Knockout</span>' };
-    try {
-      const ks = (await api("/knockouts")).knockouts;
-      if (ks.length) ko.sub = `${ks[0].name} · ${plural(ks[0].players, "player")}`;
-      for (const k of ks) {
-        const st = koStatus(await api("/knockouts/" + k.id));
-        if (st.opp) { ko = { href: `#knockout=${k.id}`, sub: `${k.name} · ${plural(k.players, "player")}`, pill: `<span class="pill ask">v ${esc(st.opp)}</span>` }; break; }
-      }
-    } catch (e) { /* the card still opens the knockouts */ }
+    if (kos.length) ko.sub = `${kos[0].k.name} · ${plural(kos[0].k.players, "player")}`;
+    for (const { k, d } of kos) {
+      const st = koStatus(d);
+      if (st.opp) { ko = { href: `#knockout=${k.id}`, sub: `${k.name} · ${plural(k.players, "player")}`, pill: `<span class="pill ask">v ${esc(st.opp)}</span>` }; break; }
+    }
     // The next golf tour (or the one on now): its name, who's joining, its dates and your answer
-    let tour = null;
-    try { tour = (await api("/tours")).tours.filter((t) => t.endDate >= today).pop() || null; } catch (e) { /* the card still opens the tour screen */ }
+    const tour = tours.filter((t) => t.endDate >= today).pop() || null;
     draw("",
       section("Next Event", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => homeEvent(g, today)).join("")}</div>`
         : '<p class="empty">No events coming up yet.</p>') +
@@ -2301,9 +2319,12 @@ nav.tabs svg { width: 28px; height: 28px; }
       view.innerHTML = html; window.scrollTo(0, keepY || 0); keepY = null;
       return true;
     };
+    // Home asks for its information while /status is answered, not after it
+    const pre = show === showHome ? homeData() : null;
+    if (pre) pre.catch(() => {}); // signed out: the sign-in message shows instead
     try {
       if (!(await signedIn()) || n !== seq) return;
-      await show(draw, arg);
+      await show(draw, arg, pre);
     } catch (e) {
       if (n !== seq) return;
       setHead(SCREEN_TITLE[key] || "");

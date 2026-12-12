@@ -2089,6 +2089,36 @@ await step("Reports: an event's payments and a tour's, for the admin", async () 
   assert.deepEqual([mine.particulars, mine.code, mine.confirmed], ["MIKE", "TOUR", true]);
   expect(await org.del("/tours/" + tid), 200);
 });
+await step("Money out: the admin records what the club pays, its type (a usual one or their own) and the event it was for", async () => {
+  const day = nzDate(-2), fy = +day.slice(5, 7) >= 4 ? +day.slice(0, 4) : +day.slice(0, 4) - 1;
+  const body = { paidOn: day, payee: "Wainui Golf Club", description: "Green fees for 4 players", category: "green FEES", amount: "450", gameId: finGame };
+  expect(await org.post("/finance/out", body), FORBIDDEN);
+  expect(await org.get("/finance/out"), FORBIDDEN);
+  expect(await admin.post("/finance/out", { ...body, amount: "" }), 400);
+  expect(await admin.post("/finance/out", { ...body, payee: "" }), 400);
+  expect(await admin.post("/finance/out", { ...body, category: "" }), 400);
+  expect(await admin.post("/finance/out", { ...body, gameId: 999999 }), NOT_FOUND);
+  // A usual type is written as the list has it; the admin's own words are kept
+  const a = expect(await admin.post("/finance/out", body), 200).payment;
+  assert.deepEqual([a.category, a.amountCents, a.gameId, a.payee, a.paidOn], ["Green fees", 45000, finGame, "Wainui Golf Club", day]);
+  const b = expect(await admin.post("/finance/out", { paidOn: day, payee: "Trophy Shop", category: "Engraving", amount: "35.50" }), 200).payment;
+  let d = expect(await admin.get("/finance/out?year=" + fy), 200);
+  assert.deepEqual([d.payments.length, d.totalCents, d.byKind.map((k) => [k.name, k.totalCents])], [2, 48550, [["Green fees", 45000], ["Engraving", 3550]]]);
+  assert.deepEqual([d.categories.slice(-1)[0], d.payees.sort()], ["Engraving", ["Trophy Shop", "Wainui Golf Club"]]);
+  // Changed to a usual type and to the event: the event's report shows both costs and what it made
+  expect(await admin.put("/finance/out/" + b.id, { paidOn: day, payee: "Trophy Shop", category: "Prizes", amount: "35.50", gameId: finGame }), 200);
+  let r = expect(await admin.get("/finance/reports/game/" + finGame), 200);
+  assert.deepEqual([r.costs.map((o) => [o.payee, o.category, o.amountCents]).sort(), r.costCents, r.netCents],
+    [[["Trophy Shop", "Prizes", 3550], ["Wainui Golf Club", "Green fees", 45000]], 48550, r.receivedCents - 48550]);
+  assert.ok(r.receivedCents > 0, "the event has money in");
+  expect(await admin.del("/finance/out/" + a.id), 200);
+  expect(await admin.del("/finance/out/" + a.id), NOT_FOUND);
+  r = expect(await admin.get("/finance/reports/game/" + finGame), 200);
+  assert.deepEqual([r.costCents, r.costs.length], [3550, 1]);
+  expect(await admin.del("/finance/out/" + b.id), 200);
+  d = expect(await admin.get("/finance/out?year=" + fy), 200);
+  assert.deepEqual([d.payments.length, d.totalCents], [0, 0]);
+});
 await step("The club's bank account shows where members pay", async () => {
   expect(await admin.put("/finance/settings", { accountName: "AGA", accountNumber: "12345" }), 400);
   expect(await org.put("/finance/settings", { accountName: "AGA", accountNumber: "12-3456-7890123-00" }), FORBIDDEN);
@@ -2213,6 +2243,85 @@ await step("The AGA Handicap fee: AGA Handicap Members pay it once a year, pro r
 });
 
 console.log("\nRemoving a member");
+await step("The phone app's banner: the admin uploads pictures and chooses the one in use; everyone gets it", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]).toString("base64");
+  assert.equal(expect(await stranger.get("/status"), 200).banner, null, "none chosen: the app shows its own");
+  const pic = { image: png, mime: "image/png", width: 1, height: 1, name: "Seaside", pos: 40 };
+  expect(await org.post("/banners", pic), FORBIDDEN);
+  expect(await org.get("/banners"), FORBIDDEN);
+  expect(await admin.post("/banners", { ...pic, mime: "image/gif" }), 400);
+  expect(await admin.post("/banners", { ...pic, mime: "image/jpeg" }), 400); // a PNG said to be a JPEG
+  expect(await admin.post("/banners", { ...pic, image: "not base64!" }), 400);
+  expect(await admin.post("/banners", { ...pic, pos: 101 }), 400);
+  expect(await admin.post("/banners", { ...pic, image: Buffer.alloc(285000, 1).toString("base64") }), 400); // over MAX_BANNER_BYTES
+  const one = expect(await admin.post("/banners", pic), 200).banner;
+  assert.deepEqual([one.inUse, one.pos, one.bytes, one.name], [false, 40, 70, "Seaside"]);
+  assert.equal(expect(await stranger.get("/status"), 200).banner, null, "uploaded but not in use yet");
+  const two = expect(await admin.post("/banners", { image: jpg, mime: "image/jpeg", width: 1200, height: 800, use: true }), 200).banner;
+  assert.deepEqual(expect(await mem.get("/status"), 200).banner, { id: two.id, pos: 55 }, "in use straight away, the middle showing");
+  // Choosing the other swaps them, and changes which part shows
+  expect(await admin.patch(`/banners/${one.id}`, { use: true, pos: 20 }), 200);
+  assert.deepEqual(expect(await stranger.get("/status"), 200).banner, { id: one.id, pos: 20 });
+  let list = expect(await admin.get("/banners"), 200).banners;
+  assert.deepEqual(list.map((b) => [b.id, b.inUse]), [[two.id, false], [one.id, true]], "newest first, one in use");
+  // The picture itself, for anyone, kept by browsers
+  const res = await fetch(BASE + "/api/banner/" + one.id);
+  assert.deepEqual([res.status, res.headers.get("content-type"), Buffer.from(await res.arrayBuffer()).toString("base64")], [200, "image/png", png]);
+  assert.match(res.headers.get("cache-control"), /immutable/);
+  expect(await stranger.get("/banner/999999"), NOT_FOUND);
+  // Back to the app's own, then deleting the one in use does the same
+  expect(await admin.post("/banners/none"), 200);
+  assert.equal(expect(await stranger.get("/status"), 200).banner, null);
+  expect(await admin.patch(`/banners/${two.id}`, { use: true }), 200);
+  expect(await org.del(`/banners/${two.id}`), FORBIDDEN);
+  expect(await admin.del(`/banners/${two.id}`), 200);
+  expect(await admin.del(`/banners/${two.id}`), NOT_FOUND);
+  assert.equal(expect(await stranger.get("/status"), 200).banner, null, "deleting the one in use brings back the app's own");
+  expect(await admin.del(`/banners/${one.id}`), 200);
+});
+await step("Vendors: the admin keeps the club's vendors, and Money out offers them without needing one", async () => {
+  const v = { name: "Wainui Golf Club", address: "1 Wainui Road", location: "Silverdale", contactName: "Jane Pro", contactNumber: "09 555 0101", gstNumber: "123456789" };
+  expect(await org.post("/vendors", v), FORBIDDEN);
+  expect(await org.get("/vendors"), FORBIDDEN);
+  expect(await admin.post("/vendors", { ...v, name: "" }), 400);
+  expect(await admin.post("/vendors", { ...v, gstNumber: "12345" }), 400);
+  expect(await admin.post("/vendors", { ...v, contactNumber: "call me" }), 400);
+  const one = expect(await admin.post("/vendors", v), 200).vendor;
+  assert.equal(one.gstNumber, "123-456-789", "the GST number written the usual way");
+  expect(await admin.post("/vendors", { ...v, name: "WAINUI golf club" }), 409); // one vendor a name, whatever its capitals
+  const two = expect(await admin.post("/vendors", { name: "Kiwi Engravers", gstNumber: "12 345 678" }), 200).vendor;
+  assert.equal(two.gstNumber, "12-345-678");
+  expect(await admin.put("/vendors/" + two.id, { name: "Kiwi Engraving Ltd", location: "Albany" }), 200);
+  expect(await admin.put("/vendors/999999", { name: "Nobody" }), NOT_FOUND);
+  // Money out: any name can be typed, and the vendors are offered first with their details
+  const day = nzDate(-1);
+  expect(await admin.post("/finance/out", { paidOn: day, payee: "Someone Else", category: "Prizes", amount: "20" }), 200);
+  const paid = expect(await admin.post("/finance/out", { paidOn: day, payee: "wainui golf club", category: "Green fees", amount: "300" }), 200).payment;
+  const out = expect(await admin.get("/finance/out"), 200);
+  assert.deepEqual(out.payees.slice(0, 2), ["Kiwi Engraving Ltd", "Wainui Golf Club"], "the vendors first, by name");
+  assert.ok(out.payees.includes("Someone Else") && !out.payees.includes("wainui golf club"), "then the other names used, a vendor's only once");
+  assert.equal(out.vendors.find((x) => x.id === one.id).contactName, "Jane Pro");
+  const list = expect(await admin.get("/vendors"), 200).vendors;
+  assert.deepEqual(list.map((x) => [x.name, x.payments]), [["Kiwi Engraving Ltd", 0], ["Wainui Golf Club", 1]], "each with the payments made to them");
+  // Deleting a vendor leaves their payments
+  expect(await admin.del("/vendors/" + one.id), 200);
+  expect(await admin.del("/vendors/" + one.id), NOT_FOUND);
+  assert.ok(expect(await admin.get("/finance/out"), 200).payments.some((o) => o.id === paid.id));
+  expect(await admin.del("/vendors/" + two.id), 200);
+});
+await step("The admin sets a new password for a member, which signs them out elsewhere", async () => {
+  expect(await org.post(`/members/${memId}/password`, { password: "newpass123" }), FORBIDDEN);
+  expect(await admin.post(`/members/${memId}/password`, { password: "short" }), 400);
+  expect(await admin.post("/members/999999/password", { password: "newpass123" }), NOT_FOUND);
+  const inv = expect(await admin.post("/members", { name: "Not Yet", email: "notyet@example.com" }), 200).member;
+  expect(await admin.post(`/members/${inv.id}/password`, { password: "newpass123" }), 400); // hasn't set up yet
+  expect(await admin.post(`/members/${memId}/password`, { password: "newpass123" }), 200);
+  assert.equal(expect(await mem.get("/status"), 200).me, null, "signed out");
+  expect(await mem.post("/login", { login: "mike", password: "newpass123" }), 200);
+  assert.ok(expect(await admin.get("/status"), 200).me, "the admin stays signed in");
+  expect(await admin.del("/members/" + inv.id), 200);
+});
 await step("The admin removes a member, with their bookings", async () => {
   expect(await admin.del("/members/" + memId), 200);
   const d = expect(await org.get("/games/" + gameId), 200);

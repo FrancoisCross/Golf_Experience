@@ -517,9 +517,83 @@ const dollars = (cents) => "NZ$" + (cents % 100 ? (cents / 100).toFixed(2) : Str
 // session says whether the browser sent a sign-in ("none"), one the server doesn't know ("unknown"), or a good one
 // ("ok"), so the page can explain a sign-in the browser didn't keep
 route("GET", "/status", async ({ req, me }) => {
-  const rows = await db().sql`SELECT COUNT(*)::int AS n FROM members`;
+  // banner: the phone app's banner picture the admin chose ({ id, pos }), or null for the app's own
+  const rows = await db().sql`SELECT (SELECT COUNT(*)::int FROM members) AS n,
+    (SELECT json_build_object('id', id, 'pos', pos) FROM app_banners WHERE in_use) AS banner`;
   const session = me ? "ok" : readCookie(req, COOKIE) ? "unknown" : "none";
-  return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled(), session });
+  return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled(), session, banner: rows[0].banner || null });
+});
+
+/* ---------- The phone app's banner picture (December 2026, the owner asked) ----------
+   The admin uploads pictures (the page shrinks each to 1200px wide first) and chooses the one every screen of the app
+   shows; with none chosen the app shows its own (img/course.webp). /status says which one is in use. */
+const MAX_BANNERS = 20, MAX_BANNER_BYTES = 280000; // a picture's base64 still fits in a request (MAX_BODY)
+const BANNER_MAGIC = { "image/webp": (b) => b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP",
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff, "image/png": (b) => b.toString("latin1", 1, 4) === "PNG" };
+const bannerOut = (r) => ({ id: r.id, name: r.name, mime: r.mime, bytes: r.bytes, width: r.width, height: r.height, pos: r.pos, inUse: r.in_use, createdAt: r.created_at });
+function bannerPos(v) {
+  if (v === undefined || v === null || v === "") return 55;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 100) fail(400, "Choose which part of the picture shows.");
+  return n;
+}
+// The picture itself, for everyone (the app shows it signed out too). Its address changes with each picture, so
+// browsers and Netlify keep it for a year instead of asking again.
+route("GET", "/banner/:id", async (c, id) => {
+  const r = (await db().sql`SELECT mime, data FROM app_banners WHERE id = ${+id}`)[0];
+  if (!r) fail(404, "That picture isn’t there any more.");
+  return new Response(Buffer.from(r.data, "base64"), { headers: { "Content-Type": r.mime, "Cache-Control": "public, max-age=31536000, immutable" } });
+});
+route("GET", "/banners", async ({ me }) => {
+  need(me, "admin");
+  const rows = await db().sql`SELECT id, name, mime, bytes, width, height, pos, in_use, created_at FROM app_banners ORDER BY created_at DESC, id DESC`;
+  return json({ banners: rows.map(bannerOut), max: MAX_BANNERS });
+});
+// A new picture: { image (base64), mime, width, height, name, pos, use (put it in use now) }
+route("POST", "/banners", async ({ me, body }) => {
+  need(me, "admin");
+  const mime = String(body.mime || "");
+  if (!BANNER_MAGIC[mime]) fail(400, "Choose a picture (JPEG, PNG or WebP).");
+  const data = typeof body.image === "string" ? body.image : "";
+  if (!data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) fail(400, "That picture couldn’t be read. Try another one.");
+  const buf = Buffer.from(data, "base64");
+  if (buf.length > MAX_BANNER_BYTES) fail(400, "That picture is too large. Try a smaller one.");
+  if (!BANNER_MAGIC[mime](buf)) fail(400, "That picture couldn’t be read. Try another one.");
+  const width = Number(body.width), height = Number(body.height);
+  if (![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 10000)) fail(400, "That picture couldn’t be read. Try another one.");
+  const name = str(body.name, 80, "Name"), pos = bannerPos(body.pos), use = body.use === true;
+  const rows = await db().sql`WITH n AS (SELECT COUNT(*)::int AS c FROM app_banners),
+    off AS (UPDATE app_banners SET in_use = FALSE WHERE ${use} AND in_use AND (SELECT c FROM n) < ${MAX_BANNERS} RETURNING id)
+    INSERT INTO app_banners (name, mime, data, bytes, width, height, pos, in_use, created_by)
+    SELECT ${name}, ${mime}, ${data}, ${buf.length}, ${width}, ${height}, ${pos}, ${use}, ${me.id} WHERE (SELECT c FROM n) < ${MAX_BANNERS}
+    RETURNING id, name, mime, bytes, width, height, pos, in_use, created_at`;
+  if (!rows.length) fail(400, `There are already ${MAX_BANNERS} pictures. Delete one you no longer need first.`);
+  return json({ banner: bannerOut(rows[0]) });
+});
+// Change a picture: { pos } which part shows, { name }, { use: true } to put it in use
+route("PATCH", "/banners/:id", async ({ me, body }, id) => {
+  need(me, "admin");
+  const r = (await db().sql`SELECT * FROM app_banners WHERE id = ${+id}`)[0];
+  if (!r) fail(404, "That picture isn’t there any more.");
+  const pos = body.pos === undefined ? r.pos : bannerPos(body.pos), name = body.name === undefined ? r.name : str(body.name, 80, "Name");
+  const use = body.use === true;
+  await db().sql`UPDATE app_banners SET pos = CASE WHEN id = ${r.id} THEN ${pos} ELSE pos END, name = CASE WHEN id = ${r.id} THEN ${name} ELSE name END,
+    in_use = CASE WHEN ${use} THEN id = ${r.id} ELSE in_use END
+    WHERE id = ${r.id} OR (${use} AND in_use)`;
+  return json({ ok: true });
+});
+// Back to the app's own picture
+route("POST", "/banners/none", async ({ me }) => {
+  need(me, "admin");
+  await db().sql`UPDATE app_banners SET in_use = FALSE WHERE in_use`;
+  return json({ ok: true });
+});
+// Delete a picture; deleting the one in use brings back the app's own
+route("DELETE", "/banners/:id", async ({ me }, id) => {
+  need(me, "admin");
+  const rows = await db().sql`DELETE FROM app_banners WHERE id = ${+id} RETURNING id`;
+  if (!rows.length) fail(404, "That picture isn’t there any more.");
+  return json({ ok: true });
 });
 
 // The very first person to open a brand-new site creates the admin account
@@ -640,6 +714,20 @@ route("POST", "/me/password", async ({ req, me, body }) => {
   await db().sql`UPDATE members SET password_hash = ${hash}, updated_at = NOW() WHERE id = ${me.id}`;
   // Sign out everywhere else
   await db().sql`DELETE FROM tokens WHERE member_id = ${me.id} AND kind = 'session' AND token_hash <> ${sha256(readCookie(req, COOKIE) || "")}`;
+  return json({ ok: true });
+});
+
+// The admin sets a new password for anyone who has set up their account (December 2026, the owner asked: for members
+// who don't want to do it themselves). Like changing your own, it signs them out everywhere, so they sign in with it.
+route("POST", "/members/:id/password", async ({ me, body }, id) => {
+  need(me, "admin");
+  const password = vPassword(body.password);
+  const m = (await db().sql`SELECT id, status FROM members WHERE id = ${+id}`)[0];
+  if (!m) fail(404, "That member isn’t there any more.");
+  if (m.status !== "active") fail(400, "They haven’t set up their account yet. Send them their invite link instead.");
+  const hash = await hashPassword(password);
+  await db().sql`UPDATE members SET password_hash = ${hash}, updated_at = NOW() WHERE id = ${m.id}`;
+  await db().sql`DELETE FROM tokens WHERE member_id = ${m.id} AND kind = 'session' AND member_id <> ${me.id}`;
   return json({ ok: true });
 });
 
@@ -3260,20 +3348,140 @@ route("PUT", "/finance/settings", async ({ me, body }) => {
   return json({ ok: true });
 });
 
+// Money out (migration 0036, stage 3 of the club finances): every payment the club makes, entered by the admin alone.
+// Its type is one of the usual ones (OUT_KINDS) or the admin's own words; it can be for an event, whose report then
+// shows its costs. GST waits for stage 6.
+const OUT_KINDS = ["Green fees", "Carts", "Prizes", "Shirts", "Golf NZ / handicap fees", "Bank fees"];
+async function outFields(body) {
+  const amount = /^(NZ)?\$?\s*\d{1,5}(\.\d{1,2})?$/i.test(String(body.amount ?? "").trim()) ? vMoney(body.amount) : 0;
+  if (!amount) fail(400, "Enter the amount paid, for example 250 or 250.50.");
+  const f = { amount, paidOn: body.paidOn ? vDate(body.paidOn, "the day it was paid") : nzToday(),
+    payee: str(body.payee, 80, "Paid to") || fail(400, "Type who it was paid to."), description: str(body.description, 120, "Description"),
+    category: str(body.category, 40, "Type") || fail(400, "Choose the type of spending, or type your own."), gameId: null };
+  // Written as one of the usual types, whatever its capitals
+  f.category = OUT_KINDS.find((k) => k.toLowerCase() === f.category.toLowerCase()) || f.category;
+  if (body.gameId) f.gameId = (await gameById(+body.gameId)).id;
+  return f;
+}
+const OUT_COLUMNS = `o.id, to_char(o.paid_on, 'YYYY-MM-DD') AS paid_on, o.payee, o.description, o.category, o.amount_cents, o.game_id,
+  g.name AS game_name, g.course AS game_course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date`;
+const outOut = (o) => ({ id: o.id, paidOn: o.paid_on, payee: o.payee, description: o.description, category: o.category, amountCents: o.amount_cents,
+  gameId: o.game_id, game: o.game_id ? { name: o.game_name || "", course: o.game_course || "", playDate: o.play_date } : null });
+async function outById(id) {
+  const o = (await db().sql`SELECT ${db().sql.raw(OUT_COLUMNS)} FROM money_out o LEFT JOIN games g ON g.id = o.game_id WHERE o.id = ${id}`)[0];
+  return o || fail(404, "That payment isn’t here. It may have been deleted.");
+}
+/* ---------- Vendors (the admin only, December 2026, the owner asked) ----------
+   The businesses and people the club pays: Money out offers their names for "Paid to" (not enforced: any name can be
+   typed). Their GST numbers wait for the GST return (stage 6). */
+const vendorOut = (v) => ({ id: v.id, name: v.name, address: v.address, location: v.location, contactName: v.contact_name, contactNumber: v.contact_number, gstNumber: v.gst_number });
+// An NZ GST number has 8 or 9 digits, written 12-345-678 or 123-456-789
+function vGst(v) {
+  v = str(v, 20, "GST number");
+  if (!v) return "";
+  const d = v.replace(/[\s-]/g, "");
+  if (!/^\d{8,9}$/.test(d)) fail(400, "A GST number has 8 or 9 digits, for example 123-456-789.");
+  return d.length === 9 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}`;
+}
+function vendorFields(body) {
+  const name = str(body.name, 80, "Vendor name");
+  if (!name) fail(400, "Enter the vendor’s name.");
+  return { name, address: str(body.address, 200, "Address"), location: str(body.location, 60, "Location"), contactName: str(body.contactName, 80, "Contact name"),
+    contactNumber: vPhone(body.contactNumber), gstNumber: vGst(body.gstNumber) };
+}
+const sameVendorName = (e) => { if (isDuplicate(e)) fail(409, "There’s already a vendor with that name."); throw e; };
+route("GET", "/vendors", async ({ me }) => {
+  need(me, "admin");
+  const rows = await db().sql`SELECT v.*, COUNT(o.id)::int AS payments, COALESCE(SUM(o.amount_cents), 0)::int AS total_cents, to_char(MAX(o.paid_on), 'YYYY-MM-DD') AS last_paid
+    FROM vendors v LEFT JOIN money_out o ON LOWER(o.payee) = LOWER(v.name) GROUP BY v.id ORDER BY LOWER(v.name)`;
+  return json({ vendors: rows.map((v) => ({ ...vendorOut(v), payments: v.payments, totalCents: v.total_cents, lastPaid: v.last_paid })) });
+});
+route("POST", "/vendors", async ({ me, body }) => {
+  need(me, "admin");
+  const f = vendorFields(body);
+  const rows = await Promise.resolve(db().sql`INSERT INTO vendors (name, address, location, contact_name, contact_number, gst_number, created_by, updated_by)
+    VALUES (${f.name}, ${f.address}, ${f.location}, ${f.contactName}, ${f.contactNumber}, ${f.gstNumber}, ${me.id}, ${me.id}) RETURNING *`).catch(sameVendorName);
+  return json({ vendor: vendorOut(rows[0]) });
+});
+route("PUT", "/vendors/:id", async ({ me, body }, id) => {
+  need(me, "admin");
+  const f = vendorFields(body);
+  const rows = await Promise.resolve(db().sql`UPDATE vendors SET name = ${f.name}, address = ${f.address}, location = ${f.location}, contact_name = ${f.contactName},
+    contact_number = ${f.contactNumber}, gst_number = ${f.gstNumber}, updated_by = ${me.id}, updated_at = NOW() WHERE id = ${+id} RETURNING *`).catch(sameVendorName);
+  if (!rows.length) fail(404, "That vendor isn’t there any more.");
+  return json({ vendor: vendorOut(rows[0]) });
+});
+// Deleting a vendor leaves the payments made to them as they are
+route("DELETE", "/vendors/:id", async ({ me }, id) => {
+  need(me, "admin");
+  const rows = await db().sql`DELETE FROM vendors WHERE id = ${+id} RETURNING id`;
+  if (!rows.length) fail(404, "That vendor isn’t there any more.");
+  return json({ ok: true });
+});
+
+// The financial year's payments out, newest first, the totals by type (the usual ones first, then the admin's own),
+// and what the form offers: the types used before, the vendors and payees used before, and the events around the year
+route("GET", "/finance/out", async ({ me, url }) => {
+  need(me, "admin");
+  const { year, from, to } = fyRange(url);
+  const [rows, used, payees, games, vendors] = await Promise.all([
+    db().sql`SELECT ${db().sql.raw(OUT_COLUMNS)} FROM money_out o LEFT JOIN games g ON g.id = o.game_id
+      WHERE o.paid_on BETWEEN ${from}::date AND ${to}::date ORDER BY o.paid_on DESC, o.id DESC`,
+    db().sql`SELECT DISTINCT category FROM money_out ORDER BY category`,
+    db().sql`SELECT payee FROM money_out GROUP BY payee ORDER BY MAX(paid_on) DESC LIMIT 200`,
+    db().sql`SELECT id, name, course, to_char(play_date, 'YYYY-MM-DD') AS play_date, status FROM games
+      WHERE play_date BETWEEN ${addDays(from, -92)}::date AND ${addDays(to, 92)}::date ORDER BY play_date DESC, id DESC`,
+    db().sql`SELECT * FROM vendors ORDER BY LOWER(name)`]);
+  // "Paid to" offers the vendors first, then the other names used before (any name can still be typed)
+  const vNames = new Set(vendors.map((v) => v.name.toLowerCase()));
+  const offered = vendors.map((v) => v.name).concat(payees.map((p) => p.payee).filter((n) => !vNames.has(n.toLowerCase())));
+  const out = rows.map(outOut), kinds = [...OUT_KINDS, ...used.map((x) => x.category).filter((c) => !OUT_KINDS.includes(c))];
+  const byKind = kinds.map((k) => ({ name: k, totalCents: out.filter((o) => o.category === k).reduce((a, o) => a + o.amountCents, 0) })).filter((k) => k.totalCents);
+  return json({ today: nzToday(), year, from, to, kinds: OUT_KINDS, categories: kinds, payees: offered, vendors: vendors.map(vendorOut), payments: out, byKind,
+    totalCents: out.reduce((a, o) => a + o.amountCents, 0), games: games.map((g) => ({ id: g.id, name: g.name, course: g.course, playDate: g.play_date, status: g.status })) });
+});
+route("POST", "/finance/out", async ({ me, body }) => {
+  need(me, "admin");
+  const f = await outFields(body);
+  const rows = await db().sql`INSERT INTO money_out (paid_on, payee, description, category, amount_cents, game_id, created_by)
+    VALUES (${f.paidOn}, ${f.payee}, ${f.description}, ${f.category}, ${f.amount}, ${f.gameId}, ${me.id}) RETURNING id`;
+  return json({ payment: outOut(await outById(rows[0].id)) });
+});
+route("PUT", "/finance/out/:id", async ({ me, body }, id) => {
+  need(me, "admin");
+  const o = await outById(+id);
+  const f = await outFields(body);
+  await db().sql`UPDATE money_out SET paid_on = ${f.paidOn}, payee = ${f.payee}, description = ${f.description}, category = ${f.category},
+    amount_cents = ${f.amount}, game_id = ${f.gameId}, updated_by = ${me.id}, updated_at = NOW() WHERE id = ${o.id}`;
+  return json({ payment: outOut(await outById(o.id)) });
+});
+route("DELETE", "/finance/out/:id", async ({ me }, id) => {
+  need(me, "admin");
+  const o = await outById(+id);
+  await db().sql`DELETE FROM money_out WHERE id = ${o.id}`;
+  return json({ ok: true });
+});
+
 // Reports (the admin only). An event's payments: everyone who accepted it (members who said Yes, and guests), each
-// with the game cost, cart cost, total, paid (confirmed) and outstanding; waiting to be checked shown apart.
+// with the game cost, cart cost, total, paid (confirmed) and outstanding; waiting to be checked shown apart. Then its
+// costs (Money out for the event) and what it made: confirmed money in for it less its costs.
 route("GET", "/finance/reports/game/:id", async ({ me }, id) => {
   need(me, "admin");
   const g = await gameById(+id);
-  const [rows, guests, parts] = await Promise.all([
+  const [rows, guests, parts, costs] = await Promise.all([
     db().sql`SELECT m.id, m.name, b.cart, b.paid FROM bookings b JOIN members m ON m.id = b.member_id WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`,
-    guestsOf(g.id), receiptPartsFor("game", g.id)]);
+    guestsOf(g.id), receiptPartsFor("game", g.id),
+    db().sql`SELECT ${db().sql.raw(OUT_COLUMNS)} FROM money_out o LEFT JOIN games g ON g.id = o.game_id WHERE o.game_id = ${g.id} ORDER BY o.paid_on, o.id`]);
+  // Money in for the event (confirmed, anyone's) and its costs
+  const receivedCents = parts.filter((x) => x.status === "confirmed").reduce((a, x) => a + x.amount_cents, 0);
+  const costCents = costs.reduce((a, o) => a + o.amount_cents, 0);
+  const money = { receivedCents, costCents, netCents: receivedCents - costCents, costs: costs.map(outOut) };
   const line = (name, guest, cart, tick, list) => {
     const a = accountOf(owesFor(g, cart), list);
     return { name, guest, gameCents: g.price_game_cents, cartCents: cart ? g.price_cart_cents : 0, totalCents: a.totalCents, paidCents: a.paidCents,
       checkingCents: a.checkingCents, outstandingCents: Math.max(0, a.balanceCents), paidTick: !!tick };
   };
-  return json({ game: gameOut(g), rows: [
+  return json({ game: gameOut(g), ...money, rows: [
     ...rows.map((r) => line(r.name, false, r.cart, r.paid, parts.filter((x) => x.member_id === r.id && !x.guest_id))),
     ...guests.map((x) => line(x.name, true, x.cart, x.paid, parts.filter((p) => p.guest_id === x.id)))] });
 });

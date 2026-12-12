@@ -50,6 +50,9 @@ header.top { background-color: var(--banner); color: #FFFFFF; padding: calc(12px
 .top-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .crest { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--flag); color: #13261C; display: flex; align-items: center; justify-content: center; }
 .hdr-btn { margin-left: auto; flex-shrink: 0; }
+.hdr-admin { margin-left: auto; flex-shrink: 0; } /* the admin's Admin button, next to Sign out */
+.hdr-admin:not([hidden]) + .hdr-btn { margin-left: 0; }
+.hdr-admin[hidden] { display: none; }
 .toapp { color: #FFFFFF; font-weight: 700; text-decoration: none; padding: 8px 4px; }
 .toapp[hidden] { display: none; }
 .top .btn { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; border-color: rgba(255, 255, 255, 0.5); }
@@ -325,6 +328,41 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .dz-empty { margin: 6px 0; padding: 10px; border: 2px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 0.9rem; text-align: center; }
 .dz.over .dz-empty { border-color: var(--green); color: var(--green); background: var(--green-soft); }
 .dz-new { margin-top: 16px; }
+/* Admin: vendors, a row each */
+.vlist { margin-top: 14px; }
+.vrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.vrow .vform { flex: 1; }
+.vmain { min-width: 0; flex: 1; }
+.vmain small { display: block; color: var(--muted); }
+.vrow .actions { margin: 0; }
+/* Admin: the phone app's banner pictures, a card each with the banner's shape */
+.bnlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.bn { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; }
+.bn.on { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+.bnpic { aspect-ratio: 2 / 1; background-color: #2F6B34; background-size: cover; background-position: center 55%; }
+.bnprev { border-radius: 10px; max-width: 420px; }
+.bnbody { padding: 10px 12px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.bnbody small { color: var(--muted); }
+.bnpos { font-size: 0.85rem; width: 100%; }
+.bnpos select { width: 100%; }
+/* The line-up's matches: a card each, two side by side on a computer, with smaller writing so players are easy to drag */
+.mgrid { display: grid; gap: 12px; margin-top: 14px; }
+.mcard { border: 1px solid var(--line); border-radius: 12px; padding: 2px 10px 8px; background: var(--surface); min-width: 0; }
+.mcard .mhead { margin: 8px 0 4px; }
+.mgrid .dz-new { margin-top: 0; }
+.mgrid .dz-new .dz-empty { margin: 0; height: 100%; display: flex; align-items: center; justify-content: center; min-height: 70px; }
+@media (min-width: 700px) {
+  .mgrid { grid-template-columns: 1fr 1fr; }
+  .mcard .mhead h4 { font-size: 1.1rem; }
+  .mcard .mhead .mmove .btn { min-height: 30px; min-width: 36px; }
+  #lineup .lp { font-size: 0.86rem; gap: 4px 10px; padding: 5px 0 5px 8px; }
+  #lineup .lp small { display: inline; margin-left: 6px; font-size: 0.78rem; }
+  #lineup .lp-ctl select { font-size: 0.78rem; padding: 3px 4px; }
+  #lineup .lp-ctl .btn { min-height: 28px; padding: 2px 8px; font-size: 0.78rem; }
+  #lineup .dz-empty { margin: 4px 0; padding: 6px; font-size: 0.8rem; }
+  .mcard .lp { grid-template-columns: 1fr; }
+  .mcard .lp-ctl { justify-content: flex-start; }
+}
 .mline { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 4px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .mline:first-child { border-top: none; padding-top: 0; }
 .mline small { color: var(--muted); }
@@ -453,6 +491,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tpay tr.paid td { color: var(--muted); }
 .tp-note { display: block; font-size: 0.8rem; color: var(--muted); }
 .pay-back { color: var(--error); font-weight: 700; white-space: nowrap; }
+.facts .lost b { color: var(--error); } /* an event that lost money (Money out, stage 3) */
 .payform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .paylist { margin-top: 10px; }
 /* Payments members added themselves, waiting for an organiser to check them (migration 0031) */
@@ -488,6 +527,9 @@ fieldset.lock:disabled { opacity: 0.7; }
 .finline label { display: grid; gap: 4px; font-weight: 600; }
 .finrep td, .finrep th { white-space: nowrap; }
 .finrep tr.sum td { border-top: 2px solid var(--line); }
+.outrep td:nth-child(2), .outrep td:nth-child(3), .outrep td:nth-child(4) { white-space: normal; min-width: 90px; } /* the Money out report's names and descriptions wrap */
+.outrep { table-layout: fixed; min-width: 560px; } .outrep th:nth-child(1) { width: 15%; } .outrep th:nth-child(2) { width: 19%; } .outrep th:nth-child(3) { width: 26%; } .outrep th:nth-child(4) { width: 26%; } /* every type's table lines up */
+.outev td:first-child { white-space: normal; } /* the Money out report's event names wrap on a phone */
 .feerep th, .feerep td:first-child { white-space: normal; } /* the yearly fees: four columns fit a phone once the headings and notes wrap */
 /* The teams board (organisers): Blue, Red and Not in a team, in the groups board's green; the phone app's .tboard, kept in step */
 .tboard { margin-bottom: 14px; padding: 14px; border-radius: 14px; background: var(--banner); color: #FFFFFF;
@@ -604,6 +646,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     <div class="top-row">
       <span class="crest" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/></svg></span>
       <a class="toapp" id="toApp" href="app.html" hidden>‹ AGA Golf app</a>
+      <a class="btn hdr-admin" id="adminBtn" href="#admin" hidden>Admin</a>
       <button type="button" class="btn hdr-btn" id="authBtn" hidden>Sign in</button>
     </div>
     <script>
@@ -883,6 +926,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     document.getElementById("tab-members").hidden = !me || me.role === "member";
     document.getElementById("tab-finance").hidden = !me || me.role !== "admin"; // Finance is for the admin only
     document.getElementById("tabs").classList.toggle("many", !!me && me.role === "admin");
+    document.getElementById("adminBtn").hidden = !me || me.role !== "admin"; // the Admin screen (#admin)
     document.getElementById("who").textContent = me ? `Signed in as ${me.name}` + (me.role !== "member" ? `, ${ROLE_NAME[me.role].toLowerCase()}` : "") : "Members, events and bookings";
     const auth = document.getElementById("authBtn");
     auth.hidden = !!status.needsSetup;
@@ -979,10 +1023,17 @@ fieldset.lock:disabled { opacity: 0.7; }
       if ((m = h.match(/^editcourse=(\d+)$/))) return await showCourseForm(+m[1]);
       // Finance (the admin only): Money in for a financial year, the event and tour payment reports, the bank account
       if ((m = h.match(/^finance(?:=(\d{4}))?$/))) return await showFinance(m[1] ? +m[1] : null);
+      if ((m = h.match(/^finout(?:=(\d{4}))?$/))) return await showFinOut(m[1] ? +m[1] : null);
+      if ((m = h.match(/^finoutrep(?:=(\d{4}))?$/))) return await showFinOutReport(m[1] ? +m[1] : null);
       if ((m = h.match(/^finevents(?:=(\d{4}))?$/))) return await showFinEvents(m[1] ? +m[1] : new Date().getFullYear(), null);
       if ((m = h.match(/^finevent=(\d+)$/))) return await showFinEvents(null, +m[1]);
       if ((m = h.match(/^fintours?(?:=(\d+))?$/))) return await showFinTours(m[1] ? +m[1] : null);
       if (h === "finbank") return await showFinBank();
+      // Admin (the admin only): the fees, vendors, passwords and the phone app's banner
+      if ((m = h.match(/^admin(?:=(\d{4}))?$/))) return await showAdminFees(m[1] ? +m[1] : new Date().getFullYear());
+      if (h === "vendors") return await showVendors();
+      if (h === "passwords") return await showPasswords();
+      if (h === "banner") return await showAdmin();
       if ((m = h.match(/^finfees(?:=(\d{4}))?$/))) return await showFinFees(m[1] ? +m[1] : null);
       if ((m = h.match(/^finhcp(?:=(\d{4}))?$/))) return await showFinFees(m[1] ? +m[1] : null, "handicap");
       if (h === "members") return await showMembers();
@@ -2143,17 +2194,21 @@ fieldset.lock:disabled { opacity: 0.7; }
         Players who asked for a cart are paired up as partners. You can move anyone afterwards.</p>`;
     if (!players.length) html += '<p class="empty">Nobody is playing yet. Members appear here when they say Yes, and you can add guests below.</p>';
     if (rest.length || (canDrag && ms.length)) html += `<div class="mhead"><h4>Not in a match yet (${rest.length})</h4></div>` + zone("", "Drag a player here to take them out of their match", rest);
+    // The matches as cards, two side by side on a computer (the owner asked, December 2026: one under another they were
+    // too large to drag players between)
+    let cards = "";
     ms.forEach((mt, i) => {
       const why = sideProblem(mt, g.format);
       const up = i ? `<button type="button" class="btn" data-swap="${ms[i - 1].m}-${mt.m}" aria-label="Move match ${mt.m} earlier">↑</button>` : "";
       const down = i < ms.length - 1 ? `<button type="button" class="btn" data-swap="${mt.m}-${ms[i + 1].m}" aria-label="Move match ${mt.m} later">↓</button>` : "";
       const mc = mt.blue.concat(mt.red).filter((p) => p.cart).length;
-      html += `<div class="mhead"><h4>Match ${mt.m}</h4><span class="${why ? "bad" : "count"}">${why || mt.blue.length + " v " + mt.red.length}${mc ? ` · ${plural(mc, "cart")}` : ""}</span>` +
-        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + "</div>" + zone(`${mt.m}-blue`, "Drag a player here for Blue", mt.blue) + zone(`${mt.m}-red`, "Drag a player here for Red", mt.red);
+      cards += `<div class="mcard"><div class="mhead"><h4>Match ${mt.m}</h4><span class="${why ? "bad" : "count"}">${why || mt.blue.length + " v " + mt.red.length}${mc ? ` · ${plural(mc, "cart")}` : ""}</span>` +
+        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + "</div>" + zone(`${mt.m}-blue`, "Drag a player here for Blue", mt.blue) + zone(`${mt.m}-red`, "Drag a player here for Red", mt.red) + "</div>";
     });
     // A new match to drag players into: the first match number not used yet
     const free = Array.from({ length: MAX_MATCHES }, (_, i) => i + 1).find((m) => !ms.some((x) => x.m === m));
-    if (canDrag && players.length && free) html += `<div class="dz dz-new" data-drop="${free}-blue"><p class="dz-empty">Drag a player here to start Match ${free}</p></div>`;
+    if (canDrag && players.length && free) cards += `<div class="dz dz-new" data-drop="${free}-blue"><p class="dz-empty">Drag a player here to start Match ${free}</p></div>`;
+    if (cards) html += `<div class="mgrid">${cards}</div>`;
     html += `<details class="addbox" style="margin-top:16px"${guestFormOpen || !players.length ? " open" : ""}><summary>Add a guest</summary>
         <form class="form" id="guestForm" data-keep>
           <div class="row2">${input("Guest’s name", "name", "", 'required maxlength="80" autocomplete="off"')}${input("Handicap Index", "handicapIndex", "", 'inputmode="decimal" maxlength="6" autocomplete="off"', "Optional. For example 12.4, or +2.1")}</div>
@@ -3081,7 +3136,7 @@ fieldset.lock:disabled { opacity: 0.7; }
   const FEE_KINDS = ["fee", "handicap"]; // the parts that say which year they pay for
   // The financial year runs from 1 April: 2026 is 1 April 2026 to 31 March 2027, shown as 2026/27
   const fyName = (y) => `${y}/${String(y + 1).slice(2)}`;
-  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finfees", "Yearly fees", "fees"], ["finhcp", "Handicap fees", "hcp"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
+  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finout", "Money out", "out"], ["finfees", "Yearly fees", "fees"], ["finhcp", "Handicap fees", "hcp"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
   const finHead = (cur) => `<div class="head-row"><h2 class="section-h">Finance</h2></div>${finTabs(cur)}`;
   // A CSV file to download (opens in Excel), for the treasurer or the club's accountant
@@ -3210,6 +3265,145 @@ fieldset.lock:disabled { opacity: 0.7; }
     });
   }
 
+  // Money out (migration 0036, stage 3): every payment the club makes in a financial year, newest first, with the totals
+  // by type. Add money out, Edit and Delete. Its type is one of the usual ones or the admin's own words; it can be for an
+  // event, whose report (Event payments) then shows its costs and what it made. GST waits for stage 6.
+  let outEdit = null, outPreset = null; // the payment being changed (its id), "new" for Add money out, or null; outPreset: a new one's event
+  const outWhat = (o) => [o.category, o.description, o.game ? "Event: " + (o.game.name || o.game.course) + ", " + shortDay(o.game.playDate) : ""].filter(Boolean).join(" · ");
+  async function showFinOut(year) {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/finance/out" + (year ? "?year=" + year : ""));
+    const y = d.year;
+    const facts = d.byKind.map((k) => [k.name, money(k.totalCents)]).concat([["Total paid out", money(d.totalCents)]]);
+    const row = (o) => outEdit === o.id ? `<li class="finedit">${outForm(d, o)}</li>`
+      : `<li><div><b>${money(o.amountCents)}</b> ${esc(o.payee)}<small>${esc(longDate(o.paidOn))} · ${esc(outWhat(o))}</small></div>
+        <div class="actions"><button type="button" class="btn small" data-oedit="${o.id}">Edit</button><button type="button" class="btn small danger" data-odel="${o.id}">Delete</button></div></li>`;
+    render(`${finHead("out")}
+      <div class="finyear"><a class="btn small" href="#finout=${y - 1}">‹ ${fyName(y - 1)}</a><b>${fyName(y)} financial year</b><a class="btn small" href="#finout=${y + 1}">${fyName(y + 1)} ›</a></div>
+      <section class="panel"><h3>Money out</h3><p class="hint" style="margin-top:0">Payments the club made from ${esc(longDate(d.from))} to ${esc(longDate(d.to))}.</p>
+        <div class="facts">${facts.map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join("")}</div>
+        ${outEdit === "new" ? outForm(d, null) : `<div class="actions"><button type="button" class="btn btn-primary" data-onew="1">Add money out</button><a class="btn" href="#finoutrep=${y}">Money out report</a></div>`}</section>
+      <section class="panel"><h3>Payments made (${d.payments.length})</h3>
+        ${d.payments.length ? `<ul class="mlist tlist paylist finlist">${d.payments.map(row).join("")}</ul>` : '<p class="empty">No payments out in this financial year yet.</p>'}
+        ${d.payments.length ? csvLink(`AGA money out ${fyName(y).replace("/", "-")}.csv`, ["Date", "Paid to", "Type", "Description", "Event", "Amount"],
+          d.payments.slice().reverse().map((o) => [o.paidOn, o.payee, o.category, o.description, o.game ? `${o.game.name || o.game.course} ${o.game.playDate}` : "", csvMoney(o.amountCents)])) : ""}</section>`, "finance");
+    const form = document.getElementById("outForm");
+    if (form) wireOutForm(form, y, d);
+    view.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.onew) { outEdit = "new"; return refresh(); }
+      if (b.dataset.oedit) { outEdit = +b.dataset.oedit; return refresh(); }
+      if (b.dataset.ocancel) { outEdit = null; outPreset = null; return refresh(); }
+      if (b.dataset.odel) {
+        const o = d.payments.find((x) => x.id === +b.dataset.odel);
+        return ask(`Delete ${money(o.amountCents)} paid to ${o.payee} on ${longDate(o.paidOn)}? Only if it was entered by mistake.`, "Delete the payment",
+          () => act(() => api("DELETE", "/finance/out/" + o.id), "Payment deleted."));
+      }
+    };
+  }
+  // The Add money out / Edit form: who it was paid to (names used before are offered), the day, the amount, its type (a
+  // usual one, one used before, or Something else to type your own), a description and the event it was for
+  function outForm(d, o) {
+    const v = o || { paidOn: d.today, payee: "", description: "", category: "", amountCents: 0, gameId: outPreset ? outPreset.gameId : null };
+    const games = d.games.slice();
+    if (v.gameId && !games.some((g) => g.id === v.gameId)) games.unshift({ id: v.gameId, name: o && o.game ? o.game.name : "Event", course: o && o.game ? o.game.course : "", playDate: o && o.game ? o.game.playDate : "" });
+    return `<form class="form finform" id="outForm"><h4>${o ? "Change the payment" : "Add money out"}</h4>
+      <div class="row2"><label>Paid to<input name="payee" maxlength="80" value="${esc(v.payee)}" list="outPayees" autocomplete="off" placeholder="For example Wainui Golf Club"><span class="hint" id="outVendor"></span></label>
+        <datalist id="outPayees">${d.payees.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
+        <label>Day paid<input name="paidOn" type="date" value="${esc(v.paidOn)}"></label></div>
+      <div class="row2"><label>Amount (NZ$)<input name="amount" inputmode="decimal" value="${v.amountCents ? esc(centsText(v.amountCents)) : ""}" autocomplete="off"></label>
+        <label>Type<select name="category"><option value="">Choose…</option>${d.categories.map((c) => `<option value="${esc(c)}"${c === v.category ? " selected" : ""}>${esc(c)}</option>`).join("")}
+          <option value="__own">Something else (type it)</option></select></label></div>
+      <div class="row2" data-ownkind hidden><label>Your own type<input name="categoryText" maxlength="40" autocomplete="off" placeholder="For example Engraving"></label></div>
+      <label>Description<input name="description" maxlength="120" value="${esc(v.description)}" placeholder="Optional, for example Green fees for 24 players" autocomplete="off"></label>
+      <label>For an event<select name="gameId"><option value="">Not for an event</option>${games.map((g) =>
+        `<option value="${g.id}"${g.id === v.gameId ? " selected" : ""}>${esc((g.playDate ? shortDay(g.playDate) + " · " : "") + (g.name || g.course || "Event"))}${g.status === "cancelled" ? " (cancelled)" : ""}</option>`).join("")}</select></label>
+      <p class="hint">A cost for an event shows in its report under Event payments, with what the event made.</p>${errP}
+      <div class="actions"><button type="submit" class="btn btn-primary">${o ? "Save" : "Add payment"}</button><button type="button" class="btn" data-ocancel="1">Cancel</button></div></form>`;
+  }
+  function wireOutForm(form, y, d) {
+    // Paid to: the vendor's details when the name is one of the vendors (Admin › Vendors); any other name is fine too
+    const vbox = document.getElementById("outVendor");
+    const showVendor = () => {
+      const n = form.payee.value.trim().toLowerCase(), v = n ? (d.vendors || []).find((x) => x.name.toLowerCase() === n) : null;
+      vbox.innerHTML = v ? esc(["Vendor", [v.address, v.location].filter(Boolean).join(", "), [v.contactName, v.contactNumber].filter(Boolean).join(" "), v.gstNumber ? "GST " + v.gstNumber : ""].filter(Boolean).join(" · "))
+        : n ? 'Not one of your vendors, which is fine. Add them under <a href="#vendors">Admin › Vendors</a> if you pay them often.' : (d.vendors || []).length ? "Type or choose a vendor, or any other name." : "";
+    };
+    form.payee.oninput = showVendor;
+    showVendor();
+    form.category.onchange = () => { form.querySelector("[data-ownkind]").hidden = form.category.value !== "__own"; if (form.category.value === "__own") form.categoryText.focus(); };
+    wire("outForm", async (v) => {
+      const category = v.category === "__own" ? v.categoryText : v.category;
+      if (!v.payee) throw new Error("Type who it was paid to.");
+      if (!v.amount) throw new Error("Enter the amount paid, for example 450 or 35.50.");
+      if (!category) throw new Error(v.category === "__own" ? "Type your own type of spending." : "Choose the type of spending, or Something else.");
+      const body = { payee: v.payee, paidOn: v.paidOn, amount: v.amount, category, description: v.description, gameId: v.gameId ? +v.gameId : null };
+      if (outEdit === "new") await api("POST", "/finance/out", body);
+      else await api("PUT", "/finance/out/" + outEdit, body);
+      flash(outEdit === "new" ? "Payment added." : "Payment saved.");
+      outEdit = null; outPreset = null;
+      // A payment dated in another financial year is shown in that year
+      const fy = +v.paidOn.slice(5, 7) >= 4 ? +v.paidOn.slice(0, 4) : +v.paidOn.slice(0, 4) - 1;
+      if (fy !== y) go("finout=" + fy); else refresh();
+    });
+  }
+
+  // The Money out report (December 2026, the owner asked), for a financial year, from the same payments as Money out:
+  // spending by type (payments, total, share), by month (April to March), each event's costs, and every payment under
+  // its type with subtotals. A Type filter narrows it to one type; each part has its CSV. #finoutrep=YYYY, under Money out.
+  let outRepKind = ""; // the Type filter: "" for all types
+  const FY_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+  async function showFinOutReport(year) {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/finance/out" + (year ? "?year=" + year : ""));
+    const y = d.year, used = d.byKind.map((k) => k.name);
+    if (outRepKind && !used.includes(outRepKind)) outRepKind = "";
+    const list = d.payments.filter((o) => !outRepKind || o.category === outRepKind).slice().reverse(); // oldest first
+    const total = list.reduce((a, o) => a + o.amountCents, 0), sum = (l) => l.reduce((a, o) => a + o.amountCents, 0);
+    const pct = (c) => (total ? (c === total ? "100%" : `${((c / total) * 100).toFixed(1)}%`) : "");
+    const eventName = (o) => (o.game ? `${o.game.name || o.game.course}, ${shortDay(o.game.playDate)}` : "");
+    const file = (what) => `AGA money out ${what} ${fyName(y).replace("/", "-")}${outRepKind ? " " + outRepKind.replace(/[^A-Za-z0-9 ]/g, "") : ""}.csv`;
+    const table = (head, rows, foot, cls = "") => `<div class="scroll"><table class="lb finrep${cls}"><thead><tr>${head.map((h, i) => `<th${i && h.n ? ' class="n"' : ""}>${esc(h.t)}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map((r) => `<tr>${r.map((c, i) => `<td${head[i].n ? ' class="n"' : ""}>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("") +
+      (foot ? `<tr class="sum">${foot.map((c, i) => `<td${head[i].n ? ' class="n"' : ""}><b>${esc(c)}</b></td>`).join("")}</tr>` : "") + "</tbody></table></div>";
+    // 1. By type
+    const kinds = (outRepKind ? [outRepKind] : used).map((k) => { const l = list.filter((o) => o.category === k); return { k, n: l.length, c: sum(l) }; });
+    const byType = table([{ t: "Type" }, { t: "Payments", n: 1 }, { t: "Total", n: 1 }, { t: "Share", n: 1 }],
+      kinds.map((x) => [x.k, String(x.n), money(x.c), pct(x.c)]), ["Total", String(list.length), money(total), total ? "100%" : ""]) +
+      csvLink(file("by type"), ["Type", "Payments", "Total", "Share"], kinds.map((x) => [x.k, x.n, csvMoney(x.c), pct(x.c)]).concat([["Total", list.length, csvMoney(total), ""]]));
+    // 2. By month, April to March
+    const months = FY_MONTHS.map((m) => {
+      const yr = m >= 4 ? y : y + 1, key = `${yr}-${String(m).padStart(2, "0")}`, l = list.filter((o) => o.paidOn.startsWith(key));
+      return { name: new Date(yr, m - 1, 1).toLocaleDateString("en-NZ", { month: "long", year: "numeric" }), n: l.length, c: sum(l) };
+    });
+    const byMonth = table([{ t: "Month" }, { t: "Payments", n: 1 }, { t: "Total", n: 1 }], months.map((x) => [x.name, String(x.n), x.n ? money(x.c) : "–"]), ["Total", String(list.length), money(total)]) +
+      csvLink(file("by month"), ["Month", "Payments", "Total"], months.map((x) => [x.name, x.n, csvMoney(x.c)]).concat([["Total", list.length, csvMoney(total)]]));
+    // 3. Each event's costs, by the event's day
+    const events = [...new Set(list.filter((o) => o.gameId).map((o) => o.gameId))].map((id) => { const l = list.filter((o) => o.gameId === id); return { id, o: l[0], n: l.length, c: sum(l) }; })
+      .sort((a, b) => (a.o.game.playDate < b.o.game.playDate ? -1 : 1));
+    const byEvent = events.length ? table([{ t: "Event" }, { t: "Payments", n: 1 }, { t: "Costs", n: 1 }], events.map((x) => [eventName(x.o), String(x.n), money(x.c)]),
+      ["Total", String(events.reduce((a, x) => a + x.n, 0)), money(events.reduce((a, x) => a + x.c, 0))], " outev") +
+      `<p class="hint">What each event made is on its report under <a href="#finevents=${y}">Event payments</a>.</p>` +
+      csvLink(file("event costs"), ["Event", "Day", "Payments", "Costs"], events.map((x) => [x.o.game.name || x.o.game.course, x.o.game.playDate, x.n, csvMoney(x.c)]))
+      : '<p class="empty">No costs for events.</p>';
+    // 4. Every payment under its type, with subtotals
+    const detail = kinds.filter((x) => x.n).map((x) => `<h4>${esc(x.k)}</h4>` + table([{ t: "Date" }, { t: "Paid to" }, { t: "Description" }, { t: "Event" }, { t: "Amount", n: 1 }],
+      list.filter((o) => o.category === x.k).map((o) => [shortDay(o.paidOn), o.payee, o.description, eventName(o), money(o.amountCents)]), [`${x.k} total`, "", "", "", money(x.c)], " outrep")).join("") +
+      (list.length ? csvLink(file("payments"), ["Type", "Date", "Paid to", "Description", "Event", "Amount"],
+        kinds.flatMap((x) => list.filter((o) => o.category === x.k).map((o) => [x.k, o.paidOn, o.payee, o.description, eventName(o), csvMoney(o.amountCents)]))) : "");
+    render(`${finHead("out")}<a class="back" href="#finout=${y}">‹ Money out</a>
+      <div class="finyear"><a class="btn small" href="#finoutrep=${y - 1}">‹ ${fyName(y - 1)}</a><b>${fyName(y)} financial year</b><a class="btn small" href="#finoutrep=${y + 1}">${fyName(y + 1)} ›</a></div>
+      <section class="panel"><h3>Money out report</h3><p class="hint" style="margin-top:0">Payments the club made from ${esc(longDate(d.from))} to ${esc(longDate(d.to))}.</p>
+        <label class="finpick">Type<select id="outRepKind"><option value="">All types</option>${used.map((k) => `<option value="${esc(k)}"${k === outRepKind ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
+        <div class="facts"><div><small>${outRepKind ? esc(outRepKind) : "Total paid out"}</small><b>${money(total)}</b></div><div><small>Payments</small><b>${list.length}</b></div></div></section>
+      ${list.length ? `<section class="panel"><h3>Spending by type</h3>${byType}</section>
+      <section class="panel"><h3>Spending by month</h3>${byMonth}</section>
+      <section class="panel"><h3>Event costs</h3>${byEvent}</section>
+      <section class="panel"><h3>All payments, by type</h3>${detail}</section>` : '<section class="panel"><p class="empty">No payments out in this financial year yet.</p></section>'}`, "finance");
+    document.getElementById("outRepKind").onchange = (e) => { outRepKind = e.target.value; refresh(); };
+  }
+
   // Event payments: everyone who accepted an event (members who said Yes, and guests), in two lists, Payments received
   // and Outstanding payments: Name, Game Name, Game Cost, Cart Cost, Total, Amount Paid, Total Outstanding.
   // #finevents=YYYY chooses an event of that year; #finevent=ID shows its report.
@@ -3236,10 +3430,23 @@ fieldset.lock:disabled { opacity: 0.7; }
       body = `<section class="panel"><h3>${esc(gname)}</h3><p class="hint" style="margin-top:0">${esc(longDate(g.playDate))}. Only players who accepted the event: members who said Yes, and guests. Amount Paid counts confirmed payments.
           <a href="#game=${g.id}">The event ›</a></p></section>
         <section class="panel"><h3>Payments received (${got.length})</h3>${table(got, `AGA payments received ${g.playDate}.csv`)}</section>
-        <section class="panel"><h3>Outstanding payments (${owing.length})</h3>${table(owing, `AGA outstanding payments ${g.playDate}.csv`)}</section>`;
+        <section class="panel"><h3>Outstanding payments (${owing.length})</h3>${table(owing, `AGA outstanding payments ${g.playDate}.csv`)}</section>
+        <section class="panel"><h3>Costs and what it made</h3><p class="hint" style="margin-top:0">Money in counts confirmed payments for the event; costs are Money out for it.</p>
+          <div class="facts">${[["Money in", money(rep.receivedCents)], ["Costs", money(rep.costCents)], [rep.netCents < 0 ? "Lost" : "Made", money(Math.abs(rep.netCents))]]
+            .map(([l, v]) => `<div${l === "Lost" ? ' class="lost"' : ""}><small>${l}</small><b>${esc(v)}</b></div>`).join("")}</div>
+          ${rep.costs.length ? `<ul class="mlist tlist paylist">${rep.costs.map((o) => `<li><div><b>${money(o.amountCents)}</b> ${esc(o.payee)}<small>${esc(longDate(o.paidOn))} · ${esc([o.category, o.description].filter(Boolean).join(" · "))}</small></div></li>`).join("")}</ul>` : '<p class="empty">No costs for this event yet.</p>'}
+          <div class="actions"><button type="button" class="btn" data-ocost="${g.id}">Add a cost for this event</button></div></section>`;
     }
     render(`${finHead("event")}<section class="panel">${pick}</section>${body}`, "finance");
     document.getElementById("finGame").onchange = (e) => { if (e.target.value) go("finevent=" + e.target.value); };
+    // Add a cost for this event: Money out for the event's financial year, its form open with the event chosen
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-ocost]");
+      if (!b) return;
+      const day = rep.game.playDate, fy = +day.slice(5, 7) >= 4 ? +day.slice(0, 4) : +day.slice(0, 4) - 1;
+      outEdit = "new"; outPreset = { gameId: +b.dataset.ocost };
+      go("finout=" + fy);
+    };
   }
   // Tour payments: Name, Total, Amount Paid, Total Outstanding, for everyone joining (and anyone else with a payment)
   async function showFinTours(id) {
@@ -3301,16 +3508,14 @@ ended: "Resigned" }
     const set = d.years.filter((x) => x.year !== y).map((x) => `<a href="#${k.route}=${x.year}">${x.year}: ${esc(money(x.amountCents))}</a>`).join(" · ");
     render(`${finHead(k.tab)}
       <div class="finyear"><a class="btn small" href="#${k.route}=${y - 1}">‹ ${y - 1}</a><b>${y}</b><a class="btn small" href="#${k.route}=${y + 1}">${y + 1} ›</a></div>
-      <section class="panel"><h3>The ${y} ${kind === "fee" ? "fee" : k.label}</h3>
+      <section class="panel"><h3>The ${y} ${kind === "fee" ? "fee" : k.label}: ${d.amountCents === null ? "not set" : esc(money(d.amountCents))}</h3>
         <p class="hint" style="margin-top:0">${k.about}</p>
-        <form class="form" id="finFeeForm"><div class="row2">${input(`${k.label} for ${y} (NZ$)`, "amount", d.amountCents === null ? "" : centsText(d.amountCents) || "0", `inputmode="decimal" autocomplete="off" placeholder="${kind === "fee" ? 250 : 120}"`, "Leave it empty for no fee this year.")}</div>
-          ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button></div></form>
+        <div class="actions"><a class="btn" href="#admin=${y}">${d.amountCents === null ? "Set" : "Change"} it on Admin › Fees</a></div>
         ${set ? `<p class="hint">Other years: ${set}</p>` : ""}</section>
       <section class="panel"><h3>${k.report} ${y}</h3>
         <p class="hint" style="margin-top:0">Amount Due is the fee for the whole year (pro rata for someone who started during it); anything not due yet is noted under the name. Amount Paid counts confirmed payments for the ${y} fee; members’ own wait in Money in for you to confirm.</p>
         ${table}
         ${d.others.length ? `<p class="hint">Also paid for ${y} by people no longer members: ${d.others.map((x) => esc(`${x.name} ${money(x.amountCents)}`)).join(", ")}.</p>` : ""}</section>`, "finance");
-    wire("finFeeForm", async (v) => { await api("PUT", `/finance/${k.api}/` + y, v); flash(v.amount.trim() ? `The ${y} ${k.label.toLowerCase().replace("aga", "AGA")} is saved.` : `The ${y} ${k.label.toLowerCase().replace("aga", "AGA")} is taken away.`); refresh(); });
   }
 
   async function showFinBank() {
@@ -3322,6 +3527,189 @@ ended: "Resigned" }
         ${input("Account number", "accountNumber", d.settings.accountNumber, 'maxlength="30" autocomplete="off" inputmode="numeric" placeholder="12-3456-7890123-00"', "As your bank shows it. Leave it empty to hide it.")}</div>
         ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button></div></form></section>`, "finance");
     wire("finBankForm", async (v) => { await api("PUT", "/finance/settings", v); flash("Bank account saved."); refresh(); });
+  }
+
+  /* ---------- Admin (the admin only, from the Admin button in the header) ----------
+     Tabs: Fees (#admin=YYYY), Vendors (#vendors), Passwords (#passwords) and App banner (#banner). */
+  const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"]]
+    .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
+
+  // Fees: the AGA Yearly Fee and the AGA Handicap fee for a calendar year (moved here from Finance, December 2026, the
+  // owner asked); Finance's Yearly fees and Handicap fees tabs show who owes them
+  async function showAdminFees(y) {
+    if (!isAdmin()) return go("games");
+    const [fee, hcp] = await Promise.all([api("GET", "/finance/fees?year=" + y), api("GET", "/finance/handicap?year=" + y)]);
+    const amt = (d) => (d.amountCents === null ? "" : centsText(d.amountCents) || "0");
+    // Every year with a fee set, newest first
+    const years = [...new Set(fee.years.concat(hcp.years).map((x) => x.year))].sort((a, b) => b - a);
+    const of = (d, yr) => { const x = d.years.find((v) => v.year === yr); return x ? money(x.amountCents) : "–"; };
+    render(`${adminHead("fees")}
+      <div class="finyear"><a class="btn small" href="#admin=${y - 1}">‹ ${y - 1}</a><b>${y}</b><a class="btn small" href="#admin=${y + 1}">${y + 1} ›</a></div>
+      <section class="panel"><h3>The ${y} fees</h3>
+        <form class="form" id="adminFeeForm"><div class="row2">
+          ${input(`AGA Yearly Fee for ${y} (NZ$)`, "fee", amt(fee), 'inputmode="decimal" autocomplete="off" placeholder="250"', "Leave it empty for no fee this year.")}
+          ${input(`AGA Handicap fee for ${y} (NZ$)`, "handicap", amt(hcp), 'inputmode="decimal" autocomplete="off" placeholder="120"', "Leave it empty for no fee this year.")}</div>
+          ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button></div></form>
+        <p class="hint"><b>AGA Yearly Fee:</b> ${esc(FEE_SCREENS.fee.about)}</p>
+        <p class="hint"><b>AGA Handicap fee:</b> ${esc(FEE_SCREENS.handicap.about)}</p>
+        <p class="hint">Who owes them: Finance › <a href="#finfees=${y}">Yearly fees</a> and <a href="#finhcp=${y}">Handicap fees</a>.</p></section>
+      ${years.length ? `<section class="panel"><h3>Fees set</h3><div class="scroll"><table class="lb finrep"><thead><tr><th>Year</th><th class="n">AGA Yearly Fee</th><th class="n">AGA Handicap fee</th></tr></thead><tbody>` +
+        years.map((yr) => `<tr><td><a href="#admin=${yr}"><b>${yr}</b></a></td><td class="n">${of(fee, yr)}</td><td class="n">${of(hcp, yr)}</td></tr>`).join("") + "</tbody></table></div></section>" : ""}`, null);
+    wire("adminFeeForm", async (v) => {
+      const was = { fee: amt(fee), handicap: amt(hcp) };
+      if (v.fee !== was.fee) await api("PUT", "/finance/fees/" + y, { amount: v.fee });
+      if (v.handicap !== was.handicap) await api("PUT", "/finance/handicap/" + y, { amount: v.handicap });
+      flash(`The ${y} fees are saved.`); refresh();
+    });
+  }
+
+  // Vendors: the businesses and people the club pays. Money out offers their names for Paid to (any name can still be typed).
+  let vendorEdit = null; // "new", or the id of the vendor being changed
+  async function showVendors() {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/vendors");
+    const form = (v) => `<form class="form vform" id="vendorForm" data-keep>
+        <div class="row2">${input("Vendor name", "name", v.name, 'required maxlength="80" autocomplete="off"')}${input("Location", "location", v.location, 'maxlength="60" autocomplete="off"', "For example Kumeu")}</div>
+        ${input("Vendor address", "address", v.address, 'maxlength="200" autocomplete="off"')}
+        <div class="row2">${input("Contact name", "contactName", v.contactName, 'maxlength="80" autocomplete="off"')}${input("Contact number", "contactNumber", v.contactNumber, 'type="tel" maxlength="30" autocomplete="off"')}</div>
+        <div class="row2">${input("GST number", "gstNumber", v.gstNumber, 'maxlength="15" autocomplete="off" inputmode="numeric" placeholder="123-456-789"', "Optional: 8 or 9 digits")}</div>
+        ${errP}<div class="actions"><button type="submit" class="btn btn-primary">${v.id ? "Save" : "Add the vendor"}</button><button type="button" class="btn" data-vcancel="1">Cancel</button></div></form>`;
+    const blank = { name: "", address: "", location: "", contactName: "", contactNumber: "", gstNumber: "" };
+    const line = (v) => vendorEdit === v.id ? `<div class="vrow">${form(v)}</div>` : `<div class="vrow"><div class="vmain"><b>${esc(v.name)}</b>
+        <small>${esc([v.address, v.location].filter(Boolean).join(", ") || "No address")}</small>
+        <small>${esc([v.contactName, v.contactNumber].filter(Boolean).join(" · ") || "No contact")}${v.gstNumber ? ` · GST ${esc(v.gstNumber)}` : ""}</small>
+        <small>${v.payments ? `${plural(v.payments, "payment")}, ${esc(money(v.totalCents))}, the last on ${esc(shortDay(v.lastPaid))}` : "No payments yet"}</small></div>
+        <div class="actions"><button type="button" class="btn small" data-vedit="${v.id}">Edit</button><button type="button" class="btn small danger" data-vdel="${v.id}" data-name="${esc(v.name)}">Delete</button></div></div>`;
+    render(`${adminHead("vendors")}<section class="panel"><h3>Vendors (${d.vendors.length})</h3>
+      <p class="hint" style="margin-top:0">The businesses and people the club pays. When you add money out, their names are offered for Paid to, with their details; you can still type any other name.</p>
+      ${vendorEdit === "new" ? form(blank) : '<div class="actions"><button type="button" class="btn btn-primary" data-vnew="1">Add a vendor</button></div>'}
+      ${d.vendors.length ? `<div class="vlist">${d.vendors.map(line).join("")}</div>` : '<p class="empty">No vendors yet.</p>'}</section>`, null);
+    if (vendorEdit !== null && document.getElementById("vendorForm")) wire("vendorForm", async (v) => {
+      if (vendorEdit === "new") await api("POST", "/vendors", v); else await api("PUT", "/vendors/" + vendorEdit, v);
+      flash(vendorEdit === "new" ? `${v.name} is added.` : `${v.name} is saved.`); vendorEdit = null; refresh();
+    });
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-vnew],[data-vedit],[data-vcancel],[data-vdel]");
+      if (!b) return;
+      if (b.dataset.vdel) return ask(`Delete ${b.dataset.name}? Payments already made to them stay as they are.`, "Delete",
+        () => act(() => api("DELETE", "/vendors/" + b.dataset.vdel), "Vendor deleted."));
+      vendorEdit = b.dataset.vnew ? "new" : b.dataset.vedit ? +b.dataset.vedit : null;
+      refresh();
+    };
+  }
+
+  // Passwords: the admin sets a new password for a member who doesn't want to do it themselves
+  async function showPasswords() {
+    if (!isAdmin()) return go("games");
+    const { members } = await api("GET", "/members");
+    const ready = members.filter((m) => m.status === "active").sort((a, b) => a.name.localeCompare(b.name));
+    const waiting = members.filter((m) => m.status !== "active");
+    render(`${adminHead("pw")}<section class="panel"><h3>Set a member’s password</h3>
+      <p class="hint" style="margin-top:0">For a member who doesn’t want to do it themselves. Tell them the new password; they sign in with it and their username or email, and can change it on My details.
+        Setting it signs them out on their other phones and computers.</p>
+      <form class="form" id="pwForm"><div class="row2">
+        <label>Member<select name="member" required><option value="">Choose…</option>${ready.map((m) => `<option value="${m.id}">${esc(m.name)}${m.username ? ` (${esc(m.username)})` : ""}</option>`).join("")}</select></label>
+        ${input("New password", "password", "", 'type="text" minlength="8" maxlength="200" autocomplete="off" spellcheck="false" required', "At least 8 characters. It shows as you type, so you can tell them.")}</div>
+        ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Set the password</button></div></form>
+      ${waiting.length ? `<p class="hint">Not listed, as they haven’t set up their account yet: ${waiting.map((m) => esc(m.name)).join(", ")}. Send them their invite or sign-in link from their page under Members.</p>` : ""}
+      <p class="hint">Or make them a sign-in link from their page under Members: they open it, then set their own password on My details.</p></section>`, null);
+    wire("pwForm", async (v) => {
+      const m = ready.find((x) => String(x.id) === v.member);
+      if (!m) throw new Error("Choose the member.");
+      await api("POST", `/members/${m.id}/password`, { password: v.password });
+      flash(`${m.name}’s password is set. Tell them it, and they can sign in with it.`); refresh();
+    });
+  }
+
+  /* App banner: the phone app's banner picture (December 2026, the owner asked): pictures the admin added, the one in use, which
+     part of it shows, and the app's own picture (img/course.webp). */
+  const BANNER_POS = [[0, "Top"], [25, "Near the top"], [55, "Middle"], [75, "Near the bottom"], [100, "Bottom"]];
+  const posOptions = (v) => (BANNER_POS.some(([n]) => n === v) ? BANNER_POS : BANNER_POS.concat([[v, v + "% down"]]).sort((a, b) => a[0] - b[0]))
+    .map(([n, l]) => `<option value="${n}"${n === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+  const kb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
+  async function showAdmin() {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/banners"), inUse = d.banners.find((b) => b.inUse);
+    const card = (b) => `<div class="bn${b.inUse ? " on" : ""}">
+        <div class="bnpic" style="background-image:url('${b.id ? "/api/banner/" + b.id : "img/course.webp"}');background-position:center ${b.pos}%"></div>
+        <div class="bnbody"><b>${esc(b.name || (b.id ? "Added " + shortDay(b.createdAt.slice(0, 10)) : "The app’s own picture"))}</b>
+          <small>${b.id ? `${b.width} × ${b.height} · ${kb(b.bytes)}` : "A course, as the app first had it"}</small>
+          ${b.inUse ? '<span class="pill yes">In use</span>' : `<button type="button" class="btn small" data-buse="${b.id}">Use this one</button>`}
+          ${b.id ? `<label class="bnpos">Which part shows<select data-bpos="${b.id}">${posOptions(b.pos)}</select></label>
+          <button type="button" class="btn small danger" data-bdel="${b.id}" data-name="${esc(b.name || "this picture")}">Delete</button>` : ""}</div></div>`;
+    const full = d.banners.length >= d.max;
+    render(`${adminHead("banner")}
+      <section class="panel"><h3>Phone app banner</h3>
+      <p class="hint" style="margin-top:0">The picture at the top of every screen of the AGA Golf app. Add pictures here and choose the one in use; change it whenever you like.
+        Phones show the new one the next time they open a screen. The banner is wider than it is tall, so choose which part of the picture shows.</p>
+      <div class="bnlist">${d.banners.map(card).join("")}${card({ id: 0, pos: 55, inUse: !inUse })}</div>
+      ${full ? `<p class="hint">There are ${d.max} pictures, the most kept. Delete one you no longer need to add another.</p>`
+        : `<details class="addbox" style="margin-top:16px"><summary>Add a picture</summary>
+        <form class="form" id="bnForm">
+          <label>Picture<input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/*" required><span class="hint">A wide photo works best, at least 1200 pixels across. It’s made smaller before it’s sent.</span></label>
+          <div class="bnpic bnprev" id="bnPrev" hidden></div>
+          <div class="row2">${input("Name", "name", "", 'maxlength="80" autocomplete="off"', "Optional, for example Wainui in winter")}
+            <label>Which part shows<select name="pos">${posOptions(55)}</select></label></div>
+          <label class="check"><input type="checkbox" name="use" checked> Use it straight away</label>
+          ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Add the picture</button></div></form></details>`}
+      <div class="actions" style="margin-top:14px"><a class="btn" href="app.html" target="_blank" rel="noopener">Open the app</a></div></section>`, null);
+    const prev = document.getElementById("bnPrev"), form = document.getElementById("bnForm");
+    let shown = "";
+    const showPrev = () => {
+      const f = form.elements.file.files[0];
+      if (shown) URL.revokeObjectURL(shown);
+      shown = f ? URL.createObjectURL(f) : "";
+      prev.hidden = !f;
+      prev.style.backgroundImage = f ? `url('${shown}')` : "";
+      prev.style.backgroundPosition = `center ${form.elements.pos.value}%`;
+      if (f && !form.elements.name.value) form.elements.name.value = f.name.replace(/\.[^.]+$/, "").slice(0, 80);
+    };
+    if (form) {
+      form.elements.file.onchange = showPrev;
+      form.elements.pos.onchange = showPrev;
+      wire("bnForm", async (v, f) => {
+        const pic = await shrinkPicture(f.elements.file.files[0]);
+        await api("POST", "/banners", { ...pic, name: v.name, pos: +v.pos, use: v.use });
+        flash(v.use ? "Picture added. The app shows it now." : "Picture added."); refresh();
+      });
+    }
+    view.onclick = (e) => {
+      const use = e.target.closest("[data-buse]"), del = e.target.closest("[data-bdel]");
+      if (use) {
+        const id = +use.dataset.buse;
+        act(() => (id ? api("PATCH", "/banners/" + id, { use: true }) : api("POST", "/banners/none")), id ? "The app shows this picture now." : "The app shows its own picture again.");
+      }
+      if (del) ask(`Delete ${del.dataset.name}?` + (del.closest(".bn.on") ? " The app goes back to its own picture." : ""), "Delete",
+        () => act(() => api("DELETE", "/banners/" + del.dataset.bdel), "Picture deleted."));
+    };
+    view.onchange = (e) => {
+      const pos = e.target.closest("[data-bpos]");
+      if (pos) act(() => api("PATCH", "/banners/" + pos.dataset.bpos, { pos: +pos.value }), "Saved.");
+    };
+  }
+  // A picture made ready for the banner: at most 1200 pixels wide, as WebP (JPEG where the browser can't make WebP), small
+  // enough to send ({ image: base64, mime, width, height })
+  async function shrinkPicture(file) {
+    if (!file) throw new Error("Choose a picture.");
+    const url = URL.createObjectURL(file), img = new Image();
+    try {
+      img.src = url;
+      try { await img.decode(); } catch (e) { throw new Error("That picture couldn’t be read. Choose a JPEG, PNG or WebP picture."); }
+      const scale = Math.min(1, 1200 / img.naturalWidth), w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      const blobOf = (type, q) => new Promise((ok) => c.toBlob(ok, type, q));
+      for (const q of [0.82, 0.72, 0.62, 0.5, 0.4]) {
+        let blob = await blobOf("image/webp", q);
+        if (!blob || blob.type !== "image/webp") blob = await blobOf("image/jpeg", q);
+        if (blob && blob.size <= 270000) {
+          const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(blob); });
+          return { image: data.slice(data.indexOf(",") + 1), mime: blob.type, width: w, height: h };
+        }
+      }
+      throw new Error("That picture is too large, even made smaller. Try another one.");
+    } finally { URL.revokeObjectURL(url); }
   }
 
   async function showTourForm(id) {
