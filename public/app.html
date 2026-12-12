@@ -65,6 +65,56 @@ header.me { background-color: var(--banner); color: #FFFFFF; padding: calc(16px 
 .hcp { margin: 6px 0 0; font-size: 1.05rem; font-weight: 500; color: rgba(255, 255, 255, 0.92); }
 .hcp b { color: var(--flag); font-weight: 700; }
 
+/* Home's banner (the owner's design, December 2026): the owner's photo of a course (img/course.webp, 1200px wide,
+   darkened at the top and foot so the writing shows), your initials and Edit, then your Handicap Index in a ring with your name beside it */
+header.me.hero { background-color: #2F6B34; background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.04) 35%, rgba(0, 0, 0, 0.16) 60%, rgba(0, 0, 0, 0.55)), url("img/course.webp");
+  background-size: cover; background-position: center 55%; padding-bottom: 54px; } /* 24px of it under the curve of main */
+.hero .avatar { width: 44px; height: 44px; font-size: 1.05rem; background: rgba(0, 0, 0, 0.28); border: 2px solid rgba(255, 255, 255, 0.9); font-family: "Barlow", sans-serif; font-weight: 600; }
+.hero .edit { min-height: 36px; padding: 6px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.32); border-color: rgba(255, 255, 255, 0.35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.me-id { display: flex; align-items: center; gap: 16px; margin-top: 34px; }
+.me-name { min-width: 0; }
+.hero h1 { margin: 0; font-family: "Barlow", sans-serif; font-weight: 600; font-size: 1.75rem; line-height: 1.15; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); overflow-wrap: anywhere; }
+.ring { position: relative; flex: none; width: 84px; display: grid; justify-items: center; }
+.ring svg { width: 72px; height: 72px; transform: rotate(-90deg); }
+.ring circle { fill: rgba(0, 0, 0, 0.18); stroke-width: 6; }
+.ring .track { stroke: rgba(255, 255, 255, 0.3); }
+.ring .fill { fill: none; stroke: #A8E6A1; stroke-linecap: round; stroke-dasharray: 0 100; }
+.ring b { position: absolute; top: 0; left: 0; right: 0; height: 72px; display: flex; align-items: center; justify-content: center; font-family: "Barlow", sans-serif; font-weight: 600;
+  font-size: 1.55rem; letter-spacing: -0.02em; }
+.ring small { margin-top: 4px; font-size: 0.68rem; color: rgba(255, 255, 255, 0.9); white-space: nowrap; }
+.hero .hcp { color: rgba(255, 255, 255, 0.92); }
+
+/* Home's cards: white, with a soft shadow; the event's answer and the tournaments' pills small, the event's in capitals */
+main.home { padding-top: 22px; } /* the same curve over the banner as the other screens (the owner asked, December 2026) */
+.home .sec-h h2 { font-family: "Barlow", sans-serif; font-size: 1.2rem; font-weight: 600; }
+.home .sec-h a { font-size: 0.95rem; }
+.hbox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 2px 10px rgba(12, 48, 30, 0.07); text-decoration: none; color: var(--ink); }
+.hbox:active { background: var(--surface-2); }
+.hbox .l { min-width: 0; }
+.hbox b { display: block; font-size: 1.08rem; font-weight: 600; }
+.hbox small { display: block; color: var(--muted); font-size: 0.92rem; }
+.hpill { margin-top: 8px; }
+.nev .pill { border-radius: 6px; font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 8px; }
+.hbox .pill.yes::before { content: "✓ "; }
+.holepic { flex: none; width: 76px; height: 56px; }
+.hwin { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.95rem; }
+.trophy { flex: none; width: 18px; height: 18px; }
+.hico { flex: none; align-self: flex-start; width: 22px; height: 22px; color: var(--muted); }
+.tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tbox { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 14px; }
+.tbox b { margin-top: 8px; font-size: 1rem; line-height: 1.2; }
+.tbox small { font-size: 0.8rem; line-height: 1.3; }
+.tico { width: 28px; height: 28px; }
+.tpill { margin-top: auto; padding-top: 10px; }
+.tbox .pill { border-radius: 6px; font-size: 0.76rem; padding: 3px 9px; white-space: normal; }
+.pill.tan { background: #F6E7CC; color: #7A5A1E; }
+/* Home's Payments button (December 2026, the owner asked): a card under the tournaments */
+.paybtn { margin-top: 12px; justify-content: flex-start; }
+.paybtn > svg { flex: none; width: 40px; height: 40px; padding: 8px; border-radius: 12px; background: var(--green-soft); color: var(--green); }
+.paybtn .l { flex: 1; }
+.paybtn .chev { font-size: 1.6rem; line-height: 1; color: var(--muted); }
+
 /* The sections under the banner */
 main { position: relative; margin-top: -24px; background: var(--bg); border-radius: 22px 22px 0 0; padding: 20px 16px 24px; }
 .sec-h { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 2px 8px; }
@@ -251,20 +301,6 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 
 /* Match Play Knockouts: a card a knockout (your match or Join), and a knockout's draw in columns, one a round */
 .kocard + .kocard { margin-top: 14px; }
-.ko-home { display: block; margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: var(--green-soft); color: var(--ink); text-decoration: none; font-size: 1.1rem; }
-.ko-home small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-/* Home's two picture buttons, Match Play Knockouts and Golf Tour, side by side, each with its line under it.
-   --tile is the pictures' size (the owner asked for them smaller: 120px; the files are 360px, sharp up to 3× screens) */
-.tiles { --tile: 120px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; margin-top: 14px; text-align: center; }
-.tile { display: block; width: var(--tile); margin: 0 auto; border-radius: 12px; overflow: hidden; background: #0d1b2a; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
-.tile img { display: block; width: 100%; height: auto; }
-.tile:active { transform: scale(0.97); }
-.tiles .ko-home { font-size: 0.95rem; padding: 8px 10px; }
-.tiles .ko-home small { font-size: 0.72rem; }
-.tiles .tour-home { justify-content: center; }
-.tour-home { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.tour-home small { flex: 1 0 100%; }
-.tour-home span { font-weight: 600; }
 .kofacts { color: var(--muted); font-size: 0.92rem; }
 .ko-you { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--green-soft); font-size: 1.15rem; }
 .ko-you small { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -515,6 +551,18 @@ button.km .kp { width: 100%; }
 .paylist li.tocheck { background: var(--flag-soft); margin: 0 -8px; padding: 8px; border-radius: 10px; }
 .mypay { margin-top: 12px; }
 .mypay, .mypay * { box-sizing: border-box; } /* inside the folded panel the boxes would otherwise run off the right edge */
+.payto { display: grid; gap: 2px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--green-soft); }
+.payto b { font-size: 1.1rem; letter-spacing: 0.02em; }
+.payto small { color: var(--muted); }
+/* A fee's parts on Payments (the club page's .halves, kept in step) */
+.halves { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.halves li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.halves li span { font-weight: 600; }
+.halves li small { color: var(--muted); }
+.halves li span small { display: block; font-weight: 400; } /* "4 of 6 months" under the name */
+.halves li b { font-size: 1.15rem; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.three input { text-transform: uppercase; }
 .flash.tocheck-note { background: var(--flag-soft); font-weight: 500; }
 .mypay .hint { font-size: 0.88rem; }
 /* A panel folded away behind its heading, with a Show / Hide button (Your payments on the tour; the club page's is the same) */
@@ -567,8 +615,11 @@ nav.tabs svg { width: 28px; height: 28px; }
       <div class="avatar" id="avatar" aria-hidden="true" hidden></div>
       <a class="edit" id="edit" href="./#me" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit</a>
     </div>
-    <h1 id="name">AGA Golf</h1>
-    <p class="hcp" id="hcp"></p>
+    <div class="me-id">
+      <div class="ring" id="ring" hidden><svg viewBox="0 0 72 72" aria-hidden="true"><circle class="track" cx="36" cy="36" r="32" pathLength="100"/><circle class="fill" id="ringFill" cx="36" cy="36" r="32" pathLength="100"/></svg>
+        <b id="hcpNum"></b><small>Handicap Index</small></div>
+      <div class="me-name"><h1 id="name">AGA Golf</h1><p class="hcp" id="hcp" hidden></p></div>
+    </div>
     </div>
   </header>
   <main id="view"><p class="loading">Loading…</p></main>
@@ -651,16 +702,6 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (g.status === "open") return '<span class="pill ask">Not answered</span>';
     return '<span class="pill">Bookings closed</span>';
   }
-  function eventCard(g, today) {
-    const when = [shortDate(g.playDate), fmtTime(g.teeTime)].filter(Boolean).join(" · ");
-    return `<a class="card" href="#event=${g.id}"><div class="l"><b>${esc(g.course)}</b><small>${esc(when)}</small>${g.name ? `<small>${esc(g.name)}</small>` : ""}</div>
-      <div class="r">${answerPill(g, today)}</div></a>`;
-  }
-  function roundCard(r) {
-    const who = r.winners.length ? `<small>${r.winners.length > 1 ? "Winners" : "Winner"}</small>${esc(listText(r.winners))}` : "<small>No results yet</small>";
-    return `<a class="card" href="#round=${r.id}"><div class="l"><b>${esc(r.course)}</b><small>${esc(shortDate(r.playDate))}</small></div>
-      <div class="r winners">${who}</div></a>`;
-  }
   const section = (title, allHref, body) =>
     `<div class="sec-h"><h2>${title}</h2><a href="${allHref}">View all</a></div>${body}`;
   // Events still to come: not played yet, and the round not closed for everyone
@@ -686,6 +727,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   // tags is HTML after the heading (an event's Major and Knockout tags).
   function setHead(title, sub, tags) {
     document.getElementById("homeHead").hidden = !!title;
+    document.querySelector("header.me").classList.toggle("hero", !title); // Home: the fairway picture
+    view.classList.toggle("home", !title);
     document.getElementById("pageHead").hidden = !title;
     document.getElementById("pageTitle").innerHTML = esc(title || "") + (tags || "");
     const s = document.getElementById("pageSub");
@@ -716,7 +759,16 @@ nav.tabs svg { width: 28px; height: 28px; }
     avatar.textContent = initials(me.name);
     avatar.hidden = false;
     document.getElementById("name").textContent = me.name;
-    document.getElementById("hcp").innerHTML = me.handicapIndex ? `Handicap Index <b>${esc(me.handicapIndex)}</b>` : "No Handicap Index yet";
+    // The Handicap Index in a ring (the owner's design, December 2026): the ring fills as the index comes down, from
+    // empty at 54 (the highest index) to full at 0 and for a plus handicap
+    const idx = me.handicapIndex ? String(me.handicapIndex) : "";
+    document.getElementById("ring").hidden = !idx;
+    document.getElementById("hcpNum").textContent = idx;
+    const n = parseFloat(idx.replace("+", "-"));
+    document.getElementById("ringFill").style.strokeDasharray = `${idx ? Math.round(Math.max(0, Math.min(100, ((54 - Math.max(0, n)) / 54) * 100))) : 0} 100`;
+    const hcp = document.getElementById("hcp");
+    hcp.textContent = idx ? "" : "No Handicap Index yet";
+    hcp.hidden = !!idx;
     document.getElementById("edit").hidden = false;
   }
 
@@ -726,31 +778,58 @@ nav.tabs svg { width: 28px; height: 28px; }
     let { rounds } = await api("/rounds");
     if (!rounds.length) rounds = (await api("/rounds?year=" + (+today.slice(0, 4) - 1))).rounds;
     const upcoming = upcomingOf(games, today).filter((g) => g.status !== "cancelled").slice(0, HOME_EVENTS);
-    // Your knockout match this year, under the Match Play Knockouts button: who you play (nothing when it can't be found)
-    let koLine = "";
+    // This year's knockout: its name and players, and your match when you have one (v NAME), else a Knockout tag
+    let ko = { href: "#knockouts", sub: "None this year yet", pill: '<span class="pill tan">Knockout</span>' };
     try {
-      const ks = await api("/knockouts");
-      for (const k of ks.knockouts) {
+      const ks = (await api("/knockouts")).knockouts;
+      if (ks.length) ko.sub = `${ks[0].name} · ${plural(ks[0].players, "player")}`;
+      for (const k of ks) {
         const st = koStatus(await api("/knockouts/" + k.id));
-        if (st.opp) { koLine = `<a class="ko-home" href="#knockout=${k.id}"><small>Your knockout match</small>v <b>${esc(st.opp)}</b></a>`; break; }
+        if (st.opp) { ko = { href: `#knockout=${k.id}`, sub: `${k.name} · ${plural(k.players, "player")}`, pill: `<span class="pill ask">v ${esc(st.opp)}</span>` }; break; }
       }
-    } catch (e) { /* the button still works */ }
-    // The next golf tour (or the one on now), under the Golf Tour button: its name, dates and your answer
-    let tourLine = "";
-    try {
-      const { tours } = await api("/tours");
-      const next = tours.filter((t) => t.endDate >= today).pop();
-      if (next) tourLine = `<a class="ko-home tour-home" href="#tour=${next.id}"><small>${esc(next.name)}</small><span>${esc(tourWhen(next))}</span>${tourPill(next, today)}</a>`;
-    } catch (e) { /* the button still works */ }
+    } catch (e) { /* the card still opens the knockouts */ }
+    // The next golf tour (or the one on now): its name, who's joining, its dates and your answer
+    let tour = null;
+    try { tour = (await api("/tours")).tours.filter((t) => t.endDate >= today).pop() || null; } catch (e) { /* the card still opens the tour screen */ }
     draw("",
-      section("Events", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => eventCard(g, today)).join("")}</div>`
+      section("Next Event", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => homeEvent(g, today)).join("")}</div>`
         : '<p class="empty">No events coming up yet.</p>') +
-      section("Previous rounds", "#rounds", rounds.length ? `<div class="list">${rounds.slice(0, HOME_ROUNDS).map(roundCard).join("")}</div>`
+      section("Previous Rounds", "#rounds", rounds.length ? `<div class="list">${rounds.slice(0, HOME_ROUNDS).map(homeRound).join("")}</div>`
         : '<p class="empty">No previous rounds yet.</p>') +
-      // The knockouts and the golf tour: a picture each, side by side (the owner's pictures, December 2026: 360px WebP,
-      // about 20 KB each, in public/img/; a new picture needs a new file name, as browsers keep them for 30 days)
-      `<div class="tiles"><div><a class="tile" href="#knockouts"><img src="img/knockout.webp" width="360" height="360" alt="Match Play Knockouts" decoding="async"></a>${koLine}</div>` +
-      `<div><a class="tile" href="#tour"><img src="img/tour.webp" width="360" height="360" alt="Golf Tour" decoding="async"></a>${tourLine}</div></div>`);
+      // Tournaments: the match play knockout and the golf tour, a card each, side by side (the owner's design, December 2026)
+      `<div class="sec-h"><h2>Tournaments</h2></div><div class="tgrid">
+        <a class="hbox tbox" href="${ko.href}">${BRACKET_ICON}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>
+        <a class="hbox tbox" href="${tour ? "#tour=" + tour.id : "#tour"}">${TOUR_ICON}<b>${esc(tour ? tour.name : "Golf Tour")}</b>` +
+        (tour ? `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>`
+          : "<small>No tour coming up yet</small>") + `</a></div>` +
+      // Payments (December 2026, the owner asked): your AGA yearly fee, and the handicap fee for an AGA Handicap Member
+      `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>`);
+  }
+  // Home's cards (the owner's design, December 2026): the next event with your answer and a picture of a hole, the last
+  // previous round with its winners, and the tournaments
+  const HOLE_PIC = '<svg class="holepic" viewBox="0 0 76 56" aria-hidden="true"><path d="M9 49C1 42 7 31 18 27c10-4 15-14 25-19 11-6 24-3 27 6 3 10-6 16-15 20-9 4-13 10-20 16-8 6-19 6-26-1z" fill="#2F7D3B"/>' +
+    '<path d="M14 45c-5-5 0-12 8-15 9-3 13-12 22-17 9-5 19-2 21 5 2 7-5 12-12 15-8 3-12 9-18 14-7 5-16 4-21-2z" fill="#5DB04A"/><path d="M20 41c6-3 12-8 16-13M28 44c6-4 11-9 15-14M36 23c5-3 10-7 13-11" stroke="#6CC057" stroke-width="3" fill="none"/>' +
+    '<ellipse cx="56" cy="14" rx="8" ry="6" fill="#8ED46B"/><ellipse cx="40" cy="31" rx="5" ry="3" fill="#F3E6BE"/><ellipse cx="64" cy="24" rx="3.5" ry="2.4" fill="#F3E6BE"/><ellipse cx="22" cy="34" rx="3" ry="2" fill="#F3E6BE"/>' +
+    '<path d="M57 14V3" stroke="#FFFFFF" stroke-width="1.4"/><path d="M57 3h7l-2 2.2 2 2.2h-7z" fill="#F5C518"/></svg>';
+  const CAL_ICON = '<svg class="hico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg>';
+  const TROPHY = '<svg class="trophy" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0z" fill="#E2A300"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5A3.5 3.5 0 0 1 16.5 10" fill="none" stroke="#E2A300" stroke-width="1.8"/><path d="M10.5 13h3l.5 4h-4z" fill="#E2A300"/><rect x="7.5" y="17" width="9" height="3.5" rx="1" fill="#C98F00"/></svg>';
+  const BRACKET_ICON = '<svg class="tico" viewBox="0 0 28 28" fill="none" stroke="#B7862B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h5v6M3 20h5v-6M8 14h5"/><path d="M14 9h8v3a4 4 0 0 1-8 0z" fill="#E2A300" stroke="#B7862B"/><path d="M18 16v3M15.5 21h5"/></svg>';
+  const TOUR_ICON = '<svg class="tico" viewBox="0 0 28 28" aria-hidden="true"><ellipse cx="14" cy="23" rx="11" ry="3.6" fill="#5DB04A"/><path d="M11 23V4" stroke="#2F7D3B" stroke-width="2" stroke-linecap="round"/><path d="M11.8 4h10l-3 3.4 3 3.4h-10z" fill="#0C6B43"/></svg>';
+  // What the Payments button says you pay: the yearly fee for a full member, the handicap fee for a handicap member
+  const payWhat = (me) => {
+    const l = [me && me.membership === "full" ? "AGA yearly fee" : "", me && me.handicapMember ? "AGA Handicap fee" : ""].filter(Boolean);
+    return l.length ? "Your " + l.join(" and ") : "Your AGA fees";
+  };
+  const tourDays = (t) => { const f = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short" }); return t.startDate === t.endDate ? f(t.startDate) : `${f(t.startDate)} – ${f(t.endDate)}`; };
+  function homeEvent(g, today) {
+    const when = [shortDate(g.playDate), fmtTime(g.teeTime)].filter(Boolean).join(" · ");
+    return `<a class="hbox nev" href="#event=${g.id}"><div class="l"><b>${esc(g.course)}</b><small>${esc(when)}</small>${g.name ? `<small>${esc(g.name)}</small>` : ""}
+      <div class="hpill">${answerPill(g, today)}</div></div>${HOLE_PIC}</a>`;
+  }
+  function homeRound(r) {
+    const who = r.winners.length ? `${r.winners.length > 1 ? "Winners" : "Winner"}: ${esc(listText(r.winners))}` : "No results yet";
+    return `<a class="hbox" href="#round=${r.id}"><div class="l"><b>${esc(r.course)}</b><small>${esc(shortDate(r.playDate))}</small>
+      <span class="hwin">${r.winners.length ? TROPHY : ""}${who}</span></div>${CAL_ICON}</a>`;
   }
 
   // Coming Up (Events' View all): every event still to come, cancelled ones included, as the club page lists them
@@ -925,7 +1004,9 @@ nav.tabs svg { width: 28px; height: 28px; }
     flashMsg = "";
     // Organisers and the admin can edit the game (its own screen)
     const edit = isOrganiser() ? `<a class="btn ghost editgame" href="#manage=${g.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit game</a>` : "";
-    if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + players, when)) wireBooking(d);
+    // Your payments for this event (Money in, migration 0032), under your booking
+    const pay = d.myPayments && g.status !== "cancelled" ? payPanel(d, d.myPayments, "GAME", g.playDate, !!(d.mine && d.mine.answer === "yes")) : "";
+    if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players, when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); }
   }
 
   /* ---------- Previous Rounds (Previous rounds' View all): every event whose round is closed, a year at a time ---------- */
@@ -1488,63 +1569,124 @@ nav.tabs svg { width: 28px; height: 28px; }
   };
   // A payment a member added waits for an organiser to check it (confirmed false, migration 0031): marked To check, and
   // organisers get Confirm (ok). The club page's payLine(), kept in step.
-  const payItem = (x, del, ok) => `<li${x.confirmed === false ? ' class="tocheck"' : ""}><span><b>${money(x.amountCents)}</b>${x.confirmed === false ? ' <span class="pill ask">To check</span>' : ""}<small>${esc(shortDate(x.paidOn))}${x.note ? " · " + esc(x.note) : ""}</small></span>` +
+  const payItem = (x, del, ok) => `<li${x.confirmed === false ? ' class="tocheck"' : ""}><span><b>${money(x.amountCents)}</b>${x.confirmed === false ? ' <span class="pill ask">To check</span>' : ""}<small>${esc(shortDate(x.paidOn))}${refsText(x) ? " · " + esc(refsText(x)) : ""}${x.note ? " · " + esc(x.note) : ""}${x.split ? " · part of a larger payment" : ""}</small></span>` +
     (ok ? `<button type="button" class="btn small" data-pok="${x.id}">Confirm</button>` : "") +
-    (del ? `<button type="button" class="btn ghost small" data-pdel="${x.id}">Delete</button>` : "") + "</li>";
-  // Your payments, with Add a payment (December 2026, the owner asked): the member's own wait for an organiser to check
-  // them before they count, and they can delete one while it waits. The club page's tourMyMoneyHtml(), kept in step.
+    (del && !x.split ? `<button type="button" class="btn ghost small" data-pdel="${x.id}">Delete</button>` : "") + "</li>";
+  // Your payments on a tour (December 2026, the owner asked): the member's own wait for an organiser to check them before
+  // they count, and they can delete one while it waits. The club page's tourMyMoneyHtml(), kept in step.
   function tourMyMoney(d) {
     const a = d.myPayments;
     if (!a || !((d.mine && d.mine.answer !== "no") || a.payments.length)) return "";
-    const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}. Pay the organisers, then add your payment below.`
+    return '<div class="tgap"></div>' + payPanel(d, a, "TOUR", d.tour.startDate, !!d.mine);
+  }
+  const bankWord = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  const refDate = (d) => { const dt = dateOf(d); return bankWord(String(dt.getDate()).padStart(2, "0") + dt.toLocaleDateString("en-NZ", { month: "short" }) + String(dt.getFullYear()).slice(2)); };
+  // The references members are asked to use at their bank: their surname, GAME or TOUR, and the day (14MAR26)
+  const suggestRefs = (code, date) => ({ particulars: bankWord(String((meNow && meNow.name) || "").trim().split(/\s+/).pop()), code, reference: refDate(date) });
+  const refsText = (x) => [x.particulars, x.code, x.reference].filter(Boolean).join(" · ");
+  const refInputs = (pre, v) => '<div class="three">' + [["Part", "Particulars", "particulars"], ["Code", "Code", "code"], ["Ref", "Reference", "reference"]].map(([id, l, k]) =>
+    `<label class="af">${l}<input id="${pre}${id}" maxlength="12" autocomplete="off" autocapitalize="characters" value="${esc((v || {})[k] || "")}"></label>`).join("") + "</div>";
+  const refValues = (pre) => ({ particulars: document.getElementById(pre + "Part").value, code: document.getElementById(pre + "Code").value, reference: document.getElementById(pre + "Ref").value });
+  // Your payments on an event or a tour (Money in, migration 0032): Total, Total payments and Balance outstanding, your
+  // payments (the ones waiting for an organiser to check them with Delete), where to pay with the Particulars, Code and
+  // Reference to use, and Add a payment you've made (filled in with those). The club page's payPanelHtml(), kept in step.
+  // opts (the Payments screen's fees): id (added to the panel's and boxes' ids, for two panels on a screen), title,
+  // totalLabel, who checks payments, the reference to use, intro (HTML under the heading), and plain (a panel always
+  // open, not folded away)
+  function payPanel(d, a, code, date, canAdd, opts = {}) {
+    const p = opts.id || "", who = opts.who || "an organiser";
+    const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}.`
       : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : a.totalCents ? "Paid in full. Thanks!" : "";
-    const checking = a.checkingCents ? `<p class="hint">${money(a.checkingCents)} is waiting for an organiser to check it. It counts once they’ve confirmed it.</p>` : "";
-    const form = d.mine ? `<div class="aform payf mypay"><b>Add a payment you’ve made</b><div class="two"><label class="af">Amount (NZ$)<input id="myPayAmt" inputmode="decimal" autocomplete="off" placeholder="${a.balanceCents > 0 ? centsText(a.balanceCents) : "250"}"></label>` +
-      `<label class="af">Day paid<input id="myPayOn" type="date" value="${esc(d.today)}" max="${esc(d.today)}"></label></div>` +
-      `<label class="af">Note <small>Optional, for example Bank transfer</small><input id="myPayNote" maxlength="80" autocomplete="off"></label>` +
-      `<button type="button" class="btn" data-mysave="1">Add payment</button><p class="hint" style="margin:0">An organiser checks that it has arrived before it counts.</p><p class="err" id="myPayErr" hidden></p></div>` : "";
+    const checking = a.checkingCents ? `<p class="hint">${money(a.checkingCents)} is waiting for ${who} to check it. It counts once they’ve confirmed it.</p>` : "";
+    const s = { ...suggestRefs(code, date || d.today), ...(opts.reference ? { reference: opts.reference } : {}) }, refs = `Particulars <b>${esc(s.particulars)}</b>, Code <b>${esc(s.code)}</b>, Reference <b>${esc(s.reference)}</b>`;
+    const where = a.balanceCents > 0 ? (d.payTo ? `<div class="payto"><small>Pay into</small><b>${esc(d.payTo.name ? d.payTo.name + " " : "")}${esc(d.payTo.number)}</b><small>with ${refs}</small></div>`
+      : `<p class="hint">At your bank, use ${refs}, so the payment can be matched to you.</p>`) : "";
+    const form = canAdd ? `<div class="aform payf mypay"><b>Add a payment you’ve made</b><div class="two"><label class="af">Amount (NZ$)<input id="myPayAmt${p}" inputmode="decimal" autocomplete="off" placeholder="${a.balanceCents > 0 ? centsText(a.balanceCents) : "250"}"></label>` +
+      `<label class="af">Day paid<input id="myPayOn${p}" type="date" value="${esc(d.today)}" max="${esc(d.today)}"></label></div>` + refInputs("myPay" + p, s) +
+      `<label class="af">Note <small>Optional</small><input id="myPayNote${p}" maxlength="80" autocomplete="off"></label>` +
+      `<button type="button" class="btn" data-mysave="1">Add payment</button><p class="hint" style="margin:0">Particulars, Code and Reference as you typed them at your bank. ${who[0].toUpperCase() + who.slice(1)} checks that the payment has arrived before it counts.</p><p class="err" id="myPayErr${p}" hidden></p></div>` : "";
+    const body = (opts.intro || "") + payFacts(a, opts.totalLabel ? [opts.totalLabel, "Total payments"] : null) +
+      (a.payments.length ? `<ul class="paylist">${a.payments.map((x) => payItem(x, x.confirmed === false)).join("")}</ul>` : "") + `<div id="mpc${p}"></div>` +
+      (said ? `<p class="paysaid">${esc(said)}</p>` : "") + checking + where + form;
+    if (opts.plain) return `<section class="panel" id="myMoney${p}"><h2>${esc(opts.title || "Your payments")}</h2>${body}</section>`;
     // Folded away until the member opens it (the owner's choice, December 2026; the club page's is the same); it stays open
     // or shut as they left it when the screen is drawn again (myMoneyOpen, kept by wireMyMoney())
-    return `<div class="tgap"></div><details class="panel fold" id="myMoney"${myMoneyOpen ? " open" : ""}><summary><h2>Your payments</h2>${FOLD_BTN}</summary>${payFacts(a)}` +
-      (a.payments.length ? `<ul class="paylist">${a.payments.map((x) => payItem(x, x.confirmed === false)).join("")}</ul>` : "") + `<div id="mpc"></div>` +
-      (said ? `<p class="paysaid">${esc(said)}</p>` : "") + checking + form + "</details>";
+    return `<details class="panel fold" id="myMoney"${myMoneyOpen ? " open" : ""}><summary><h2>Your payments</h2>${FOLD_BTN}</summary>${body}</details>`;
   }
   let myMoneyOpen = false;
   const FOLD_BTN = '<span class="fold-btn"><span class="show">Show</span><span class="hide">Hide</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
   function wireMyMoney() { const el = document.getElementById("myMoney"); if (el) el.ontoggle = () => { myMoneyOpen = el.open; }; }
-  // Your payments' Add payment, and Delete for one of your own still waiting to be checked (asks first in the panel)
-  function wireMyPay(t, d) {
-    const box = document.getElementById("myMoney");
+  // Your payments' Add payment, and Delete for one of your own still waiting to be checked (asks first in the panel).
+  // An event's or tour's: base is its address (/games/12), sending to base/me/payments and deleting base/payments/ID.
+  // o (the Payments screen's fees): id (the panel's), post (where to send), del (where to delete, the id added), extra
+  // (more to send: the year) and who checks payments.
+  function wireMyPay(base, d, o = {}) {
+    const p = o.id || "", box = document.getElementById("myMoney" + p);
     if (!box) return;
+    const post = o.post || `${base}/me/payments`, del = o.del || `${base}/payments/`, who = o.who || "An organiser";
     const again = (msg, bad) => { keepY = window.scrollY; if (msg) toast(msg, bad); router(); };
     const busy = (on) => box.querySelectorAll("button, input").forEach((el) => { el.disabled = on; });
     box.onclick = async (e) => {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
       if (b.dataset.mysave) {
-        const amount = document.getElementById("myPayAmt").value.trim(), err = document.getElementById("myPayErr");
+        const amount = document.getElementById("myPayAmt" + p).value.trim(), err = document.getElementById("myPayErr" + p);
         const show = (m) => { err.textContent = m; err.hidden = false; };
         if (!amount) return show("Enter the amount you paid, for example 250 or 250.50.");
         busy(true);
         try {
-          const r = await api(`/tours/${t.id}/me/payments`, "POST", { amount, paidOn: document.getElementById("myPayOn").value, note: document.getElementById("myPayNote").value });
-          const last = r.myPayments.payments.reduce((m, x) => (x.id > m.id ? x : m), { id: 0 });
-          again(last.confirmed ? `${money(last.amountCents)} added.` : `Thanks, ${money(last.amountCents)} added. An organiser will check it has arrived.`);
+          await api(post, "POST", { amount, paidOn: document.getElementById("myPayOn" + p).value, note: document.getElementById("myPayNote" + p).value, ...refValues("myPay" + p), ...(o.extra || {}) });
+          again(isOrganiser() ? "Payment added." : `Thanks, your payment is added. ${who} will check it has arrived.`);
         } catch (x) { busy(false); show(x.message); }
         return;
       }
       if (b.dataset.pdel) {
-        const pid = +b.dataset.pdel, pay = d.myPayments.payments.find((x) => x.id === pid), c = document.getElementById("mpc");
+        const pid = +b.dataset.pdel, pay = d.myPayments.payments.find((x) => x.id === pid), c = document.getElementById("mpc" + p);
         c.innerHTML = `<div class="confirm"><p>Delete your payment of ${esc(money(pay.amountCents))}? Do this if you added it by mistake.</p>` +
           '<div class="seg"><button type="button" class="btn" data-myes="1">Delete the payment</button><button type="button" class="btn ghost" data-mno="1">Not now</button></div></div>';
         c.querySelector("[data-mno]").onclick = (ev) => { ev.stopPropagation(); c.innerHTML = ""; };
         c.querySelector("[data-myes]").onclick = async (ev) => {
           ev.stopPropagation();
           busy(true);
-          try { await api(`/tours/${t.id}/payments/${pid}`, "DELETE"); again("Payment deleted."); } catch (y) { again(y.message, true); }
+          try { await api(del + pid, "DELETE"); again("Payment deleted."); } catch (y) { again(y.message, true); }
         };
       }
     };
+  }
+
+  /* ---------- Payments (December 2026, the owner asked): your AGA yearly fee and AGA Handicap fee ---------- */
+  // Home's Payments button opens it (#payments, #payments=YYYY for another year). Each fee you pay (or have a payment
+  // for) in a panel: the year's fee and its parts (the yearly fee's two halves, the handicap fee's one; pro rata for
+  // someone who started during the year), what's due so far, your payments, where to pay (Particulars your surname, Code
+  // FEE or HCP, Reference the year) and Add a payment you've made, which waits for the admin to check it. The club
+  // page's feePanelHtml() on My details, kept in step.
+  const FEE_PANEL = {
+    fee: { title: "AGA yearly fee", code: "FEE", how: "paid in two halves", started: "You joined on", after: "You joined after it", ended: "Your full membership ended on", path: "fee", id: "Fee" },
+    handicap: { title: "AGA Handicap fee", code: "HCP", how: "one payment for the year", started: "You became an AGA Handicap Member on", after: "You started after it", ended: "You resigned as an AGA Handicap Member on", path: "handicap", id: "Hcp" }
+  };
+  const feeShown = (f) => f.myPayments.payments.length || (f.applies && f.amountCents !== null);
+  function feePanel(f) {
+    const a = f.myPayments, y = f.year, k = FEE_PANEL[f.kind];
+    const started = f.startOn && f.startOn.startsWith(String(y)) ? ` ${f.startOn === f.joinedOn ? "You joined on" : k.started} ${shortDate(f.startOn)}, so you pay for the months from then.` : "";
+    const intro = f.amountCents === null ? `<p class="hint">The fee for ${y} hasn’t been set yet.</p>` : !f.applies ? (f.endOn ? `<p class="hint" style="margin-top:0">${esc(`${k.ended} ${shortDate(f.endOn)}, so there’s nothing to pay for ${y}.`)}</p>` : "")
+      : `<p class="hint" style="margin-top:0">The ${y} fee is ${esc(money(f.amountCents))}, ${k.how}.${esc(started)}</p><ul class="halves">${a.halves.map((h) =>
+        `<li><span>${esc(h.name)}${h.months && h.months < h.of ? ` <small>${h.months} of ${h.of} months</small>` : ""}</span><b>${h.months ? esc(money(h.cents)) : "Nothing to pay"}</b>` +
+        `<small>${h.months ? (h.due ? "Due since " : "Due ") + esc(shortDate(h.dueOn)) : k.after}</small></li>`).join("")}</ul>`;
+    return payPanel(f, a, k.code, null, f.applies && f.amountCents !== null, { id: k.id, plain: true, title: `${k.title} ${y}`, totalLabel: "For the year",
+      who: "the admin", reference: String(y), intro });
+  }
+  async function showPayments(draw, y) {
+    const q = /^\d{4}$/.test(y || "") ? "?year=" + y : "";
+    const fees = await Promise.all(["fee", "handicap"].map((path) => api(`/me/${path}${q}`)));
+    const year = fees[0].year, years = new Set([...fees[0].years, ...fees[1].years]), shown = fees.filter(feeShown);
+    const nav = years.has(year - 1) || years.has(year + 1) ? `<div class="yearnav">${years.has(year - 1) ? `<a class="btn ghost" href="#payments=${year - 1}">‹ ${year - 1}</a>` : "<span></span>"}` +
+      (years.has(year + 1) ? `<a class="btn ghost" href="#payments=${year + 1}">${year + 1} ›</a>` : "") + "</div>" : "";
+    if (!draw("Payments", (shown.length ? shown.map(feePanel).join('<div class="tgap"></div>')
+      : `<section class="panel"><p style="margin:0">You have no AGA fees to pay for ${year}.</p><p class="hint">Full members pay the AGA yearly fee, and AGA Handicap Members the handicap fee, once the admin has set them for the year. Pay for an event or a tour on its own screen.</p></section>`) + nav, String(year))) return;
+    for (const f of shown) {
+      const k = FEE_PANEL[f.kind];
+      wireMyPay("", f, { id: k.id, post: `/me/${k.path}/payments`, del: `/me/${k.path}/payments/`, extra: { year }, who: "The admin" });
+    }
   }
   const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>';
   const EDIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
@@ -1582,7 +1724,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       '<div class="tgap"></div>' + tourTeams(d) + '<div class="tgap"></div>' + tourPlayers(d) + '<a class="big-btn tours-all" href="#tours">All tours</a>';
     if (!draw(t.name, body, tourWhen(t))) return;
     wireMyMoney();
-    wireMyPay(t, d);
+    wireMyPay("/tours/" + t.id, d);
     const box = document.getElementById("tbook");
     if (!box) return;
     const send = async (b, msg) => {
@@ -1851,7 +1993,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const list = p.players.slice().sort((a, b) => (b.checkingCents ? 1 : 0) - (a.checkingCents ? 1 : 0) || (a.balanceCents > 0 ? 0 : 1) - (b.balanceCents > 0 ? 0 : 1) || a.name.localeCompare(b.name));
     const form = (x) => `<div class="aform payf"><div class="two"><label class="af">Amount (NZ$)<input id="payAmt" inputmode="decimal" autocomplete="off" placeholder="${x.balanceCents > 0 ? centsText(x.balanceCents) : "250"}"></label>` +
       `<label class="af">Day paid<input id="payOn" type="date" value="${esc(d.today)}"></label></div>` +
-      `<label class="af">Note <small>Optional, for example Bank transfer</small><input id="payNote" maxlength="80" autocomplete="off"></label>` +
+      refInputs("pay") + `<label class="af">Note <small>Optional, for example Bank transfer</small><input id="payNote" maxlength="80" autocomplete="off"></label>` +
       `<div class="seg"><button type="button" class="btn" data-psave="${x.memberId}">Save payment</button><button type="button" class="btn ghost" data-pcancel="1">Cancel</button></div>` +
       `<p class="err" id="payErr" hidden></p></div>`;
     const card = (x) => `<div class="paycard${x.balanceCents > 0 ? "" : " done"}" id="pay${x.memberId}"><div class="tphead"><b>${esc(x.name)}</b>` +
@@ -1864,7 +2006,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const html = `<section class="panel"><h2>The tour</h2>${payFacts(p)}<p class="hint" style="margin:0">${joining ? `${full} of ${plural(joining, "player")} joining ${full === 1 ? "has" : "have"} paid in full.` : "Nobody is joining yet."}
         ${t.costCents ? `Each player’s total is the tour’s cost, ${money(t.costCents)}.` : "Set the tour’s cost under Edit tour to give each player a total."} Members see only their own.</p></section>
       ${p.toCheck ? `<p class="flash tocheck-note" role="status">${plural(p.toCheck, "payment")} added by members ${p.toCheck === 1 ? "is" : "are"} waiting for you to check (${money(p.checkingCents)}). Confirm each once you’ve seen it arrive; delete one that never arrived.</p>` : ""}
-      <h2 class="tph">Each player</h2><p class="hint tphint">To check first, then still to pay. Players pay the organisers directly; record each payment here, or confirm the ones members add.</p>
+      <h2 class="tph">Each player</h2><p class="hint tphint">To check first, then still to pay. Players pay into the club’s bank account; record each payment here, or confirm the ones members add.</p>
       <div class="paycards">${list.map(card).join("") || '<p class="empty">Nobody is joining yet.</p>'}</div>`;
     if (!draw("Payments", html, t.name)) return;
     if (payOpen) { const el = document.getElementById("payAmt"); if (el) el.focus({ preventScroll: true }); }
@@ -1887,7 +2029,7 @@ nav.tabs svg { width: 28px; height: 28px; }
         if (!amount) return show("Enter the amount paid, for example 250 or 250.50.");
         view.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
         try {
-          const r = await api(`/tours/${t.id}/players/${mid}/payments`, "POST", { amount, paidOn: document.getElementById("payOn").value, note: document.getElementById("payNote").value });
+          const r = await api(`/tours/${t.id}/players/${mid}/payments`, "POST", { amount, paidOn: document.getElementById("payOn").value, note: document.getElementById("payNote").value, ...refValues("pay") });
           const a = r.payments.players.find((x) => x.memberId === mid), paid = a.payments.reduce((m, x) => (x.id > m.id ? x : m), { id: 0 });
           payOpen = 0;
           again(`${money(paid.amountCents)} from ${nameOf(mid)} recorded.` + (a.balanceCents > 0 ? ` Still to pay: ${money(a.balanceCents)}.` : a.balanceCents < 0 ? ` ${money(-a.balanceCents)} is owed back.` : " Paid in full."));
@@ -2124,9 +2266,9 @@ nav.tabs svg { width: 28px; height: 28px; }
   // backTo is where a screen's back link goes: Coming Up when the event was opened from there, else Home.
   const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
     leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
-    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay };
+    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments };
   const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
-    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments" };
+    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments" };
   // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
   // The tab bar is Home, Play and Leaderboard (the owner's choice, December 2026: no Tour tab); the tour's screens,
   // reached from Home's Golf Tour button and Coming Up, are under Home
