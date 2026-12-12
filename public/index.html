@@ -465,6 +465,14 @@ fieldset.lock:disabled { opacity: 0.7; }
 .payto { display: grid; gap: 2px; margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--green-soft, #E1EFE6); }
 .payto b { font-size: 1.1rem; letter-spacing: 0.02em; }
 .payto small { color: var(--muted); }
+/* Your AGA yearly fee (migration 0033): its two halves, each with its amount and when it's due */
+.halves { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.halves li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.halves li span { font-weight: 600; }
+.halves li small { color: var(--muted); }
+.halves li b { font-size: 1.15rem; }
+.feenav { display: flex; gap: 16px; margin: 0 0 10px; }
+.feenav a { font-weight: 600; }
 .payform.refs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .payform.refs input { text-transform: uppercase; }
 .fintabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
@@ -480,6 +488,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 .finline label { display: grid; gap: 4px; font-weight: 600; }
 .finrep td, .finrep th { white-space: nowrap; }
 .finrep tr.sum td { border-top: 2px solid var(--line); }
+.feerep th, .feerep td:first-child { white-space: normal; } /* the yearly fees: four columns fit a phone once the headings and notes wrap */
 /* The teams board (organisers): Blue, Red and Not in a team, in the groups board's green; the phone app's .tboard, kept in step */
 .tboard { margin-bottom: 14px; padding: 14px; border-radius: 14px; background: var(--banner); color: #FFFFFF;
   background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0 30px, rgba(255, 255, 255, 0) 30px 60px); }
@@ -689,6 +698,7 @@ fieldset.lock:disabled { opacity: 0.7; }
   const centsText = (c) => (c ? (c % 100 ? (c / 100).toFixed(2) : String(c / 100)) : "");
   const money = (c) => "NZ$" + (centsText(c) || "0");
   const dateOf = (d) => new Date(d + "T12:00:00");
+  const todayText = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date()); // YYYY-MM-DD in New Zealand
   function longDate(d) {
     const dt = dateOf(d), opts = { weekday: "long", day: "numeric", month: "long" };
     if (dt.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
@@ -973,10 +983,12 @@ fieldset.lock:disabled { opacity: 0.7; }
       if ((m = h.match(/^finevent=(\d+)$/))) return await showFinEvents(null, +m[1]);
       if ((m = h.match(/^fintours?(?:=(\d+))?$/))) return await showFinTours(m[1] ? +m[1] : null);
       if (h === "finbank") return await showFinBank();
+      if ((m = h.match(/^finfees(?:=(\d{4}))?$/))) return await showFinFees(m[1] ? +m[1] : null);
+      if ((m = h.match(/^finhcp(?:=(\d{4}))?$/))) return await showFinFees(m[1] ? +m[1] : null, "handicap");
       if (h === "members") return await showMembers();
       if ((m = h.match(/^member=(\d+)$/))) return await showMember(+m[1]);
       if (h === "handicaps") return await showHandicaps();
-      if (h === "me") return showMe();
+      if ((m = h.match(/^me(?:=(\d{4}))?$/))) return await showMe(m[1] ? +m[1] : null); // #me=2027: that year's yearly fee
       return await showGames();
     } catch (e) {
       if (e.stale) return; // another screen is on its way
@@ -2786,7 +2798,7 @@ fieldset.lock:disabled { opacity: 0.7; }
   // organisers recorded, and the Balance outstanding the difference (below 0: owed back to them). The phone app's
   // tourMoney(), kept in step.
   const balanceFact = (c) => (c < 0 ? ["Owed back", money(-c)] : ["Balance outstanding", money(c)]);
-  const moneyFacts = (a) => `<div class="facts">${[["Total", money(a.totalCents)], ["Total payments", money(a.paidCents)], balanceFact(a.balanceCents)]
+  const moneyFacts = (a, total = "Total") => `<div class="facts">${[[total, money(a.totalCents)], ["Total payments", money(a.paidCents)], balanceFact(a.balanceCents)]
     .map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join("")}</div>`;
   // A payment a member added waits for an organiser to check it (confirmed false, migration 0031): marked To check, and
   // organisers get Confirm. del: a Delete button; ok: a Confirm button.
@@ -2812,28 +2824,34 @@ fieldset.lock:disabled { opacity: 0.7; }
   const refsText = (x) => [x.particulars, x.code, x.reference].filter(Boolean).join(" · ");
   const refFields = (v, ph) => `<div class="payform refs">${[["particulars", "Particulars"], ["code", "Code"], ["reference", "Reference"]].map(([k, l]) =>
     `<label>${l}<input name="${k}" maxlength="12" value="${esc(v[k] || "")}" placeholder="${esc((ph || {})[k] || "")}" autocomplete="off" autocapitalize="characters"></label>`).join("")}</div>`;
-  function payPanelHtml(d, a, code, date, canAdd) {
+  // opts (the yearly and handicap fees'): title, totalLabel, who checks payments, the reference to use, intro (HTML under the
+  // heading), hidden (HTML in the form) and id (added to the panel's and form's ids, for a second panel on the page)
+  function payPanelHtml(d, a, code, date, canAdd, opts = {}) {
+    const who = opts.who || "an organiser";
     const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}.`
       : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : a.totalCents ? "Paid in full. Thanks!" : "";
-    const checking = a.checkingCents ? `<p class="hint">${money(a.checkingCents)} is waiting for an organiser to check it. It counts once they’ve confirmed it.</p>` : "";
-    const s = suggestRefs(code, date), refs = `Particulars <b>${esc(s.particulars)}</b>, Code <b>${esc(s.code)}</b>, Reference <b>${esc(s.reference)}</b>`;
+    const checking = a.checkingCents ? `<p class="hint">${money(a.checkingCents)} is waiting for ${who} to check it. It counts once they’ve confirmed it.</p>` : "";
+    const s = { ...suggestRefs(code, date || d.today), ...(opts.reference ? { reference: opts.reference } : {}) }, refs = `Particulars <b>${esc(s.particulars)}</b>, Code <b>${esc(s.code)}</b>, Reference <b>${esc(s.reference)}</b>`;
     const where = a.balanceCents > 0 ? (d.payTo ? `<div class="payto"><small>Pay into</small><b>${esc(d.payTo.name ? d.payTo.name + " " : "")}${esc(d.payTo.number)}</b><small>with ${refs}</small></div>`
       : `<p class="hint">At your bank, use ${refs}, so the payment can be matched to you.</p>`) : "";
-    const form = canAdd ? `<form class="form mypay" id="myPayForm" data-keep><h4>Add a payment you’ve made</h4>
+    const box = "myMoney" + (opts.id || ""), isOpen = opts.id ? !!foldOpen[box] : myMoneyOpen;
+    const form = canAdd ? `<form class="form mypay" id="myPayForm${opts.id || ""}" data-keep><h4>Add a payment you’ve made</h4>
       <div class="payform"><label>Amount (NZ$)<input name="amount" inputmode="decimal" placeholder="${a.balanceCents > 0 ? centsText(a.balanceCents) : "250"}" autocomplete="off"></label>
         <label>Day paid<input name="paidOn" type="date" value="${esc(d.today)}" max="${esc(d.today)}"></label></div>
       ${refFields(s)}
       <label>Note<input name="note" maxlength="80" placeholder="Optional"></label>${errP}
       <div class="actions"><button type="submit" class="btn btn-primary">Add payment</button></div>
-      <p class="hint">Particulars, Code and Reference as you typed them at your bank. An organiser checks that the payment has arrived before it counts.</p></form>` : "";
+      <p class="hint">Particulars, Code and Reference as you typed them at your bank. ${who[0].toUpperCase() + who.slice(1)} checks that the payment has arrived before it counts.</p>${opts.hidden || ""}</form>` : "";
     // Folded away until the member opens it (the owner's choice, December 2026); it stays open or shut as they left it
     // when the page is drawn again (myMoneyOpen, kept by wireMyMoney())
-    return `<details class="panel fold" id="myMoney"${myMoneyOpen ? " open" : ""}><summary><h3>Your payments</h3>${FOLD_BTN}</summary>${moneyFacts(a)}
+    return `<details class="panel fold" id="${box}"${isOpen ? " open" : ""}><summary><h3>${esc(opts.title || "Your payments")}</h3>${FOLD_BTN}</summary>${opts.intro || ""}${moneyFacts(a, opts.totalLabel)}
       ${a.payments.length ? `<ul class="mlist tlist paylist">${a.payments.map((x) => payLine(x, x.confirmed === false)).join("")}</ul>` : ""}${said ? `<p class="owe">${esc(said)}</p>` : ""}${checking}${where}${form}</details>`;
   }
-  let myMoneyOpen = false;
+  let myMoneyOpen = false; const foldOpen = {}; // the second panels' (by id)
   const FOLD_BTN = '<span class="fold-btn"><span class="show">Show</span><span class="hide">Hide</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
-  function wireMyMoney() { const el = document.getElementById("myMoney"); if (el) el.ontoggle = () => { myMoneyOpen = el.open; }; }
+  function wireMyMoney() {
+    for (const el of document.querySelectorAll('details[id^="myMoney"]')) el.ontoggle = () => { if (el.id === "myMoney") myMoneyOpen = el.open; else foldOpen[el.id] = el.open; };
+  }
   function tourMoneyHtml(d) {
     const p = d.payments;
     if (!p) return "";
@@ -3060,9 +3078,10 @@ fieldset.lock:disabled { opacity: 0.7; }
   /* ---------- Finance (the admin only): Money in, reports and the club's bank account (migration 0032) ---------- */
   // What a payment is for: the server's PAY_KINDS, kept in step
   const PAY_KIND_NAME = { game: "Monthly Game", tour: "Tour", fee: "AGA Yearly Fee", shirts: "Shirts", handicap: "AGA Handicap", other: "Other" };
+  const FEE_KINDS = ["fee", "handicap"]; // the parts that say which year they pay for
   // The financial year runs from 1 April: 2026 is 1 April 2026 to 31 March 2027, shown as 2026/27
   const fyName = (y) => `${y}/${String(y + 1).slice(2)}`;
-  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
+  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finfees", "Yearly fees", "fees"], ["finhcp", "Handicap fees", "hcp"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
   const finHead = (cur) => `<div class="head-row"><h2 class="section-h">Finance</h2></div>${finTabs(cur)}`;
   // A CSV file to download (opens in Excel), for the treasurer or the club's accountant
@@ -3119,12 +3138,16 @@ fieldset.lock:disabled { opacity: 0.7; }
     const gameOpts = d.games.slice();
     if (x.gameId && !gameOpts.some((g) => g.id === x.gameId)) gameOpts.unshift({ id: x.gameId, name: x.what || "Event", playDate: "" });
     const tourOpts = d.tours.slice();
+    // A yearly fee or handicap part's year (migrations 0033 and 0034): this year to start with, and the years either side
+    const thisYear = +todayText().slice(0, 4), feeYear = x.feeYear || thisYear;
+    const feeYears = [...new Set([thisYear - 1, thisYear, thisYear + 1, feeYear])].sort();
     return `<div class="finline" data-line="${i}">
       <label>For<select data-fk>${Object.entries(PAY_KIND_NAME).map(([k, l]) => `<option value="${k}"${k === kind ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label${kind === "game" ? "" : " hidden"} data-for="game">Event<select data-fg><option value="">Choose…</option>${gameOpts.map((g) =>
         `<option value="${g.id}"${g.id === x.gameId ? " selected" : ""}>${esc((g.playDate ? shortDay(g.playDate) + " · " : "") + (g.name || "Event"))}${g.status === "cancelled" ? " (cancelled)" : ""}</option>`).join("")}</select></label>
       <label${kind === "tour" ? "" : " hidden"} data-for="tour">Tour<select data-ft><option value="">Choose…</option>${tourOpts.map((t) =>
         `<option value="${t.id}"${t.id === x.tourId ? " selected" : ""}>${esc(t.name)} (${esc(t.startDate.slice(0, 4))})</option>`).join("")}</select></label>
+      <label${FEE_KINDS.includes(kind) ? "" : " hidden"} data-for="fee">Year<select data-fy>${feeYears.map((fy) => `<option value="${fy}"${fy === feeYear ? " selected" : ""}>${fy}</option>`).join("")}</select></label>
       <label>Amount (NZ$)<input data-fa inputmode="decimal" autocomplete="off" value="${x.amountCents ? esc(centsText(x.amountCents)) : ""}" placeholder="All of it"></label>
       <input type="hidden" data-fguest value="${x.guestId || ""}">
       <button type="button" class="btn small" data-frm="${i}" aria-label="Remove this part">Remove</button></div>`;
@@ -3155,6 +3178,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         const line = e.target.closest(".finline");
         line.querySelector('[data-for="game"]').hidden = e.target.value !== "game";
         line.querySelector('[data-for="tour"]').hidden = e.target.value !== "tour";
+        line.querySelector('[data-for="fee"]').hidden = !FEE_KINDS.includes(e.target.value);
       }
     });
     form.addEventListener("click", (e) => {
@@ -3169,7 +3193,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       const items = parts.map((el) => {
         const kind = el.querySelector("[data-fk]").value, amount = el.querySelector("[data-fa]").value.trim();
         return { kind, amount: amount || (parts.length === 1 ? v.amount : ""), gameId: kind === "game" ? +el.querySelector("[data-fg]").value || null : null,
-          tourId: kind === "tour" ? +el.querySelector("[data-ft]").value || null : null, guestId: kind === "game" ? +el.querySelector("[data-fguest]").value || null : null };
+          tourId: kind === "tour" ? +el.querySelector("[data-ft]").value || null : null, feeYear: FEE_KINDS.includes(kind) ? +el.querySelector("[data-fy]").value : null, guestId: kind === "game" ? +el.querySelector("[data-fguest]").value || null : null };
       });
       if (items.some((i) => i.kind === "game" && !i.gameId)) throw new Error("Choose the event each Monthly Game part is for.");
       if (items.some((i) => i.kind === "tour" && !i.tourId)) throw new Error("Choose the tour each Tour part is for.");
@@ -3238,6 +3262,57 @@ fieldset.lock:disabled { opacity: 0.7; }
     document.getElementById("finTour").onchange = (e) => { if (e.target.value) go("fintour=" + e.target.value); };
   }
   // The club's bank account, shown to members on events and tours so they know where to pay
+  // Yearly fees (migration 0033) and Handicap fees (migration 0034): the fee for a calendar year, which the admin sets,
+  // and the outstanding fees report: everyone who pays it with Amount Due (the fee for the whole year, pro rata for
+  // someone who started during it, so a year still to come shows what will be owed; a part not due yet is noted under
+  // the name), Amount Paid (confirmed) and Total Outstanding.
+  const FEE_SCREENS = {
+    fee: { route: "finfees", api: "fees", tab: "fees", label: "Yearly fee", report: "Outstanding AGA Membership fees", file: "AGA yearly fees", started: "Joined",
+      none: "No full members owe a fee for this year.",
+      about: "Full members pay it in two halves, due on 1 January and 1 July. Someone who joins during a half pays for the months left in it, the month they join included, to the nearest dollar. Set each member’s joining date on their page under Members.",
+ended: "Full membership ended" },
+    handicap: { route: "finhcp", api: "handicap", tab: "hcp", label: "AGA Handicap fee", report: "Outstanding AGA Handicap fees", file: "AGA Handicap fees", started: "From",
+      none: "No AGA Handicap Members owe a fee for this year.",
+      about: "AGA Handicap Members pay it once a year, due on 1 January. Someone who becomes one during the year pays for the months left, the month they start included, to the nearest dollar. Tick AGA Handicap Member, and the day they started, on each member’s page under Members.",
+ended: "Resigned" }
+  };
+  // What isn't due yet: "Not due until 1 Jan 2027" when nothing is, else each part still to come
+  const notDue = (r) => {
+    const parts = r.halves.filter((h) => h.months), later = parts.filter((h) => !h.due);
+    return later.length && later.length === parts.length ? [`Not due until ${shortDay(later[0].dueOn)}`] : later.map((h) => `${money(h.cents)} not due until ${shortDay(h.dueOn)}`);
+  };
+  async function showFinFees(year, kind = "fee") {
+    if (!isAdmin()) return go("games");
+    const k = FEE_SCREENS[kind];
+    const d = await api("GET", `/finance/${k.api}` + (year ? "?year=" + year : ""));
+    const y = d.year, rows = d.rows;
+    const notes = (r) => [r.membership !== "full" && kind === "fee" ? MEMBERSHIP_NAME[r.membership] : "",
+      r.startOn.startsWith(String(y)) && r.yearCents ? `${k.started} ${shortDay(r.startOn)}: ${money(r.yearCents)} for the year` : "",
+      r.endOn && r.endOn.startsWith(String(y)) ? `${k.ended} ${shortDay(r.endOn)}` : "",
+      ...notDue(r),
+      r.checkingCents ? `${money(r.checkingCents)} to check` : "", r.aheadCents ? `${money(r.aheadCents)} paid ahead` : ""].filter(Boolean);
+    const table = rows.length ? `<div class="scroll"><table class="lb finrep feerep"><thead><tr><th>Name</th><th class="n">Amount Due</th><th class="n">Amount Paid</th><th class="n">Total Outstanding</th></tr></thead><tbody>` +
+      rows.map((r) => `<tr><td><b>${esc(r.name)}</b>${notes(r).map((n) => `<small class="tp-note">${esc(n)}</small>`).join("")}</td><td class="n">${money(r.dueCents)}</td>` +
+        `<td class="n">${money(r.paidCents)}</td><td class="n">${r.outstandingCents ? money(r.outstandingCents) : r.dueCents ? '<span class="pill yes">Paid</span>' : "–"}</td></tr>`).join("") +
+      `<tr class="sum"><td><b>Total</b></td><td class="n"><b>${money(d.totals.dueCents)}</b></td><td class="n"><b>${money(d.totals.paidCents)}</b></td><td class="n"><b>${money(d.totals.outstandingCents)}</b></td></tr></tbody></table></div>` +
+      csvLink(`${k.file} ${y}.csv`, ["Name", k.started === "Joined" ? "Joined" : "Handicap member from", k.ended, "Amount Due", "Due so far", "Amount Paid", "Total Outstanding", "To check"],
+        rows.map((r) => [r.name, r.startOn, r.endOn, csvMoney(r.dueCents), csvMoney(r.dueSoFarCents), csvMoney(r.paidCents), csvMoney(r.outstandingCents), csvMoney(r.checkingCents)]))
+      : `<p class="empty">${d.amountCents === null ? "Set the fee to see who owes it." : k.none}</p>`;
+    const set = d.years.filter((x) => x.year !== y).map((x) => `<a href="#${k.route}=${x.year}">${x.year}: ${esc(money(x.amountCents))}</a>`).join(" · ");
+    render(`${finHead(k.tab)}
+      <div class="finyear"><a class="btn small" href="#${k.route}=${y - 1}">‹ ${y - 1}</a><b>${y}</b><a class="btn small" href="#${k.route}=${y + 1}">${y + 1} ›</a></div>
+      <section class="panel"><h3>The ${y} ${kind === "fee" ? "fee" : k.label}</h3>
+        <p class="hint" style="margin-top:0">${k.about}</p>
+        <form class="form" id="finFeeForm"><div class="row2">${input(`${k.label} for ${y} (NZ$)`, "amount", d.amountCents === null ? "" : centsText(d.amountCents) || "0", `inputmode="decimal" autocomplete="off" placeholder="${kind === "fee" ? 250 : 120}"`, "Leave it empty for no fee this year.")}</div>
+          ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button></div></form>
+        ${set ? `<p class="hint">Other years: ${set}</p>` : ""}</section>
+      <section class="panel"><h3>${k.report} ${y}</h3>
+        <p class="hint" style="margin-top:0">Amount Due is the fee for the whole year (pro rata for someone who started during it); anything not due yet is noted under the name. Amount Paid counts confirmed payments for the ${y} fee; members’ own wait in Money in for you to confirm.</p>
+        ${table}
+        ${d.others.length ? `<p class="hint">Also paid for ${y} by people no longer members: ${d.others.map((x) => esc(`${x.name} ${money(x.amountCents)}`)).join(", ")}.</p>` : ""}</section>`, "finance");
+    wire("finFeeForm", async (v) => { await api("PUT", `/finance/${k.api}/` + y, v); flash(v.amount.trim() ? `The ${y} ${k.label.toLowerCase().replace("aga", "AGA")} is saved.` : `The ${y} ${k.label.toLowerCase().replace("aga", "AGA")} is taken away.`); refresh(); });
+  }
+
   async function showFinBank() {
     if (!isAdmin()) return go("games");
     const d = await api("GET", "/finance");
@@ -3842,11 +3917,20 @@ fieldset.lock:disabled { opacity: 0.7; }
         <p class="hint">Only the admin can change organisers’ and the admin’s details.</p></section>`, "members");
       return;
     }
-    const self = m.id === status.me.id;
+    const self = m.id === status.me.id, wasFull = m.membership === "full";
     render(`<a class="back" href="#members">‹ All members</a>
       <section class="panel"><h2>${esc(m.name)}</h2><p class="hint">${esc(about)}</p>
         <form class="form" id="f">${memberFieldsHtml(m, !self)}
           <div class="row2">${membershipSelect(m.membership)}${isAdmin() ? select("Role", "role", [["member", "Member"], ["organiser", "Organiser"], ["admin", "Admin"]], m.role, "Organisers can add members and run events") : ""}</div>
+          <div class="row2">${input("Joined the club", "joinedOn", m.joinedOn, 'type="date"',
+            `For the AGA yearly fee: someone who joins during the year pays for the months from then. Empty: the day they were added to the app${m.addedOn ? ` (${longDate(m.addedOn)})` : ""}.`)}
+            <div data-fulluntil${m.membership !== "full" && (wasFull || m.fullUntil) ? "" : " hidden"}>${input("Full membership ended", "fullUntil", m.fullUntil, 'type="date"',
+              "They pay the AGA yearly fee for the year it ends in, and nothing after it. Making them a full member again clears it.")}</div></div>
+          <label class="check"><input type="checkbox" name="handicapMember"${m.handicapMember ? " checked" : ""}> AGA Handicap Member</label>
+          <div class="row2" data-hcpfrom${m.handicapMember || m.handicapUntil ? "" : " hidden"}>${input("Handicap member from", "handicapFrom", m.handicapFrom, 'type="date"',
+            "They pay the AGA Handicap fee for the months from then, if they started during the year. Empty: the day they joined the club.")}
+            <div data-hcpuntil${m.handicapMember ? " hidden" : ""}>${input("Resigned as AGA Handicap Member", "handicapUntil", m.handicapUntil, 'type="date"',
+              "They pay the AGA Handicap fee for the year they resign in, and nothing after it. Ticking them again clears it.")}</div></div>
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save changes</button></div></form></section>
       ${takeLinkBox()}
       <section class="panel"><h3>${m.status === "invited" ? "Invite link" : "Sign-in link"}</h3>
@@ -3860,6 +3944,20 @@ fieldset.lock:disabled { opacity: 0.7; }
       flash("Saved.");
       refresh();
     });
+    // Changed from a full member to another membership: Full membership ended shows, today to start with; unticked as
+    // an AGA Handicap Member: Resigned shows, today to start with (the server does the same when they're not sent)
+    const today = () => todayText(), form = document.getElementById("f");
+    form.membership.onchange = () => {
+      const box = view.querySelector("[data-fulluntil]"), off = form.membership.value !== "full";
+      box.hidden = !off || !(wasFull || m.fullUntil);
+      if (off && !box.hidden && !form.fullUntil.value) form.fullUntil.value = today();
+    };
+    form.handicapMember.onchange = () => {
+      const on = form.handicapMember.checked;
+      view.querySelector("[data-hcpfrom]").hidden = !on && !m.handicapMember && !m.handicapUntil;
+      view.querySelector("[data-hcpuntil]").hidden = on;
+      if (!on && (m.handicapMember || m.handicapUntil) && !form.handicapUntil.value) form.handicapUntil.value = today(); // only for someone who was one
+    };
     view.onclick = (e) => {
       const c = e.target.closest("[data-copy]");
       if (c) return copyText(c.dataset.copy, c);
@@ -3961,8 +4059,36 @@ fieldset.lock:disabled { opacity: 0.7; }
   }
 
   /* ---------- My details ---------- */
-  function showMe() {
+  // Your AGA yearly fee (migration 0033) and your AGA Handicap fee (migration 0034), on My details: the year's fee and
+  // its parts (the yearly fee's two halves, the handicap fee's one; pro rata for someone who started during the year),
+  // what's due so far, your payments, where to pay (Particulars your surname, Code FEE or HCP, Reference the year) and
+  // Add a payment you've made, which waits for the admin to check it. For those who pay it, or anyone with a payment for
+  // the year; ‹ › for the years before and after that have a fee. The app's feePanel(), kept in step.
+  const FEE_PANEL = {
+    fee: { title: "Your AGA yearly fee", code: "FEE", how: "paid in two halves", notYours: "Only full members pay the yearly fee.",
+      started: "You joined on", after: "You joined after it", ended: "Your full membership ended on", path: "fee", id: "" },
+    handicap: { title: "Your AGA Handicap fee", code: "HCP", how: "one payment for the year", notYours: "Only AGA Handicap Members pay the handicap fee.",
+      started: "You became an AGA Handicap Member on", after: "You started after it", ended: "You resigned as an AGA Handicap Member on", path: "handicap", id: "Hcp" }
+  };
+  function feePanelHtml(f) {
+    if (!f) return "";
+    const a = f.myPayments, y = f.year, k = FEE_PANEL[f.kind];
+    if (!a.payments.length && (!f.applies || f.amountCents === null)) return "";
+    const nav = [f.years.includes(y - 1) ? `<a href="#me=${y - 1}">‹ ${y - 1}</a>` : "", f.years.includes(y + 1) ? `<a href="#me=${y + 1}">${y + 1} ›</a>` : ""].filter(Boolean);
+    const started = f.startOn && f.startOn.startsWith(String(y)) ? ` ${f.startOn === f.joinedOn ? "You joined on" : k.started} ${longDate(f.startOn)}, so you pay for the months from then.` : "";
+    const intro = f.amountCents === null ? `<p>The fee for ${y} hasn’t been set yet.</p>`
+      : !f.applies ? `<p>${f.endOn ? esc(`${k.ended} ${longDate(f.endOn)}, so there’s nothing to pay for ${y}.`) : k.notYours}</p>`
+      : `<p>The ${y} fee is ${esc(money(f.amountCents))}, ${k.how}.${esc(started)}</p><ul class="halves">${a.halves.map((h) =>
+        `<li><span>${esc(h.name)}${h.months && h.months < h.of ? ` <small>${h.months} of ${h.of} months</small>` : ""}</span><b>${h.months ? esc(money(h.cents)) : "Nothing to pay"}</b>` +
+        `<small>${h.months ? (h.due ? "Due since " : "Due ") + esc(longDate(h.dueOn)) : k.after}</small></li>`).join("")}</ul>`;
+    return payPanelHtml(f, a, k.code, null, f.applies && f.amountCents !== null, { title: `${k.title} ${y}`, totalLabel: "For the year", who: "the admin", id: k.id,
+      reference: String(y), intro: intro + (nav.length ? `<p class="feenav">${nav.join(" ")}</p>` : ""), hidden: `<input type="hidden" name="year" value="${y}">` });
+  }
+  async function showMe(year) {
     const me = status.me;
+    // Both fees for the year (?year=), each left out if it can't be read: My details still shows
+    const feeFor = (path) => api("GET", `/me/${path}` + (year ? "?year=" + year : "")).catch((x) => { if (x.status === 401) throw x; return null; });
+    const fees = await Promise.all([feeFor("fee"), feeFor("handicap")]);
     // Signed in with a sign-in link or the recovery key in the last 30 minutes: no old password needed
     const reset = me.hasPassword ? resetToken() : null;
     const details = `<section class="panel"><form class="form" id="f">${memberFieldsHtml(me)}
@@ -3976,7 +4102,7 @@ fieldset.lock:disabled { opacity: 0.7; }
           ${errP}<div class="actions"><button class="btn${reset ? " btn-primary" : ""}" type="submit">Save password</button>${reset ? '<a class="btn" href="#games">Not now</a>' : ""}</div></form>
         <p class="hint">Saving a password signs you out on your other devices.</p></section>`;
     render(`<h2 class="section-h">My details</h2>
-      ${reset ? pw + details : details + pw}
+      ${reset ? pw + details : details}${fees.map(feePanelHtml).join("")}${reset ? "" : pw}
       <section class="panel"><h3>Sign out</h3><p>You stay signed in on this device unless you sign out, or don’t use the app for two months.</p>
         <button type="button" class="btn" id="out">Sign out</button></section>
       <p class="hint">${PRIVACY_HINT}</p>`, "me");
@@ -3989,6 +4115,25 @@ fieldset.lock:disabled { opacity: 0.7; }
       refresh();
     });
     document.getElementById("out").onclick = askSignOut;
+    // Each fee: Add a payment you've made, and Delete one of your own still waiting to be checked
+    wireMyMoney();
+    for (const f of fees) {
+      const k = f && FEE_PANEL[f.kind];
+      if (k && document.getElementById("myPayForm" + k.id)) wire("myPayForm" + k.id, async (v) => {
+        if (!v.amount) throw new Error("Enter the amount you paid, for example 125 or 125.50.");
+        await api("POST", `/me/${k.path}/payments`, v);
+        flash(`Thanks, your payment is added.${isAdmin() ? "" : " The admin will check it has arrived; it counts once they’ve confirmed it."}`); refresh();
+      });
+    }
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-tpdel]");
+      if (!b) return;
+      const f = fees.find((x) => x && x.myPayments.payments.some((p) => p.id === +b.dataset.tpdel));
+      if (!f) return;
+      const pay = f.myPayments.payments.find((x) => x.id === +b.dataset.tpdel);
+      ask(`Delete your payment of ${money(pay.amountCents)}? Do this if you added it by mistake.`, "Delete the payment", () =>
+        act(() => api("DELETE", `/me/${FEE_PANEL[f.kind].path}/payments/` + pay.id), "Payment deleted."));
+    };
   }
 
   router();

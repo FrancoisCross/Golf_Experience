@@ -2063,7 +2063,7 @@ await step("The Finance page is for the admin only: every payment in the financi
   const kind = (k) => d.byKind.find((x) => x.kind === k).totalCents;
   assert.deepEqual([kind("fee"), kind("shirts"), kind("other")], [10000, 2000, 50000]);
   assert.deepEqual(d.receipts.find((r) => r.id === other), { id: other, paidOn: nzDate(0), memberId: null, payerName: "A. Sponsor", amountCents: 50000,
-    particulars: "", code: "", reference: "", note: "", confirmed: true, items: [{ kind: "other", gameId: null, guestId: null, tourId: null, amountCents: 50000, what: "" }] });
+    particulars: "", code: "", reference: "", note: "", confirmed: true, items: [{ kind: "other", gameId: null, guestId: null, tourId: null, feeYear: null, amountCents: 50000, what: "" }] });
   // The admin changes a payment: all of it for the yearly fee
   expect(await admin.put("/finance/receipts/" + rid, { ...body, items: [{ kind: "fee", amount: "120" }] }), 200);
   d = expect(await admin.get("/finance"), 200);
@@ -2100,6 +2100,116 @@ await step("The club's bank account shows where members pay", async () => {
   const left = d.receipts.filter((r) => r.payerName === "Gail Guest");
   assert.deepEqual(left.map((r) => r.items[0].what), ["An event since deleted"]);
 
+});
+await step("The AGA yearly fee: full members pay it in two halves, pro rata from the month they join, to the nearest dollar", async () => {
+  const y = +nzDate(0).slice(0, 4) - 1; // last year, so both halves are due
+  expect(await org.put(`/finance/fees/${y}`, { amount: "250" }), FORBIDDEN);
+  expect(await org.get(`/finance/fees?year=${y}`), FORBIDDEN);
+  expect(await admin.put(`/finance/fees/${y}`, { amount: "lots" }), 400);
+  expect(await admin.put(`/finance/fees/${y}`, { amount: "250" }), 200);
+  // Joined in February: 5 of January to June's 6 months (NZ$104.17, to the nearest dollar NZ$104), and all of July to December
+  const fee = async (year = y) => expect(await mem.get(`/me/fee?year=${year}`), 200);
+  // A joining day still to come: nothing for this year
+  assert.equal(expect(await org.patch("/members/" + memId, { joinedOn: `${y + 2}-03-01` }), 200).member.joinedOn, `${y + 2}-03-01`);
+  assert.deepEqual([(await fee()).applies, (await fee()).myPayments.totalCents], [true, 0]);
+  assert.equal(expect(await org.patch("/members/" + memId, { joinedOn: `${y}-02-20` }), 200).member.joinedOn, `${y}-02-20`);
+  let d = await fee();
+  assert.deepEqual([d.applies, d.amountCents, d.myPayments.halves.map((h) => [h.months, h.cents, h.due]), d.myPayments.totalCents],
+    [true, 25000, [[5, 10400, true], [6, 12500, true]], 22900]);
+  // Joined in November: nothing for January to June, and 2 of July to December's 6 months (NZ$41.67, so NZ$42)
+  expect(await org.patch("/members/" + memId, { joinedOn: `${y}-11-03` }), 200);
+  assert.deepEqual((await fee()).myPayments.halves.map((h) => [h.months, h.cents]), [[0, 0], [2, 4200]]);
+  expect(await org.patch("/members/" + memId, { joinedOn: `${y}-02-20` }), 200);
+  // Moved from a full member to another membership: their full membership ends today, so they still pay for this year and
+  // last, and nothing after it; a day the organiser gives; a full member again, it's cleared
+  let m = expect(await org.patch("/members/" + memId, { membership: "waiting" }), 200).member;
+  assert.equal(m.fullUntil, nzDate(0));
+  assert.deepEqual([(await fee()).applies, (await fee(y + 1)).applies, (await fee(y + 2)).applies], [true, true, false]);
+  expect(await org.patch("/members/" + memId, { fullUntil: `${y - 1}-12-31` }), 200);
+  expect(await mem.post("/me/fee/payments", { amount: "100", year: y }), 400);
+  assert.deepEqual([(await fee()).applies, (await fee()).myPayments.totalCents, (await fee()).endOn], [false, 0, `${y - 1}-12-31`]);
+  assert.equal(expect(await org.patch("/members/" + memId, { membership: "full" }), 200).member.fullUntil, "");
+  // Only for a year whose fee is set; a year still to come shows its whole fee
+  expect(await admin.put(`/finance/fees/${y + 2}`, { amount: "300" }), 200);
+  d = await fee(y + 2);
+  assert.deepEqual([d.myPayments.totalCents, d.myPayments.dueSoFarCents, d.myPayments.balanceCents], [30000, 0, 30000]);
+  expect(await admin.put(`/finance/fees/${y + 2}`, { amount: "" }), 200);
+  expect(await mem.post("/me/fee/payments", { amount: "100", year: y - 1 }), 400);
+  // A member adds their payment: it waits for the admin to check it, and they can delete it while it waits
+  expect(await mem.post("/me/fee/payments", { amount: "5", year: y }), 200);
+  expect(await mem.post("/me/fee/payments", { amount: "100", year: y, particulars: "MIKE", code: "FEE", reference: String(y) }), 200);
+  d = await fee();
+  assert.deepEqual([d.myPayments.paidCents, d.myPayments.checkingCents], [0, 10500]);
+  expect(await mem.del("/me/fee/payments/" + d.myPayments.payments[0].id), 200);
+  const pid = (await fee()).myPayments.payments[0].id;
+  let r = expect(await admin.get(`/finance/fees?year=${y}`), 200);
+  const mike = () => r.rows.find((x) => x.name === "Mike");
+  assert.deepEqual([r.amountCents, mike().yearCents, mike().dueCents, mike().dueSoFarCents, mike().paidCents, mike().checkingCents, mike().outstandingCents], [25000, 22900, 22900, 22900, 0, 10000, 22900]);
+  assert.ok(r.rows.every((x) => x.membership === "full"), "only full members owe it");
+  expect(await admin.post(`/finance/receipts/${pid}/confirm`), 200);
+  // The admin enters a payment for the year's fee on the Finance page
+  expect(await admin.post("/finance/receipts", { memberId: memId, amount: "29", items: [{ kind: "fee", amount: "29", feeYear: y }] }), 200);
+  r = expect(await admin.get(`/finance/fees?year=${y}`), 200);
+  assert.deepEqual([mike().paidCents, mike().checkingCents, mike().outstandingCents], [12900, 0, 10000]);
+  assert.deepEqual(expect(await admin.get("/finance"), 200).receipts.find((x) => x.amountCents === 2900 && x.payerName === "Mike").items.map((i) => [i.feeYear, i.what]), [[y, String(y)]]);
+  // A confirmed payment stays the admin's to change; taking the fee away leaves nothing to pay
+  expect(await mem.del("/me/fee/payments/" + pid), FORBIDDEN);
+  expect(await admin.put(`/finance/fees/${y}`, { amount: "" }), 200);
+  d = await fee();
+  assert.deepEqual([d.amountCents, d.myPayments.totalCents, d.myPayments.paidCents], [null, 0, 12900]);
+  assert.equal(expect(await org.patch("/members/" + memId, { joinedOn: "" }), 200).member.joinedOn, "");
+});
+await step("The AGA Handicap fee: AGA Handicap Members pay it once a year, pro rata from the month they start, to the nearest dollar", async () => {
+  const y = +nzDate(0).slice(0, 4) - 1;
+  expect(await org.put(`/finance/handicap/${y}`, { amount: "120" }), FORBIDDEN);
+  expect(await admin.put(`/finance/handicap/${y}`, { amount: "120" }), 200);
+  expect(await admin.put(`/finance/fees/${y}`, { amount: "250" }), 200); // the yearly fee is set apart from it
+  expect(await org.patch("/members/" + memId, { joinedOn: `${y}-02-20` }), 200);
+  const hcp = async () => expect(await mem.get(`/me/handicap?year=${y}`), 200);
+  // Not a handicap member: nothing to pay, and no payments
+  let d = await hcp();
+  assert.deepEqual([d.kind, d.applies, d.amountCents, d.myPayments.totalCents], ["handicap", false, 12000, 0]);
+  expect(await mem.post("/me/handicap/payments", { amount: "120", year: y }), 400);
+  // Ticked, with no day of their own: from the day they joined (February, 11 of 12 months: NZ$110), due from that day
+  let m = expect(await org.patch("/members/" + memId, { handicapMember: true }), 200).member;
+  assert.deepEqual([m.handicapMember, m.handicapFrom, m.handicapUntil], [true, "", ""]);
+  d = await hcp();
+  assert.deepEqual([d.applies, d.startOn, d.myPayments.halves.map((h) => [h.months, h.of, h.cents, h.dueOn, h.due]), d.myPayments.totalCents],
+    [true, `${y}-02-20`, [[11, 12, 11000, `${y}-02-20`, true]], 11000]);
+  // Their own day: from March, 10 of 12 months (NZ$100); a day still to come is fine
+  assert.equal(expect(await org.patch("/members/" + memId, { handicapFrom: `${y + 2}-01-01` }), 200).member.handicapFrom, `${y + 2}-01-01`);
+  assert.equal(expect(await org.patch("/members/" + memId, { handicapFrom: `${y}-03-15` }), 200).member.handicapFrom, `${y}-03-15`);
+  assert.deepEqual((await hcp()).myPayments.halves.map((h) => [h.months, h.cents]), [[10, 10000]]);
+  // Whatever their membership; the yearly fee stays for full members only
+  expect(await org.patch("/members/" + memId, { membership: "guest", fullUntil: `${y - 1}-06-30` }), 200);
+  assert.equal((await hcp()).applies, true);
+  assert.equal(expect(await mem.get(`/me/fee?year=${y}`), 200).applies, false);
+  // Their payment waits for the admin, counts once confirmed, and only for the handicap fee
+  const feePaid = expect(await mem.get(`/me/fee?year=${y}`), 200).myPayments.paidCents;
+  expect(await mem.post("/me/handicap/payments", { amount: "60", year: y, particulars: "MIKE", code: "HCP", reference: String(y) }), 200);
+  d = await hcp();
+  assert.deepEqual([d.myPayments.paidCents, d.myPayments.checkingCents], [0, 6000]);
+  let r = expect(await admin.get(`/finance/handicap?year=${y}`), 200);
+  const mike = () => r.rows.find((x) => x.name === "Mike");
+  assert.deepEqual([r.kind, r.amountCents, mike().yearCents, mike().dueCents, mike().checkingCents, mike().startOn], ["handicap", 12000, 10000, 10000, 6000, `${y}-03-15`]);
+  expect(await admin.post(`/finance/receipts/${d.myPayments.payments[0].id}/confirm`), 200);
+  expect(await admin.post("/finance/receipts", { memberId: memId, amount: "40", items: [{ kind: "handicap", amount: "40", feeYear: y }] }), 200);
+  r = expect(await admin.get(`/finance/handicap?year=${y}`), 200);
+  assert.deepEqual([mike().paidCents, mike().outstandingCents], [10000, 0]);
+  assert.equal(expect(await mem.get(`/me/fee?year=${y}`), 200).myPayments.paidCents, feePaid);
+  assert.deepEqual(expect(await admin.get("/finance"), 200).receipts.find((x) => x.amountCents === 4000 && x.payerName === "Mike").items.map((i) => [i.kind, i.feeYear]), [["handicap", y]]);
+  // Unticked: resigned today, so they still pay for last year and this year, and nothing after it
+  m = expect(await org.patch("/members/" + memId, { handicapMember: false }), 200).member;
+  assert.deepEqual([m.handicapMember, m.handicapUntil], [false, nzDate(0)]);
+  assert.deepEqual([(await hcp()).applies, expect(await mem.get(`/me/handicap?year=${y + 2}`), 200).applies], [true, false]);
+  // Resigned before the year: nothing to pay; their payments stay as paid ahead; ticked again, it's cleared
+  expect(await org.patch("/members/" + memId, { handicapUntil: `${y - 1}-12-31` }), 200);
+  d = await hcp();
+  assert.deepEqual([d.applies, d.myPayments.totalCents, d.myPayments.paidCents], [false, 0, 10000]);
+  assert.equal(expect(await org.patch("/members/" + memId, { handicapMember: true }), 200).member.handicapUntil, "");
+  expect(await org.patch("/members/" + memId, { handicapMember: false, handicapUntil: "", handicapFrom: "", membership: "full", joinedOn: "" }), 200);
+  expect(await admin.put(`/finance/handicap/${y}`, { amount: "" }), 200);
+  expect(await admin.put(`/finance/fees/${y}`, { amount: "" }), 200);
 });
 
 console.log("\nRemoving a member");

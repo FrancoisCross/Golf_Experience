@@ -411,9 +411,19 @@ function memberOut(m) {
   return {
     id: m.id, name: m.name, email: m.email, username: m.username, phone: m.phone, golfNzNumber: m.golf_nz_number,
     handicapIndex: m.handicap_index, suburb: m.suburb ?? "", company: m.company ?? "", title: m.title ?? "", role: m.role, status: m.status, hasPassword: !!m.password_hash,
-    joinedByLink: !!m.joined_by_link, membership: m.membership
+    joinedByLink: !!m.joined_by_link, membership: m.membership,
+    // The day they joined the club (migration 0033, for the yearly fee): joinedOn as organisers set it, else empty and
+    // the day they were added to the app (addedOn) is used
+    joinedOn: dayText(m.joined_on), addedOn: m.created_at ? nzDayOf(new Date(m.created_at)) : "",
+    // An AGA Handicap Member (migration 0034, for the handicap fee), from handicapFrom (empty: the day they joined)
+    handicapMember: !!m.handicap_member, handicapFrom: dayText(m.handicap_from),
+    // When they stopped paying the fees (migration 0035): their full membership ended, they resigned as a handicap member
+    fullUntil: dayText(m.full_until), handicapUntil: dayText(m.handicap_until)
   };
 }
+// A DATE column as YYYY-MM-DD, whether the database gives it as text or as a date at midnight
+const dayText = (v) => (!v ? "" : typeof v === "string" ? v.slice(0, 10) : new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10));
+const nzDayOf = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 function need(me, role = "member") {
   if (!me) fail(401, "Please sign in first.");
   if (role === "organiser" && me.role === "member") fail(403, "Only organisers can do that.");
@@ -749,9 +759,24 @@ route("PATCH", "/members/:id", async ({ me, body }, id) => {
     if (m.role === "admin") await keepAnAdmin(m.id);
   }
   const membership = body.membership === undefined ? m.membership : vMembership(body.membership);
+  // The day they joined the club (organisers set it, a day to come too; empty: the day they were added to the app)
+  const joinedOn = body.joinedOn === undefined ? dayText(m.joined_on) || null : body.joinedOn ? vDate(body.joinedOn, "the day they joined the club") : null;
+  // The day their full membership ended (migration 0035): none while they're a full member; changed from a full member
+  // to another membership, today unless the organiser gives a day. They pay the yearly fee up to the end of that year.
+  const date = (v, what, was) => (v === undefined ? was : v ? vDate(v, what) : null);
+  const fullUntil = membership === "full" ? null
+    : body.fullUntil === undefined && m.membership === "full" ? nzToday() : date(body.fullUntil, "the day their full membership ended", dayText(m.full_until) || null);
+  // An AGA Handicap Member, from a day (empty: the day they joined the club; a day to come too), and the day they resigned
+  // as one: none while ticked; unticked, today unless the organiser gives a day
+  const hcpMember = body.handicapMember === undefined ? !!m.handicap_member : body.handicapMember === true || body.handicapMember === "true";
+  const hcpFrom = date(body.handicapFrom, "the day they became an AGA Handicap Member", dayText(m.handicap_from) || null);
+  const hcpUntil = hcpMember ? null
+    : body.handicapUntil === undefined && m.handicap_member ? nzToday() : date(body.handicapUntil, "the day they resigned as an AGA Handicap Member", dayText(m.handicap_until) || null);
   await checkUnique(f.email, null, m.id);
   const rows = await db().sql`UPDATE members SET name = ${f.name}, email = ${f.email}, phone = ${f.phone}, golf_nz_number = ${f.golfNz},
-    handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title}, role = ${role}, membership = ${membership}, updated_at = NOW() WHERE id = ${m.id} RETURNING *`;
+    handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title}, role = ${role}, membership = ${membership},
+    joined_on = ${joinedOn}, full_until = ${fullUntil}, handicap_member = ${hcpMember}, handicap_from = ${hcpFrom}, handicap_until = ${hcpUntil},
+    updated_at = NOW() WHERE id = ${m.id} RETURNING *`;
   return json({ member: memberOut(rows[0]) });
 });
 
@@ -3021,9 +3046,9 @@ async function addReceipt(f, payer, items, me, confirmed) {
   const rows = await db().sql`WITH r AS (INSERT INTO receipts (received_on, member_id, payer_name, amount_cents, particulars, code, reference, note, status, created_by, confirmed_by, confirmed_at)
       VALUES (${f.paidOn}, ${payer.memberId}, ${payer.name}, ${f.amount}, ${f.particulars}, ${f.code}, ${f.reference}, ${f.note},
         ${confirmed ? "confirmed" : "check"}, ${me.id}, ${confirmed ? me.id : null}, ${confirmed ? new Date().toISOString() : null}) RETURNING id),
-    i AS (INSERT INTO receipt_items (receipt_id, kind, game_id, guest_id, tour_id, amount_cents)
-      SELECT r.id, x.kind, x.game_id, x.guest_id, x.tour_id, x.amount_cents
-      FROM r, jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(kind text, game_id int, guest_id int, tour_id int, amount_cents int) RETURNING 1)
+    i AS (INSERT INTO receipt_items (receipt_id, kind, game_id, guest_id, tour_id, fee_year, amount_cents)
+      SELECT r.id, x.kind, x.game_id, x.guest_id, x.tour_id, x.fee_year, x.amount_cents
+      FROM r, jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(kind text, game_id int, guest_id int, tour_id int, fee_year int, amount_cents int) RETURNING 1)
     SELECT id FROM r`;
   return rows[0].id;
 }
@@ -3039,8 +3064,8 @@ async function addOwnPayment(me, f, item) {
 // A payment for this event or tour (where: { kind, field, id }), with its parts, or "not found"
 async function receiptIn(payId, where) {
   const r = (await db().sql`SELECT id, member_id, status, amount_cents FROM receipts WHERE id = ${payId}`)[0];
-  const parts = r ? await db().sql`SELECT kind, game_id, tour_id, amount_cents FROM receipt_items WHERE receipt_id = ${r.id}` : [];
-  if (!r || (where && !parts.some((x) => x.kind === where.kind && x[where.field] === where.id))) fail(404, "That payment isn’t here. It may have been deleted.");
+  const parts = r ? await db().sql`SELECT kind, game_id, tour_id, fee_year, amount_cents FROM receipt_items WHERE receipt_id = ${r.id}` : [];
+  if (!r || (where && !parts.some((x) => x.kind === where.kind && (!where.field || x[where.field] === where.id)))) fail(404, "That payment isn’t here. It may have been deleted.");
   return { ...r, parts };
 }
 // Organisers and the admin confirm a payment once they've seen it arrive (again is fine)
@@ -3149,7 +3174,7 @@ route("GET", "/finance", async ({ me, url }) => {
   const { year, from, to } = fyRange(url);
   const [receipts, items, members, games, tours, s] = await Promise.all([
     db().sql`SELECT ${db().sql.raw(RECEIPT_COLUMNS)}, r.amount_cents FROM receipts r WHERE r.received_on BETWEEN ${from}::date AND ${to}::date ORDER BY r.received_on DESC, r.id DESC`,
-    db().sql`SELECT i.receipt_id, i.kind, i.game_id, i.guest_id, i.tour_id, i.amount_cents, g.name AS game_name, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, x.name AS guest_name, t.name AS tour_name
+    db().sql`SELECT i.receipt_id, i.kind, i.game_id, i.guest_id, i.tour_id, i.fee_year, i.amount_cents, g.name AS game_name, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, x.name AS guest_name, t.name AS tour_name
       FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id LEFT JOIN games g ON g.id = i.game_id LEFT JOIN guests x ON x.id = i.guest_id LEFT JOIN tours t ON t.id = i.tour_id
       WHERE r.received_on BETWEEN ${from}::date AND ${to}::date ORDER BY i.id`,
     db().sql`SELECT id, name FROM members ORDER BY LOWER(name), id`,
@@ -3157,9 +3182,9 @@ route("GET", "/finance", async ({ me, url }) => {
       WHERE play_date BETWEEN ${addDays(from, -92)}::date AND ${addDays(to, 92)}::date ORDER BY play_date DESC, id DESC`,
     db().sql`SELECT id, name, to_char(start_date, 'YYYY-MM-DD') AS start_date FROM tours ORDER BY start_date DESC, id DESC`,
     db().sql`SELECT account_name, account_number FROM finance_settings WHERE id = 1`]);
-  const itemOut = (i) => ({ kind: i.kind, gameId: i.game_id, guestId: i.guest_id, tourId: i.tour_id, amountCents: i.amount_cents,
+  const itemOut = (i) => ({ kind: i.kind, gameId: i.game_id, guestId: i.guest_id, tourId: i.tour_id, feeYear: i.fee_year, amountCents: i.amount_cents,
     what: i.kind === "game" ? (i.game_id ? `${i.game_name || "Event"}, ${new Date(i.play_date + "T12:00:00Z").toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : "An event since deleted") + (i.guest_name ? ` (guest ${i.guest_name})` : "")
-      : i.kind === "tour" ? i.tour_name || "A tour since deleted" : "" });
+      : i.kind === "tour" ? i.tour_name || "A tour since deleted" : i.fee_year ? String(i.fee_year) : "" });
   const out = receipts.map((r) => ({ id: r.id, paidOn: r.received_on, memberId: r.member_id, payerName: r.payer_name, amountCents: r.amount_cents,
     particulars: r.particulars, code: r.code, reference: r.reference, note: r.note, confirmed: r.status === "confirmed",
     items: items.filter((i) => i.receipt_id === r.id).map(itemOut) }));
@@ -3189,7 +3214,8 @@ async function receiptBody(body) {
     if (!x || !PAY_KINDS[x.kind]) fail(400, "Choose what each part of the payment is for.");
     const amount = /^(NZ)?\$?\s*\d{1,5}(\.\d{1,2})?$/i.test(String(x.amount ?? "").trim()) ? vMoney(x.amount) : 0;
     if (!amount) fail(400, "Enter the amount of each part, for example 25 or 25.50.");
-    const item = { kind: x.kind, game_id: null, guest_id: null, tour_id: null, amount_cents: amount };
+    const item = { kind: x.kind, game_id: null, guest_id: null, tour_id: null, fee_year: null, amount_cents: amount };
+    if (FEES[x.kind]) item.fee_year = +vYear(x.feeYear || f.paidOn.slice(0, 4)); // the year it pays for: the year paid, unless chosen
     if (x.kind === "game") {
       const g = await gameById(+x.gameId || 0);
       item.game_id = g.id;
@@ -3216,9 +3242,9 @@ route("PUT", "/finance/receipts/:id", async ({ me, body }, id) => {
         particulars = ${f.particulars}, code = ${f.code}, reference = ${f.reference}, note = ${f.note}, updated_by = ${me.id}, updated_at = NOW()
         WHERE id = ${r.id} RETURNING id),
       d AS (DELETE FROM receipt_items WHERE receipt_id = ${r.id} RETURNING 1),
-      i AS (INSERT INTO receipt_items (receipt_id, kind, game_id, guest_id, tour_id, amount_cents)
-        SELECT u.id, x.kind, x.game_id, x.guest_id, x.tour_id, x.amount_cents
-        FROM u, jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(kind text, game_id int, guest_id int, tour_id int, amount_cents int) RETURNING 1)
+      i AS (INSERT INTO receipt_items (receipt_id, kind, game_id, guest_id, tour_id, fee_year, amount_cents)
+        SELECT u.id, x.kind, x.game_id, x.guest_id, x.tour_id, x.fee_year, x.amount_cents
+        FROM u, jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(kind text, game_id int, guest_id int, tour_id int, fee_year int, amount_cents int) RETURNING 1)
     SELECT id FROM u`;
   return json({ id: r.id });
 });
@@ -3260,6 +3286,117 @@ route("GET", "/finance/reports/tour/:id", async ({ me }, id) => {
   return json({ tour: tourOut(t), rows: money.payments.players.map((p) => ({ name: p.name, answer: p.answer, totalCents: p.totalCents, paidCents: p.paidCents,
     checkingCents: p.checkingCents, outstandingCents: Math.max(0, p.balanceCents), owedBackCents: Math.max(0, -p.balanceCents) })) });
 });
+
+// The AGA Yearly Fee (migration 0033) and the AGA Handicap fee (migration 0034), the owner's rules. The admin sets each
+// for a calendar year (fee_years, by kind). The yearly fee: full members only, paid in two halves, January to June and
+// July to December. The handicap fee: AGA Handicap Members (whatever their membership), one payment for the year. Each
+// part is due on its first day, or the day someone starts if that's later. Someone who starts during a part (joins the
+// club, or becomes a handicap member: handicap_from, else the day they joined) pays for the months left in it, the month
+// they start included, to the nearest dollar (joining in February: 5 of 6 months); nothing for a part that ended before.
+// Payments for either say their year (receipt_items.fee_year). Someone whose full membership ended, or who resigned
+// as a handicap member (migration 0035: full_until, handicap_until), pays for the year it ended in, and nothing after it.
+const paysIn = (now, until, year) => (now || !!until) && (!until || year <= +until.slice(0, 4));
+const FEES = {
+  fee: { parts: [{ name: "January to June", from: 1, months: 6 }, { name: "July to December", from: 7, months: 6 }],
+    applies: (m, year) => paysIn(m.membership === "full", m.full_until, year), start: (m) => m.joined, end: (m) => m.full_until || "",
+    notYours: "The AGA yearly fee is paid by full members only." },
+  handicap: { parts: [{ name: "January to December", from: 1, months: 12 }],
+    applies: (m, year) => paysIn(!!m.handicap_member, m.hcp_until, year), start: (m) => m.hcp_from || m.joined, end: (m) => m.hcp_until || "",
+    notYours: "The AGA Handicap fee is paid by AGA Handicap Members only." }
+};
+function feeHalves(year, yearCents, start, today, parts = FEES.fee.parts) {
+  const sy = +start.slice(0, 4), sm = +start.slice(5, 7);
+  let given = 0;
+  return parts.map((h, i) => {
+    const partCents = i === parts.length - 1 ? yearCents - given : Math.floor((yearCents * h.months) / 12), end = h.from + h.months - 1;
+    given += partCents;
+    const months = sy < year || (sy === year && sm <= h.from) ? h.months : sy > year || sm > end ? 0 : end + 1 - sm;
+    const first = `${year}-${String(h.from).padStart(2, "0")}-01`, dueOn = months && start > first ? start : first;
+    const cents = months === h.months ? partCents : Math.round((partCents * months) / h.months / 100) * 100;
+    return { name: h.name, dueOn, months, of: h.months, cents, due: today >= dueOn };
+  });
+}
+// A member's fee for the year: the parts (halves), and as an account the year's total (yearCents, the owner's choice,
+// December 2026: a year still to come shows what will be owed), paid (confirmed), waiting to be checked and the
+// balance, and what's due so far (dueSoFarCents: the parts whose day has come). Nothing to pay unless it applies to them.
+function feeAccount(kind, year, yearCents, m, parts, today) {
+  const c = FEES[kind];
+  const halves = c.applies(m, year) && yearCents ? feeHalves(year, yearCents, c.start(m), today, c.parts) : [];
+  const total = halves.reduce((a, h) => a + h.cents, 0);
+  return { ...accountOf(total, parts), yearCents: total, dueSoFarCents: halves.reduce((a, h) => a + (h.due ? h.cents : 0), 0), halves };
+}
+const FEE_MEMBER_COLUMNS = `id, name, membership, handicap_member, to_char(handicap_from, 'YYYY-MM-DD') AS hcp_from,
+  to_char(full_until, 'YYYY-MM-DD') AS full_until, to_char(handicap_until, 'YYYY-MM-DD') AS hcp_until,
+  to_char(COALESCE(joined_on, (created_at AT TIME ZONE 'Pacific/Auckland')::date), 'YYYY-MM-DD') AS joined`;
+const feeYearOf = (q) => (q ? +vYear(q) : +nzToday().slice(0, 4));
+async function feeOf(kind, year) {
+  const row = (await db().sql`SELECT amount_cents FROM fee_years WHERE kind = ${kind} AND year = ${year}`)[0];
+  return row ? row.amount_cents : null;
+}
+const feeParts = (kind, year) => db().sql`SELECT ${db().sql.raw(RECEIPT_COLUMNS)}, i.amount_cents FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+  WHERE i.kind = ${kind} AND i.fee_year = ${year} ORDER BY r.received_on, r.id`;
+const feeYears = (kind) => db().sql`SELECT year, amount_cents FROM fee_years WHERE kind = ${kind} ORDER BY year`;
+// The routes, the same for both: /me/fee and /me/handicap for members, /finance/fees and /finance/handicap for the admin
+for (const [kind, mine, fin] of [["fee", "fee", "fees"], ["handicap", "handicap", "handicap"]]) {
+  const c = FEES[kind];
+  // Yours (?year=, this year to start with): whether you pay it, the fee, your parts, your payments, and where to pay.
+  // startOn: the day it counts from (joinedOn: the day you joined the club).
+  route("GET", `/me/${mine}`, async ({ me, url }) => {
+    need(me);
+    const year = feeYearOf(url.searchParams.get("year")), today = nzToday();
+    const [m, amount, parts, bank, years] = await Promise.all([
+      db().sql`SELECT ${db().sql.raw(FEE_MEMBER_COLUMNS)} FROM members WHERE id = ${me.id}`.then((r) => r[0]), feeOf(kind, year),
+      feeParts(kind, year).then((l) => l.filter((x) => x.member_id === me.id)), payTo(), feeYears(kind)]);
+    return json({ kind, today, year, applies: c.applies(m, year), amountCents: amount, joinedOn: m.joined, startOn: c.start(m), endOn: c.end(m), payTo: bank,
+      years: years.map((y) => y.year), myPayments: feeAccount(kind, year, amount || 0, m, parts, today) });
+  });
+  // Someone it applies to adds the payment they've made for a year (it waits for the admin to check it), and deletes one
+  // of their own while it waits
+  route("POST", `/me/${mine}/payments`, async ({ me, body }) => {
+    need(me);
+    const year = feeYearOf(body.year);
+    const m = (await db().sql`SELECT ${db().sql.raw(FEE_MEMBER_COLUMNS)} FROM members WHERE id = ${me.id}`)[0];
+    if (!c.applies(m, year)) fail(400, c.notYours);
+    if ((await feeOf(kind, year)) === null) fail(400, `The fee for ${year} hasn’t been set yet, so there’s nothing to pay.`);
+    await addOwnPayment(me, paymentFields(body), { kind, fee_year: year });
+    return json({ ok: true });
+  });
+  route("DELETE", `/me/${mine}/payments/:id`, async ({ me }, payId) => {
+    need(me);
+    await deleteReceipt(me, +payId, { kind, field: null, id: null });
+    return json({ ok: true });
+  });
+  // The admin: the fee for a year (an amount, or empty to take it away; the year is the :id), and the outstanding fees
+  // report: everyone it applies to (and anyone else with a payment for the year) with the year's fee, what's due so far,
+  // paid (confirmed), waiting to be checked and outstanding, by name
+  route("PUT", `/finance/${fin}/:id`, async ({ me, body }, year) => {
+    need(me, "admin");
+    const y = +vYear(year);
+    if (body.amount === "" || body.amount === null || body.amount === undefined) await db().sql`DELETE FROM fee_years WHERE kind = ${kind} AND year = ${y}`;
+    else {
+      const cents = vMoney(body.amount);
+      await db().sql`INSERT INTO fee_years (kind, year, amount_cents, updated_by) VALUES (${kind}, ${y}, ${cents}, ${me.id})
+        ON CONFLICT (kind, year) DO UPDATE SET amount_cents = EXCLUDED.amount_cents, updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+    }
+    return json({ ok: true });
+  });
+  route("GET", `/finance/${fin}`, async ({ me, url }) => {
+    need(me, "admin");
+    const year = feeYearOf(url.searchParams.get("year")), today = nzToday();
+    const [amount, members, parts, years] = await Promise.all([feeOf(kind, year), db().sql`SELECT ${db().sql.raw(FEE_MEMBER_COLUMNS)} FROM members ORDER BY LOWER(name), id`,
+      feeParts(kind, year), feeYears(kind)]);
+    const rows = members.map((m) => {
+      const a = feeAccount(kind, year, amount || 0, m, parts.filter((x) => x.member_id === m.id), today);
+      return { memberId: m.id, name: m.name, membership: m.membership, joinedOn: m.joined, startOn: c.start(m), endOn: c.end(m), yearCents: a.yearCents, dueCents: a.totalCents, dueSoFarCents: a.dueSoFarCents, paidCents: a.paidCents,
+        checkingCents: a.checkingCents, outstandingCents: Math.max(0, a.balanceCents), aheadCents: Math.max(0, -a.balanceCents), halves: a.halves };
+    }).filter((r) => r.yearCents || r.paidCents || r.checkingCents);
+    const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
+    return json({ kind, today, year, amountCents: amount, years: years.map((y) => ({ year: y.year, amountCents: y.amount_cents })), rows,
+      totals: { yearCents: sum("yearCents"), dueCents: sum("dueCents"), dueSoFarCents: sum("dueSoFarCents"), paidCents: sum("paidCents"), checkingCents: sum("checkingCents"), outstandingCents: sum("outstandingCents") },
+      // Payments for the year from someone no longer a member (their payer's name is kept)
+      others: parts.filter((x) => !x.member_id).map((x) => ({ name: x.payer_name, amountCents: x.amount_cents, confirmed: x.status === "confirmed" })) });
+  });
+}
 
 // Organisers and the admin set up a tour, and change it, with everything in one request. One statement each, so a
 // tour is saved whole (its details, courses and places to stay) or not at all.
