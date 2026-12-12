@@ -3260,20 +3260,88 @@ route("PUT", "/finance/settings", async ({ me, body }) => {
   return json({ ok: true });
 });
 
+// Money out (migration 0036, stage 3 of the club finances): every payment the club makes, entered by the admin alone.
+// Its type is one of the usual ones (OUT_KINDS) or the admin's own words; it can be for an event, whose report then
+// shows its costs. GST waits for stage 6.
+const OUT_KINDS = ["Green fees", "Carts", "Prizes", "Shirts", "Golf NZ / handicap fees", "Bank fees"];
+async function outFields(body) {
+  const amount = /^(NZ)?\$?\s*\d{1,5}(\.\d{1,2})?$/i.test(String(body.amount ?? "").trim()) ? vMoney(body.amount) : 0;
+  if (!amount) fail(400, "Enter the amount paid, for example 250 or 250.50.");
+  const f = { amount, paidOn: body.paidOn ? vDate(body.paidOn, "the day it was paid") : nzToday(),
+    payee: str(body.payee, 80, "Paid to") || fail(400, "Type who it was paid to."), description: str(body.description, 120, "Description"),
+    category: str(body.category, 40, "Type") || fail(400, "Choose the type of spending, or type your own."), gameId: null };
+  // Written as one of the usual types, whatever its capitals
+  f.category = OUT_KINDS.find((k) => k.toLowerCase() === f.category.toLowerCase()) || f.category;
+  if (body.gameId) f.gameId = (await gameById(+body.gameId)).id;
+  return f;
+}
+const OUT_COLUMNS = `o.id, to_char(o.paid_on, 'YYYY-MM-DD') AS paid_on, o.payee, o.description, o.category, o.amount_cents, o.game_id,
+  g.name AS game_name, g.course AS game_course, to_char(g.play_date, 'YYYY-MM-DD') AS play_date`;
+const outOut = (o) => ({ id: o.id, paidOn: o.paid_on, payee: o.payee, description: o.description, category: o.category, amountCents: o.amount_cents,
+  gameId: o.game_id, game: o.game_id ? { name: o.game_name || "", course: o.game_course || "", playDate: o.play_date } : null });
+async function outById(id) {
+  const o = (await db().sql`SELECT ${db().sql.raw(OUT_COLUMNS)} FROM money_out o LEFT JOIN games g ON g.id = o.game_id WHERE o.id = ${id}`)[0];
+  return o || fail(404, "That payment isn’t here. It may have been deleted.");
+}
+// The financial year's payments out, newest first, the totals by type (the usual ones first, then the admin's own),
+// and what the form offers: the types used before, the payees used before and the events around the year
+route("GET", "/finance/out", async ({ me, url }) => {
+  need(me, "admin");
+  const { year, from, to } = fyRange(url);
+  const [rows, used, payees, games] = await Promise.all([
+    db().sql`SELECT ${db().sql.raw(OUT_COLUMNS)} FROM money_out o LEFT JOIN games g ON g.id = o.game_id
+      WHERE o.paid_on BETWEEN ${from}::date AND ${to}::date ORDER BY o.paid_on DESC, o.id DESC`,
+    db().sql`SELECT DISTINCT category FROM money_out ORDER BY category`,
+    db().sql`SELECT payee FROM money_out GROUP BY payee ORDER BY MAX(paid_on) DESC LIMIT 200`,
+    db().sql`SELECT id, name, course, to_char(play_date, 'YYYY-MM-DD') AS play_date, status FROM games
+      WHERE play_date BETWEEN ${addDays(from, -92)}::date AND ${addDays(to, 92)}::date ORDER BY play_date DESC, id DESC`]);
+  const out = rows.map(outOut), kinds = [...OUT_KINDS, ...used.map((x) => x.category).filter((c) => !OUT_KINDS.includes(c))];
+  const byKind = kinds.map((k) => ({ name: k, totalCents: out.filter((o) => o.category === k).reduce((a, o) => a + o.amountCents, 0) })).filter((k) => k.totalCents);
+  return json({ today: nzToday(), year, from, to, kinds: OUT_KINDS, categories: kinds, payees: payees.map((p) => p.payee), payments: out, byKind,
+    totalCents: out.reduce((a, o) => a + o.amountCents, 0), games: games.map((g) => ({ id: g.id, name: g.name, course: g.course, playDate: g.play_date, status: g.status })) });
+});
+route("POST", "/finance/out", async ({ me, body }) => {
+  need(me, "admin");
+  const f = await outFields(body);
+  const rows = await db().sql`INSERT INTO money_out (paid_on, payee, description, category, amount_cents, game_id, created_by)
+    VALUES (${f.paidOn}, ${f.payee}, ${f.description}, ${f.category}, ${f.amount}, ${f.gameId}, ${me.id}) RETURNING id`;
+  return json({ payment: outOut(await outById(rows[0].id)) });
+});
+route("PUT", "/finance/out/:id", async ({ me, body }, id) => {
+  need(me, "admin");
+  const o = await outById(+id);
+  const f = await outFields(body);
+  await db().sql`UPDATE money_out SET paid_on = ${f.paidOn}, payee = ${f.payee}, description = ${f.description}, category = ${f.category},
+    amount_cents = ${f.amount}, game_id = ${f.gameId}, updated_by = ${me.id}, updated_at = NOW() WHERE id = ${o.id}`;
+  return json({ payment: outOut(await outById(o.id)) });
+});
+route("DELETE", "/finance/out/:id", async ({ me }, id) => {
+  need(me, "admin");
+  const o = await outById(+id);
+  await db().sql`DELETE FROM money_out WHERE id = ${o.id}`;
+  return json({ ok: true });
+});
+
 // Reports (the admin only). An event's payments: everyone who accepted it (members who said Yes, and guests), each
-// with the game cost, cart cost, total, paid (confirmed) and outstanding; waiting to be checked shown apart.
+// with the game cost, cart cost, total, paid (confirmed) and outstanding; waiting to be checked shown apart. Then its
+// costs (Money out for the event) and what it made: confirmed money in for it less its costs.
 route("GET", "/finance/reports/game/:id", async ({ me }, id) => {
   need(me, "admin");
   const g = await gameById(+id);
-  const [rows, guests, parts] = await Promise.all([
+  const [rows, guests, parts, costs] = await Promise.all([
     db().sql`SELECT m.id, m.name, b.cart, b.paid FROM bookings b JOIN members m ON m.id = b.member_id WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`,
-    guestsOf(g.id), receiptPartsFor("game", g.id)]);
+    guestsOf(g.id), receiptPartsFor("game", g.id),
+    db().sql`SELECT ${db().sql.raw(OUT_COLUMNS)} FROM money_out o LEFT JOIN games g ON g.id = o.game_id WHERE o.game_id = ${g.id} ORDER BY o.paid_on, o.id`]);
+  // Money in for the event (confirmed, anyone's) and its costs
+  const receivedCents = parts.filter((x) => x.status === "confirmed").reduce((a, x) => a + x.amount_cents, 0);
+  const costCents = costs.reduce((a, o) => a + o.amount_cents, 0);
+  const money = { receivedCents, costCents, netCents: receivedCents - costCents, costs: costs.map(outOut) };
   const line = (name, guest, cart, tick, list) => {
     const a = accountOf(owesFor(g, cart), list);
     return { name, guest, gameCents: g.price_game_cents, cartCents: cart ? g.price_cart_cents : 0, totalCents: a.totalCents, paidCents: a.paidCents,
       checkingCents: a.checkingCents, outstandingCents: Math.max(0, a.balanceCents), paidTick: !!tick };
   };
-  return json({ game: gameOut(g), rows: [
+  return json({ game: gameOut(g), ...money, rows: [
     ...rows.map((r) => line(r.name, false, r.cart, r.paid, parts.filter((x) => x.member_id === r.id && !x.guest_id))),
     ...guests.map((x) => line(x.name, true, x.cart, x.paid, parts.filter((p) => p.guest_id === x.id)))] });
 });

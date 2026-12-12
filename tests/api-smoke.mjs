@@ -2089,6 +2089,36 @@ await step("Reports: an event's payments and a tour's, for the admin", async () 
   assert.deepEqual([mine.particulars, mine.code, mine.confirmed], ["MIKE", "TOUR", true]);
   expect(await org.del("/tours/" + tid), 200);
 });
+await step("Money out: the admin records what the club pays, its type (a usual one or their own) and the event it was for", async () => {
+  const day = nzDate(-2), fy = +day.slice(5, 7) >= 4 ? +day.slice(0, 4) : +day.slice(0, 4) - 1;
+  const body = { paidOn: day, payee: "Wainui Golf Club", description: "Green fees for 4 players", category: "green FEES", amount: "450", gameId: finGame };
+  expect(await org.post("/finance/out", body), FORBIDDEN);
+  expect(await org.get("/finance/out"), FORBIDDEN);
+  expect(await admin.post("/finance/out", { ...body, amount: "" }), 400);
+  expect(await admin.post("/finance/out", { ...body, payee: "" }), 400);
+  expect(await admin.post("/finance/out", { ...body, category: "" }), 400);
+  expect(await admin.post("/finance/out", { ...body, gameId: 999999 }), NOT_FOUND);
+  // A usual type is written as the list has it; the admin's own words are kept
+  const a = expect(await admin.post("/finance/out", body), 200).payment;
+  assert.deepEqual([a.category, a.amountCents, a.gameId, a.payee, a.paidOn], ["Green fees", 45000, finGame, "Wainui Golf Club", day]);
+  const b = expect(await admin.post("/finance/out", { paidOn: day, payee: "Trophy Shop", category: "Engraving", amount: "35.50" }), 200).payment;
+  let d = expect(await admin.get("/finance/out?year=" + fy), 200);
+  assert.deepEqual([d.payments.length, d.totalCents, d.byKind.map((k) => [k.name, k.totalCents])], [2, 48550, [["Green fees", 45000], ["Engraving", 3550]]]);
+  assert.deepEqual([d.categories.slice(-1)[0], d.payees.sort()], ["Engraving", ["Trophy Shop", "Wainui Golf Club"]]);
+  // Changed to a usual type and to the event: the event's report shows both costs and what it made
+  expect(await admin.put("/finance/out/" + b.id, { paidOn: day, payee: "Trophy Shop", category: "Prizes", amount: "35.50", gameId: finGame }), 200);
+  let r = expect(await admin.get("/finance/reports/game/" + finGame), 200);
+  assert.deepEqual([r.costs.map((o) => [o.payee, o.category, o.amountCents]).sort(), r.costCents, r.netCents],
+    [[["Trophy Shop", "Prizes", 3550], ["Wainui Golf Club", "Green fees", 45000]], 48550, r.receivedCents - 48550]);
+  assert.ok(r.receivedCents > 0, "the event has money in");
+  expect(await admin.del("/finance/out/" + a.id), 200);
+  expect(await admin.del("/finance/out/" + a.id), NOT_FOUND);
+  r = expect(await admin.get("/finance/reports/game/" + finGame), 200);
+  assert.deepEqual([r.costCents, r.costs.length], [3550, 1]);
+  expect(await admin.del("/finance/out/" + b.id), 200);
+  d = expect(await admin.get("/finance/out?year=" + fy), 200);
+  assert.deepEqual([d.payments.length, d.totalCents], [0, 0]);
+});
 await step("The club's bank account shows where members pay", async () => {
   expect(await admin.put("/finance/settings", { accountName: "AGA", accountNumber: "12345" }), 400);
   expect(await org.put("/finance/settings", { accountName: "AGA", accountNumber: "12-3456-7890123-00" }), FORBIDDEN);

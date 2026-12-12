@@ -453,6 +453,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tpay tr.paid td { color: var(--muted); }
 .tp-note { display: block; font-size: 0.8rem; color: var(--muted); }
 .pay-back { color: var(--error); font-weight: 700; white-space: nowrap; }
+.facts .lost b { color: var(--error); } /* an event that lost money (Money out, stage 3) */
 .payform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .paylist { margin-top: 10px; }
 /* Payments members added themselves, waiting for an organiser to check them (migration 0031) */
@@ -488,6 +489,9 @@ fieldset.lock:disabled { opacity: 0.7; }
 .finline label { display: grid; gap: 4px; font-weight: 600; }
 .finrep td, .finrep th { white-space: nowrap; }
 .finrep tr.sum td { border-top: 2px solid var(--line); }
+.outrep td:nth-child(2), .outrep td:nth-child(3), .outrep td:nth-child(4) { white-space: normal; min-width: 90px; } /* the Money out report's names and descriptions wrap */
+.outrep { table-layout: fixed; min-width: 560px; } .outrep th:nth-child(1) { width: 15%; } .outrep th:nth-child(2) { width: 19%; } .outrep th:nth-child(3) { width: 26%; } .outrep th:nth-child(4) { width: 26%; } /* every type's table lines up */
+.outev td:first-child { white-space: normal; } /* the Money out report's event names wrap on a phone */
 .feerep th, .feerep td:first-child { white-space: normal; } /* the yearly fees: four columns fit a phone once the headings and notes wrap */
 /* The teams board (organisers): Blue, Red and Not in a team, in the groups board's green; the phone app's .tboard, kept in step */
 .tboard { margin-bottom: 14px; padding: 14px; border-radius: 14px; background: var(--banner); color: #FFFFFF;
@@ -979,6 +983,8 @@ fieldset.lock:disabled { opacity: 0.7; }
       if ((m = h.match(/^editcourse=(\d+)$/))) return await showCourseForm(+m[1]);
       // Finance (the admin only): Money in for a financial year, the event and tour payment reports, the bank account
       if ((m = h.match(/^finance(?:=(\d{4}))?$/))) return await showFinance(m[1] ? +m[1] : null);
+      if ((m = h.match(/^finout(?:=(\d{4}))?$/))) return await showFinOut(m[1] ? +m[1] : null);
+      if ((m = h.match(/^finoutrep(?:=(\d{4}))?$/))) return await showFinOutReport(m[1] ? +m[1] : null);
       if ((m = h.match(/^finevents(?:=(\d{4}))?$/))) return await showFinEvents(m[1] ? +m[1] : new Date().getFullYear(), null);
       if ((m = h.match(/^finevent=(\d+)$/))) return await showFinEvents(null, +m[1]);
       if ((m = h.match(/^fintours?(?:=(\d+))?$/))) return await showFinTours(m[1] ? +m[1] : null);
@@ -3081,7 +3087,7 @@ fieldset.lock:disabled { opacity: 0.7; }
   const FEE_KINDS = ["fee", "handicap"]; // the parts that say which year they pay for
   // The financial year runs from 1 April: 2026 is 1 April 2026 to 31 March 2027, shown as 2026/27
   const fyName = (y) => `${y}/${String(y + 1).slice(2)}`;
-  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finfees", "Yearly fees", "fees"], ["finhcp", "Handicap fees", "hcp"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
+  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finout", "Money out", "out"], ["finfees", "Yearly fees", "fees"], ["finhcp", "Handicap fees", "hcp"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
   const finHead = (cur) => `<div class="head-row"><h2 class="section-h">Finance</h2></div>${finTabs(cur)}`;
   // A CSV file to download (opens in Excel), for the treasurer or the club's accountant
@@ -3210,6 +3216,136 @@ fieldset.lock:disabled { opacity: 0.7; }
     });
   }
 
+  // Money out (migration 0036, stage 3): every payment the club makes in a financial year, newest first, with the totals
+  // by type. Add money out, Edit and Delete. Its type is one of the usual ones or the admin's own words; it can be for an
+  // event, whose report (Event payments) then shows its costs and what it made. GST waits for stage 6.
+  let outEdit = null, outPreset = null; // the payment being changed (its id), "new" for Add money out, or null; outPreset: a new one's event
+  const outWhat = (o) => [o.category, o.description, o.game ? "Event: " + (o.game.name || o.game.course) + ", " + shortDay(o.game.playDate) : ""].filter(Boolean).join(" · ");
+  async function showFinOut(year) {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/finance/out" + (year ? "?year=" + year : ""));
+    const y = d.year;
+    const facts = d.byKind.map((k) => [k.name, money(k.totalCents)]).concat([["Total paid out", money(d.totalCents)]]);
+    const row = (o) => outEdit === o.id ? `<li class="finedit">${outForm(d, o)}</li>`
+      : `<li><div><b>${money(o.amountCents)}</b> ${esc(o.payee)}<small>${esc(longDate(o.paidOn))} · ${esc(outWhat(o))}</small></div>
+        <div class="actions"><button type="button" class="btn small" data-oedit="${o.id}">Edit</button><button type="button" class="btn small danger" data-odel="${o.id}">Delete</button></div></li>`;
+    render(`${finHead("out")}
+      <div class="finyear"><a class="btn small" href="#finout=${y - 1}">‹ ${fyName(y - 1)}</a><b>${fyName(y)} financial year</b><a class="btn small" href="#finout=${y + 1}">${fyName(y + 1)} ›</a></div>
+      <section class="panel"><h3>Money out</h3><p class="hint" style="margin-top:0">Payments the club made from ${esc(longDate(d.from))} to ${esc(longDate(d.to))}.</p>
+        <div class="facts">${facts.map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join("")}</div>
+        ${outEdit === "new" ? outForm(d, null) : `<div class="actions"><button type="button" class="btn btn-primary" data-onew="1">Add money out</button><a class="btn" href="#finoutrep=${y}">Money out report</a></div>`}</section>
+      <section class="panel"><h3>Payments made (${d.payments.length})</h3>
+        ${d.payments.length ? `<ul class="mlist tlist paylist finlist">${d.payments.map(row).join("")}</ul>` : '<p class="empty">No payments out in this financial year yet.</p>'}
+        ${d.payments.length ? csvLink(`AGA money out ${fyName(y).replace("/", "-")}.csv`, ["Date", "Paid to", "Type", "Description", "Event", "Amount"],
+          d.payments.slice().reverse().map((o) => [o.paidOn, o.payee, o.category, o.description, o.game ? `${o.game.name || o.game.course} ${o.game.playDate}` : "", csvMoney(o.amountCents)])) : ""}</section>`, "finance");
+    const form = document.getElementById("outForm");
+    if (form) wireOutForm(form, y);
+    view.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.onew) { outEdit = "new"; return refresh(); }
+      if (b.dataset.oedit) { outEdit = +b.dataset.oedit; return refresh(); }
+      if (b.dataset.ocancel) { outEdit = null; outPreset = null; return refresh(); }
+      if (b.dataset.odel) {
+        const o = d.payments.find((x) => x.id === +b.dataset.odel);
+        return ask(`Delete ${money(o.amountCents)} paid to ${o.payee} on ${longDate(o.paidOn)}? Only if it was entered by mistake.`, "Delete the payment",
+          () => act(() => api("DELETE", "/finance/out/" + o.id), "Payment deleted."));
+      }
+    };
+  }
+  // The Add money out / Edit form: who it was paid to (names used before are offered), the day, the amount, its type (a
+  // usual one, one used before, or Something else to type your own), a description and the event it was for
+  function outForm(d, o) {
+    const v = o || { paidOn: d.today, payee: "", description: "", category: "", amountCents: 0, gameId: outPreset ? outPreset.gameId : null };
+    const games = d.games.slice();
+    if (v.gameId && !games.some((g) => g.id === v.gameId)) games.unshift({ id: v.gameId, name: o && o.game ? o.game.name : "Event", course: o && o.game ? o.game.course : "", playDate: o && o.game ? o.game.playDate : "" });
+    return `<form class="form finform" id="outForm"><h4>${o ? "Change the payment" : "Add money out"}</h4>
+      <div class="row2"><label>Paid to<input name="payee" maxlength="80" value="${esc(v.payee)}" list="outPayees" autocomplete="off" placeholder="For example Wainui Golf Club"></label>
+        <datalist id="outPayees">${d.payees.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
+        <label>Day paid<input name="paidOn" type="date" value="${esc(v.paidOn)}"></label></div>
+      <div class="row2"><label>Amount (NZ$)<input name="amount" inputmode="decimal" value="${v.amountCents ? esc(centsText(v.amountCents)) : ""}" autocomplete="off"></label>
+        <label>Type<select name="category"><option value="">Choose…</option>${d.categories.map((c) => `<option value="${esc(c)}"${c === v.category ? " selected" : ""}>${esc(c)}</option>`).join("")}
+          <option value="__own">Something else (type it)</option></select></label></div>
+      <div class="row2" data-ownkind hidden><label>Your own type<input name="categoryText" maxlength="40" autocomplete="off" placeholder="For example Engraving"></label></div>
+      <label>Description<input name="description" maxlength="120" value="${esc(v.description)}" placeholder="Optional, for example Green fees for 24 players" autocomplete="off"></label>
+      <label>For an event<select name="gameId"><option value="">Not for an event</option>${games.map((g) =>
+        `<option value="${g.id}"${g.id === v.gameId ? " selected" : ""}>${esc((g.playDate ? shortDay(g.playDate) + " · " : "") + (g.name || g.course || "Event"))}${g.status === "cancelled" ? " (cancelled)" : ""}</option>`).join("")}</select></label>
+      <p class="hint">A cost for an event shows in its report under Event payments, with what the event made.</p>${errP}
+      <div class="actions"><button type="submit" class="btn btn-primary">${o ? "Save" : "Add payment"}</button><button type="button" class="btn" data-ocancel="1">Cancel</button></div></form>`;
+  }
+  function wireOutForm(form, y) {
+    form.category.onchange = () => { form.querySelector("[data-ownkind]").hidden = form.category.value !== "__own"; if (form.category.value === "__own") form.categoryText.focus(); };
+    wire("outForm", async (v) => {
+      const category = v.category === "__own" ? v.categoryText : v.category;
+      if (!v.payee) throw new Error("Type who it was paid to.");
+      if (!v.amount) throw new Error("Enter the amount paid, for example 450 or 35.50.");
+      if (!category) throw new Error(v.category === "__own" ? "Type your own type of spending." : "Choose the type of spending, or Something else.");
+      const body = { payee: v.payee, paidOn: v.paidOn, amount: v.amount, category, description: v.description, gameId: v.gameId ? +v.gameId : null };
+      if (outEdit === "new") await api("POST", "/finance/out", body);
+      else await api("PUT", "/finance/out/" + outEdit, body);
+      flash(outEdit === "new" ? "Payment added." : "Payment saved.");
+      outEdit = null; outPreset = null;
+      // A payment dated in another financial year is shown in that year
+      const fy = +v.paidOn.slice(5, 7) >= 4 ? +v.paidOn.slice(0, 4) : +v.paidOn.slice(0, 4) - 1;
+      if (fy !== y) go("finout=" + fy); else refresh();
+    });
+  }
+
+  // The Money out report (December 2026, the owner asked), for a financial year, from the same payments as Money out:
+  // spending by type (payments, total, share), by month (April to March), each event's costs, and every payment under
+  // its type with subtotals. A Type filter narrows it to one type; each part has its CSV. #finoutrep=YYYY, under Money out.
+  let outRepKind = ""; // the Type filter: "" for all types
+  const FY_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+  async function showFinOutReport(year) {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/finance/out" + (year ? "?year=" + year : ""));
+    const y = d.year, used = d.byKind.map((k) => k.name);
+    if (outRepKind && !used.includes(outRepKind)) outRepKind = "";
+    const list = d.payments.filter((o) => !outRepKind || o.category === outRepKind).slice().reverse(); // oldest first
+    const total = list.reduce((a, o) => a + o.amountCents, 0), sum = (l) => l.reduce((a, o) => a + o.amountCents, 0);
+    const pct = (c) => (total ? (c === total ? "100%" : `${((c / total) * 100).toFixed(1)}%`) : "");
+    const eventName = (o) => (o.game ? `${o.game.name || o.game.course}, ${shortDay(o.game.playDate)}` : "");
+    const file = (what) => `AGA money out ${what} ${fyName(y).replace("/", "-")}${outRepKind ? " " + outRepKind.replace(/[^A-Za-z0-9 ]/g, "") : ""}.csv`;
+    const table = (head, rows, foot, cls = "") => `<div class="scroll"><table class="lb finrep${cls}"><thead><tr>${head.map((h, i) => `<th${i && h.n ? ' class="n"' : ""}>${esc(h.t)}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map((r) => `<tr>${r.map((c, i) => `<td${head[i].n ? ' class="n"' : ""}>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("") +
+      (foot ? `<tr class="sum">${foot.map((c, i) => `<td${head[i].n ? ' class="n"' : ""}><b>${esc(c)}</b></td>`).join("")}</tr>` : "") + "</tbody></table></div>";
+    // 1. By type
+    const kinds = (outRepKind ? [outRepKind] : used).map((k) => { const l = list.filter((o) => o.category === k); return { k, n: l.length, c: sum(l) }; });
+    const byType = table([{ t: "Type" }, { t: "Payments", n: 1 }, { t: "Total", n: 1 }, { t: "Share", n: 1 }],
+      kinds.map((x) => [x.k, String(x.n), money(x.c), pct(x.c)]), ["Total", String(list.length), money(total), total ? "100%" : ""]) +
+      csvLink(file("by type"), ["Type", "Payments", "Total", "Share"], kinds.map((x) => [x.k, x.n, csvMoney(x.c), pct(x.c)]).concat([["Total", list.length, csvMoney(total), ""]]));
+    // 2. By month, April to March
+    const months = FY_MONTHS.map((m) => {
+      const yr = m >= 4 ? y : y + 1, key = `${yr}-${String(m).padStart(2, "0")}`, l = list.filter((o) => o.paidOn.startsWith(key));
+      return { name: new Date(yr, m - 1, 1).toLocaleDateString("en-NZ", { month: "long", year: "numeric" }), n: l.length, c: sum(l) };
+    });
+    const byMonth = table([{ t: "Month" }, { t: "Payments", n: 1 }, { t: "Total", n: 1 }], months.map((x) => [x.name, String(x.n), x.n ? money(x.c) : "–"]), ["Total", String(list.length), money(total)]) +
+      csvLink(file("by month"), ["Month", "Payments", "Total"], months.map((x) => [x.name, x.n, csvMoney(x.c)]).concat([["Total", list.length, csvMoney(total)]]));
+    // 3. Each event's costs, by the event's day
+    const events = [...new Set(list.filter((o) => o.gameId).map((o) => o.gameId))].map((id) => { const l = list.filter((o) => o.gameId === id); return { id, o: l[0], n: l.length, c: sum(l) }; })
+      .sort((a, b) => (a.o.game.playDate < b.o.game.playDate ? -1 : 1));
+    const byEvent = events.length ? table([{ t: "Event" }, { t: "Payments", n: 1 }, { t: "Costs", n: 1 }], events.map((x) => [eventName(x.o), String(x.n), money(x.c)]),
+      ["Total", String(events.reduce((a, x) => a + x.n, 0)), money(events.reduce((a, x) => a + x.c, 0))], " outev") +
+      `<p class="hint">What each event made is on its report under <a href="#finevents=${y}">Event payments</a>.</p>` +
+      csvLink(file("event costs"), ["Event", "Day", "Payments", "Costs"], events.map((x) => [x.o.game.name || x.o.game.course, x.o.game.playDate, x.n, csvMoney(x.c)]))
+      : '<p class="empty">No costs for events.</p>';
+    // 4. Every payment under its type, with subtotals
+    const detail = kinds.filter((x) => x.n).map((x) => `<h4>${esc(x.k)}</h4>` + table([{ t: "Date" }, { t: "Paid to" }, { t: "Description" }, { t: "Event" }, { t: "Amount", n: 1 }],
+      list.filter((o) => o.category === x.k).map((o) => [shortDay(o.paidOn), o.payee, o.description, eventName(o), money(o.amountCents)]), [`${x.k} total`, "", "", "", money(x.c)], " outrep")).join("") +
+      (list.length ? csvLink(file("payments"), ["Type", "Date", "Paid to", "Description", "Event", "Amount"],
+        kinds.flatMap((x) => list.filter((o) => o.category === x.k).map((o) => [x.k, o.paidOn, o.payee, o.description, eventName(o), csvMoney(o.amountCents)]))) : "");
+    render(`${finHead("out")}<a class="back" href="#finout=${y}">‹ Money out</a>
+      <div class="finyear"><a class="btn small" href="#finoutrep=${y - 1}">‹ ${fyName(y - 1)}</a><b>${fyName(y)} financial year</b><a class="btn small" href="#finoutrep=${y + 1}">${fyName(y + 1)} ›</a></div>
+      <section class="panel"><h3>Money out report</h3><p class="hint" style="margin-top:0">Payments the club made from ${esc(longDate(d.from))} to ${esc(longDate(d.to))}.</p>
+        <label class="finpick">Type<select id="outRepKind"><option value="">All types</option>${used.map((k) => `<option value="${esc(k)}"${k === outRepKind ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
+        <div class="facts"><div><small>${outRepKind ? esc(outRepKind) : "Total paid out"}</small><b>${money(total)}</b></div><div><small>Payments</small><b>${list.length}</b></div></div></section>
+      ${list.length ? `<section class="panel"><h3>Spending by type</h3>${byType}</section>
+      <section class="panel"><h3>Spending by month</h3>${byMonth}</section>
+      <section class="panel"><h3>Event costs</h3>${byEvent}</section>
+      <section class="panel"><h3>All payments, by type</h3>${detail}</section>` : '<section class="panel"><p class="empty">No payments out in this financial year yet.</p></section>'}`, "finance");
+    document.getElementById("outRepKind").onchange = (e) => { outRepKind = e.target.value; refresh(); };
+  }
+
   // Event payments: everyone who accepted an event (members who said Yes, and guests), in two lists, Payments received
   // and Outstanding payments: Name, Game Name, Game Cost, Cart Cost, Total, Amount Paid, Total Outstanding.
   // #finevents=YYYY chooses an event of that year; #finevent=ID shows its report.
@@ -3236,10 +3372,23 @@ fieldset.lock:disabled { opacity: 0.7; }
       body = `<section class="panel"><h3>${esc(gname)}</h3><p class="hint" style="margin-top:0">${esc(longDate(g.playDate))}. Only players who accepted the event: members who said Yes, and guests. Amount Paid counts confirmed payments.
           <a href="#game=${g.id}">The event ›</a></p></section>
         <section class="panel"><h3>Payments received (${got.length})</h3>${table(got, `AGA payments received ${g.playDate}.csv`)}</section>
-        <section class="panel"><h3>Outstanding payments (${owing.length})</h3>${table(owing, `AGA outstanding payments ${g.playDate}.csv`)}</section>`;
+        <section class="panel"><h3>Outstanding payments (${owing.length})</h3>${table(owing, `AGA outstanding payments ${g.playDate}.csv`)}</section>
+        <section class="panel"><h3>Costs and what it made</h3><p class="hint" style="margin-top:0">Money in counts confirmed payments for the event; costs are Money out for it.</p>
+          <div class="facts">${[["Money in", money(rep.receivedCents)], ["Costs", money(rep.costCents)], [rep.netCents < 0 ? "Lost" : "Made", money(Math.abs(rep.netCents))]]
+            .map(([l, v]) => `<div${l === "Lost" ? ' class="lost"' : ""}><small>${l}</small><b>${esc(v)}</b></div>`).join("")}</div>
+          ${rep.costs.length ? `<ul class="mlist tlist paylist">${rep.costs.map((o) => `<li><div><b>${money(o.amountCents)}</b> ${esc(o.payee)}<small>${esc(longDate(o.paidOn))} · ${esc([o.category, o.description].filter(Boolean).join(" · "))}</small></div></li>`).join("")}</ul>` : '<p class="empty">No costs for this event yet.</p>'}
+          <div class="actions"><button type="button" class="btn" data-ocost="${g.id}">Add a cost for this event</button></div></section>`;
     }
     render(`${finHead("event")}<section class="panel">${pick}</section>${body}`, "finance");
     document.getElementById("finGame").onchange = (e) => { if (e.target.value) go("finevent=" + e.target.value); };
+    // Add a cost for this event: Money out for the event's financial year, its form open with the event chosen
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-ocost]");
+      if (!b) return;
+      const day = rep.game.playDate, fy = +day.slice(5, 7) >= 4 ? +day.slice(0, 4) : +day.slice(0, 4) - 1;
+      outEdit = "new"; outPreset = { gameId: +b.dataset.ocost };
+      go("finout=" + fy);
+    };
   }
   // Tour payments: Name, Total, Amount Paid, Total Outstanding, for everyone joining (and anyone else with a payment)
   async function showFinTours(id) {
