@@ -1499,7 +1499,7 @@ fieldset.lock:disabled { opacity: 0.7; }
   // The two leaderboards, as tabs: everyone together, and each division on its own
   // (and, December 2026, the Challenges and Match Play leaderboards)
   const lbTabs = (y, which) => `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "overall", "Overall leaderboard"], ["divisions", "divisions", "Divisional leaderboard"],
-    ["chboard", "challenges", "Challenges"], ["mpboard", "matchplay", "Match Play"], ["pinkboard", "pink", "Pink Shooter"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+    ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"], ["pinkboard", "pink", "Pink Shooter"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
 
   /* ---------- The Pink Shooter award: a point for each event a full member finished last in ---------- */
   async function showPinkBoard(y) {

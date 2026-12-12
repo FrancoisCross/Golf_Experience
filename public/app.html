@@ -279,14 +279,17 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 /* Leaderboard: the years, the Overall and Divisional tabs, the podium and the standings (the club page's .podium,
    .subtabs and .lb: keep them in step) */
 .yearnav.top { margin: 0 0 12px; }
-.subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
-.subtabs a { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 10px; text-align: center; border: 2px solid var(--line); border-radius: 10px;
-  background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; line-height: 1.15; }
-.subtabs a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* The five leaderboards in one row, each the owner's round picture with its name under it (public/img/lb-*.webp) */
+.subtabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0 0 14px; }
+.subtabs a { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0 6px; border-radius: 12px; text-align: center;
+  color: var(--muted); font-size: 0.72rem; font-weight: 700; text-decoration: none; line-height: 1.1; }
+@media (max-width: 370px) { .subtabs a { font-size: 0.62rem; } }
+.subtabs img { display: block; width: min(56px, 92%); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 2px 6px rgba(12, 48, 30, 0.25); }
 .pinkpill { display: inline-block; border-radius: 999px; padding: 2px 10px; background: #FCE4EC; color: #AD1457; font-weight: 700; font-size: 0.85rem; box-shadow: inset 0 0 0 1px #F48FB1; }
 .pinkline .pinkpill { margin-right: 6px; }
 .lb tr.pinktop td:first-child { box-shadow: inset 4px 0 0 #EC407A; }
-.subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.subtabs a[aria-current="page"] { background: var(--green-soft); color: var(--green); }
+.subtabs a[aria-current="page"] img { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--flag); }
 .sec-title { font-size: 1.45rem; font-weight: 700; margin: 22px 2px 10px; }
 .subtabs + .sec-title { margin-top: 4px; }
 .you { display: inline-block; vertical-align: 2px; margin-left: 2px; border-radius: 4px; padding: 0 5px; background: var(--green); color: var(--on-green);
@@ -1328,11 +1331,11 @@ nav.tabs svg { width: 28px; height: 28px; }
     const year = /^\d{4}$/.test(y || "") ? +y : null;
     const key = ["divisions", "chboard", "mpboard", "pinkboard"].includes(which) ? which : "leaderboard";
     const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
-    // Four tabs (the club page's lbTabs(), kept in step): Overall, Divisional, Challenges and Match Play
+    // Five tabs in one row, each with its picture (the owner's order and pictures): Overall, Divisional, Match Play, Challenges and Pink Shooter
     const top = `<div class="yearnav top"><a class="btn ghost" href="#${key}=${d.year - 1}">‹ ${d.year - 1}</a>` +
       (d.year < thisYear ? `<a class="btn ghost" href="#${key}=${d.year + 1}">${d.year + 1} ›</a>` : "<span></span>") + "</div>" +
-      `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "Overall"], ["divisions", "Divisional"], ["chboard", "Challenges"], ["mpboard", "Match Play"], ["pinkboard", "Pink Shooter"]]
-        .map(([h, l]) => `<a href="#${h}=${d.year}"${key === h ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+      `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "Overall", "overall"], ["divisions", "Divisional", "divisional"], ["mpboard", "Match Play", "matchplay"], ["chboard", "Challenges", "challenges"], ["pinkboard", "Pink Shooter", "pink"]]
+        .map(([h, l, pic]) => `<a href="#${h}=${d.year}"${key === h ? ' aria-current="page"' : ""}><img src="img/lb-${pic}.webp" alt="" width="56" height="56">${l}</a>`).join("") + "</nav>";
     if (key === "chboard") return draw(`${d.year} Leaderboard`, top + challengeBoard(d));
     if (key === "mpboard") return draw(`${d.year} Leaderboard`, top + matchBoard(d));
     if (key === "pinkboard") return draw(`${d.year} Leaderboard`, top + pinkBoard(d));
