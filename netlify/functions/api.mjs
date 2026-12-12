@@ -1348,7 +1348,7 @@ route("GET", "/games/:id", async ({ me }, id) => {
       r.divisionChamps = table && r.divisionPlace ? (pointsForPlace(table, g.major, r.divisionPlace) + extra) / 100 : null;
     }
   }
-  // The Pink Shooter: the full member who finished last, once the round is closed for everyone (not a golf tour event)
+  // The Pink Scooter: the full member who finished last, once the round is closed for everyone (not a golf tour event)
   out.pinkShooter = [];
   if (g.round_closed_at && !g.tour && g.status !== "cancelled") {
     const placed = out.results.filter((r) => !r.guest && r.place);
@@ -2269,10 +2269,10 @@ route("POST", "/rounds/import", async ({ me, body }) => {
 // best 7 games count, and their average is that total divided by 7. They qualify after playing 5 games.
 // Cancelled games, golf tour games and guests don't count.
 // The standings for a year from its games played before the day `before` ('YYYY-MM-DD'), or all of them when it's null
-// The Pink Shooter award (December 2026, the owner asked): in each event, the full member (membership 'full') who
+// The Pink Scooter award (December 2026, the owner asked): in each event, the full member (membership 'full') who
 // finishes last overall, not in a division, by the event's finishing order (the positions an organiser gives, else the
 // Stableford points and countback, placeInGame()); players level in last place each get it. list is the event's
-// members with a place, each with membership; answers the ones who get it. One point each on the Pink Shooter board.
+// members with a place, each with membership; answers the ones who get it. One point each on the Pink Scooter board.
 function pinkShooters(list) {
   const full = list.filter((r) => r.membership === "full" && r.place);
   const last = Math.max(0, ...full.map((r) => r.place));
@@ -2298,7 +2298,7 @@ async function champsFor(year, meId, before) {
     board.set(r.member_id, p);
   };
   const byMember = new Map(), byDivision = new Map(); // division name → its board
-  const pinkBoard = new Map(); // member → their Pink Shooter awards
+  const pinkBoard = new Map(); // member → their Pink Scooter awards
   const gamesOut = games.map((g) => {
     const list = placeInDivisions(placeInGame(rows.filter((r) => r.game_id === g.id), (r) => r.place_override).filter((r) => r.place !== null), g, (r) => r.play_index ?? r.handicap_index);
     const pink = g.tour ? [] : pinkShooters(list);
@@ -2379,7 +2379,7 @@ route("GET", "/leaderboard", async ({ me, url }) => {
     players: c.players.map((p) => ({ ...p, adjust: adjust.get(p.memberId) || 0 })), games: c.games,
     // A leaderboard for each division, from the places in the division at each event that has divisions
     divisions: c.divisions.map((d) => ({ name: d.name, players: d.players.map(({ memberId, ...p }) => p) })),
-    // The Pink Shooter award: a point for each event a full member finished last in (each game's pinkShooter names them)
+    // The Pink Scooter award: a point for each event a full member finished last in (each game's pinkShooter names them)
     pink: c.pink.map(({ memberId, ...p }) => p), pinkPoints: PINK_POINTS
   });
 });

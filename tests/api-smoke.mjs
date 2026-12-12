@@ -2325,21 +2325,23 @@ await step("The admin sets a new password for a member, which signs them out els
 });
 await step("Challenges: the admin keeps them and their points, events include them, players enter the winners (the last entry wins), and a member's win adds to their event points", async () => {
   let list = expect(await mem.get("/challenges"), 200).challenges;
-  assert.deepEqual(list.map((c) => [c.name, c.points]), [["Longest drive", 0], ["Nearest the pin", 0], ["Straightest drive", 0]], "the usual three, no points yet");
-  const [ld, ntp, sd] = list;
-  assert.deepEqual(list.map((c) => c.icon), ["driver", "pin", "straight"], "the usual three have their icons");
-  expect(await org.post("/challenges", { name: "Longest putt", points: "5" }), FORBIDDEN);
-  expect(await admin.post("/challenges", { name: "Longest putt", icon: "rocket" }), 400);
+  assert.deepEqual(list.map((c) => [c.name, c.points]), [["Longest drive", 0], ["Nearest the pin", 0], ["Straightest drive", 0], ["Longest putt", 0]], "the usual four, no points yet");
+  const [ld, ntp, sd, lp] = list;
+  assert.deepEqual(list.map((c) => c.icon), ["driver", "pin", "straight", "putter"], "the usual four have their icons");
+  expect(await org.post("/challenges", { name: "Chip in", points: "5" }), FORBIDDEN);
+  expect(await admin.post("/challenges", { name: "Chip in", icon: "rocket" }), 400);
   expect(await admin.post("/challenges", { name: "" }), 400);
-  expect(await admin.post("/challenges", { name: "Longest putt", points: "five" }), 400);
+  expect(await admin.post("/challenges", { name: "Chip in", points: "five" }), 400);
   expect(await admin.post("/challenges", { name: "LONGEST DRIVE" }), 409);
-  const putt = expect(await admin.post("/challenges", { name: "Longest putt", points: "5", icon: "putter" }), 200).challenge;
-  assert.equal(putt.icon, "putter");
-  assert.equal(expect(await admin.put("/challenges/" + putt.id, { name: "Longest putt", points: "5" }), 200).challenge.icon, "putter", "left out, the icon stays");
+  expect(await admin.post("/challenges", { name: "longest PUTT" }), 409);
+  const putt = expect(await admin.post("/challenges", { name: "Chip in", points: "5", icon: "star" }), 200).challenge;
+  assert.equal(putt.icon, "star");
+  assert.equal(expect(await admin.put("/challenges/" + putt.id, { name: "Chip in", points: "5" }), 200).challenge.icon, "star", "left out, the icon stays");
   expect(await admin.put("/challenges/" + ntp.id, { name: "Nearest the pin", points: "10" }), 200);
   expect(await admin.put("/challenges/" + ld.id, { name: "Longest drive", points: "12.5" }), 200);
   expect(await admin.del("/challenges/" + sd.id), 200);
   expect(await admin.del("/challenges/" + putt.id), 200);
+  expect(await admin.del("/challenges/" + lp.id), 200);
   list = expect(await mem.get("/challenges"), 200).challenges;
   assert.deepEqual(list.map((c) => [c.name, c.points]), [["Longest drive", 12.5], ["Nearest the pin", 10]], "removed ones aren't offered");
   // An event with Nearest the pin twice, each on its own hole, and Longest drive
@@ -2392,10 +2394,10 @@ await step("Challenges: the admin keeps them and their points, events include th
   expect(await pts(gid, { ["m" + memId]: 40, ["m" + orgId]: 30 }), 200);
   g = expect(await mem.get("/games/" + gid), 200);
   const mike = g.results.find((r) => r.name === "Mike"), olivia = g.results.find((r) => r.name === "Olivia");
-  // The Pink Shooter: the full member who finished last (Olivia, 2nd of 2; Mike is 1st, or not a full member)
+  // The Pink Scooter: the full member who finished last (Olivia, 2nd of 2; Mike is 1st, or not a full member)
   assert.deepEqual(g.pinkShooter, ["Olivia"]);
   const lbPink = expect(await mem.get("/leaderboard?year=" + year), 200);
-  assert.ok(lbPink.pink.some((p) => p.name === "Olivia" && p.points >= 1), "a point on the Pink Shooter board");
+  assert.ok(lbPink.pink.some((p) => p.name === "Olivia" && p.points >= 1), "a point on the Pink Scooter board");
   assert.deepEqual(lbPink.games.find((x) => x.id === gid).pinkShooter, ["Olivia"]);
   // Once the round is closed for everyone only organisers change the entries
   expect(await enter(mem, c1, "m" + memId), 400);

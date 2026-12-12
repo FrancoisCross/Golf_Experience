@@ -204,6 +204,8 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .chi small { color: var(--muted); }
 .chi .chico { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: #FFFFFF; color: var(--green); box-shadow: inset 0 0 0 1px #F0DC8A; }
 .chi .chico svg { width: 19px; height: 19px; }
+.chi .chico.pic { background: none; box-shadow: none; }
+.chi .chico.pic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .chi .btn { min-height: 36px; padding: 4px 12px; flex: none; }
 .chi .chf { display: grid; gap: 6px; margin: 6px 0 2px; }
 .chi .chf select, .chi .chf input { width: 100%; min-height: 42px; font: inherit; font-size: 16px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: #FFFFFF; color: var(--ink); }
@@ -2216,7 +2218,10 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     putter: '<path d="M15 2 11 18"/><path d="M6 18h9v3H6z"/><circle cx="19" cy="20" r="1.6"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
   };
-  function chIcon(k) { return '<span class="chico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (CH_ICONS[k] || CH_ICONS.trophy) + "</svg></span>"; }
+  // The owner's pictures for four of them (img/ch-*.webp, December 2026); the others are drawn
+  var CH_PICS = { driver: "ch-drive", pin: "ch-pin", putter: "ch-putt", straight: "ch-straight" };
+  function chIcon(k) { if (CH_PICS[k]) return '<span class="chico pic" aria-hidden="true"><img src="img/' + CH_PICS[k] + '.webp" alt=""></span>';
+    return '<span class="chico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (CH_ICONS[k] || CH_ICONS.trophy) + "</svg></span>"; }
   function chItem(c, live) {
     var w = c.winner, open = live && chOpen === c.id;
     var who = w ? "<b>" + esc(w.name) + "</b>" + (w.guest ? " (guest)" : "") + (w.detail ? ", " + esc(w.detail) : "") : "<small>No winner yet</small>";
