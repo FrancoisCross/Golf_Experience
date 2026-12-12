@@ -328,6 +328,43 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .dz-empty { margin: 6px 0; padding: 10px; border: 2px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 0.9rem; text-align: center; }
 .dz.over .dz-empty { border-color: var(--green); color: var(--green); background: var(--green-soft); }
 .dz-new { margin-top: 16px; }
+/* Challenges: the event page's list, and the Admin screen's rows */
+.chlist { list-style: none; margin: 0; padding: 0; }
+.chlist > li { padding: 10px 0; border-top: 1px solid var(--line); }
+.chtop { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.chtop small { display: block; color: var(--muted); }
+.chname { display: flex; align-items: center; gap: 10px; }
+.chico { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--flag-soft); color: var(--green); box-shadow: inset 0 0 0 1px #F0DC8A; }
+.chico svg { width: 22px; height: 22px; }
+.chico.sm { width: 26px; height: 26px; }
+.chico.sm svg { width: 16px; height: 16px; }
+.pinkpill { display: inline-block; border-radius: 999px; padding: 2px 10px; background: #FCE4EC; color: #AD1457; font-weight: 700; font-size: 0.8rem; box-shadow: inset 0 0 0 1px #F48FB1; }
+.pinkline { margin: 6px 0 10px; }
+.lb tr.pinktop td:first-child { box-shadow: inset 4px 0 0 #EC407A; }
+.mpgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: start; }
+.icopick { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 4px 0 0; }
+.icopick legend { font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; padding: 0; }
+.icopick label { cursor: pointer; }
+.icopick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.icopick .chico { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.icopick input:checked + .chico { background: var(--flag-soft); color: var(--green); box-shadow: inset 0 0 0 2px var(--green); }
+.icopick input:focus-visible + .chico { outline: 3px solid var(--flag); }
+.lb th .chico { vertical-align: middle; margin-right: 4px; }
+.lb .chcell b { display: block; }
+.chlead { text-align: right; }
+.chents { list-style: none; margin: 8px 0 0; padding: 0; font-size: 0.86rem; }
+.chents li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0 4px 10px; border-left: 3px solid var(--green); }
+.chents li.old { border-left-color: var(--line); color: var(--muted); }
+.chents small { color: var(--muted); }
+.chform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.chform select { flex: 1 1 160px; }
+.chform input { flex: 2 1 200px; }
+.chwin { font-weight: 700; }
+.chwin.me { color: var(--green); }
+.chinc { display: block; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
+.chrow { padding: 10px 0; border-top: 1px solid var(--line); }
+.chrow h4 { margin: 0 0 6px; }
+.chact { align-self: end; margin: 0 0 4px; }
 /* Admin: vendors, a row each */
 .vlist { margin-top: 14px; }
 .vrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
@@ -451,7 +488,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .lb.pt input { width: 6.5em; text-align: right; padding: 6px 8px; }
 .panel h3.sub-h { margin-top: 18px; }
 /* The leaderboards: Overall and Divisional, as two tabs */
-.subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
+.subtabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 14px; }
 .subtabs a { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 12px; text-align: center; border: 2px solid var(--line); border-radius: 10px;
   background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; }
 .subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
@@ -875,7 +912,7 @@ fieldset.lock:disabled { opacity: 0.7; }
   function values(form) {
     const o = {};
     for (const el of form.elements) {
-      if (!el.name) continue;
+      if (!el.name || (el.type === "radio" && !el.checked)) continue;
       o[el.name] = el.type === "checkbox" ? el.checked : el.type === "password" ? el.value : el.value.trim();
     }
     return o;
@@ -1031,6 +1068,12 @@ fieldset.lock:disabled { opacity: 0.7; }
       if (h === "finbank") return await showFinBank();
       // Admin (the admin only): the fees, vendors, passwords and the phone app's banner
       if ((m = h.match(/^admin(?:=(\d{4}))?$/))) return await showAdminFees(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^chboard(?:=(\d{4}))?$/))) return await showChallengeBoard(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^pinkboard(?:=(\d{4}))?$/))) return await showPinkBoard(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^mpboard(?:=(\d{4}))?$/))) return await showMatchBoard(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^adminpoints(?:=(\d{4}))?$/))) return await showPoints(m[1] ? +m[1] : new Date().getFullYear(), true);
+      if (h === "challenges") return await showChallenges();
+      if ((m = h.match(/^adminmp(?:=(\d{4}))?$/))) return await showMatchPoints(m[1] ? +m[1] : new Date().getFullYear());
       if (h === "vendors") return await showVendors();
       if (h === "passwords") return await showPasswords();
       if (h === "banner") return await showAdmin();
@@ -1454,8 +1497,65 @@ fieldset.lock:disabled { opacity: 0.7; }
   }
 
   // The two leaderboards, as tabs: everyone together, and each division on its own
-  const lbTabs = (y, which) => `<nav class="subtabs" aria-label="Leaderboards"><a href="#leaderboard=${y}"${which === "overall" ? ' aria-current="page"' : ""}>Overall leaderboard</a>` +
-    `<a href="#divisions=${y}"${which === "divisions" ? ' aria-current="page"' : ""}>Divisional leaderboard</a></nav>`;
+  // (and, December 2026, the Challenges and Match Play leaderboards)
+  const lbTabs = (y, which) => `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "overall", "Overall leaderboard"], ["divisions", "divisions", "Divisional leaderboard"],
+    ["chboard", "challenges", "Challenges"], ["mpboard", "matchplay", "Match Play"], ["pinkboard", "pink", "Pink Shooter"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+
+  /* ---------- The Pink Shooter award: a point for each event a full member finished last in ---------- */
+  async function showPinkBoard(y) {
+    const d = await api("GET", "/leaderboard?year=" + y);
+    backTo = "pinkboard=" + y;
+    const thisYear = +d.today.slice(0, 4);
+    const table = d.pink.length ? `<section class="panel"><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th></tr></thead><tbody>` +
+        d.pink.map((p) => `<tr class="${p.place === 1 ? "pinktop" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.pink)}</td><td><b>${esc(p.name)}</b></td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`).join("") +
+        "</tbody></table></div></section>"
+      : `<section class="panel"><p class="empty">No Pink Shooter awards in ${y} yet. They show here once an event’s round is closed and its places are in.</p></section>`;
+    const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => dayRow(g, "month", `<small>Pink Shooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
+    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("pinkboard", y, thisYear)}</div></div>
+      ${lbTabs(y, "pink")}
+      <p class="hint" style="margin-top:0">The Pink Shooter award goes to the full member who finishes last in each event, overall (not in a division), by the event’s finishing order: the positions an organiser gives, else the Stableford points. Each award is ${d.pinkPoints === 1 ? "one point" : d.pinkPoints + " points"}, and players level in last place each get one.
+        An event counts once its round is closed for everyone. Golf tour events, guests and members who aren’t full members don’t count.</p>
+      ${table}
+      ${events ? `<h2 class="section-h" style="margin-top:22px">Each event’s Pink Shooter</h2><section class="panel">${events}</section>` : ""}`, "leaderboard");
+  }
+
+  /* ---------- The Challenges leaderboard: a year's challenge wins, each challenge's points and the total ---------- */
+  async function showChallengeBoard(y) {
+    const d = await api("GET", "/challenge-board?year=" + y);
+    const thisYear = +d.today.slice(0, 4), cs = d.challenges;
+    const cell = (b) => `<td class="n chcell">${b.wins ? `<b>${fmtPts(b.points)}</b><small>${plural(b.wins, "win")}</small>` : "–"}</td>`;
+    const table = d.players.length ? `<section class="panel"><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th>` +
+        cs.map((c) => `<th class="n">${chIcon(c.icon).replace('class="chico"', 'class="chico sm"')}${esc(c.name)}</th>`).join("") + `<th class="n">Wins</th><th class="n">Total</th></tr></thead><tbody>` +
+        d.players.map((p) => `<tr class="${p.place === 1 ? "win" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.players)}</td><td><b>${esc(p.name)}</b></td>${p.by.map(cell).join("")}
+          <td class="n">${p.wins}</td><td class="n"><b>${fmtPts(p.total)}</b></td></tr>`).join("") + "</tbody></table></div></section>"
+      : `<section class="panel"><p class="empty">No challenge wins in ${y} yet. They show here once an event with challenges has its round closed for everyone.</p></section>`;
+    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("chboard", y, thisYear)}</div></div>
+      ${lbTabs(y, "challenges")}
+      <p class="hint" style="margin-top:0">Each member’s challenge wins in ${y} (Longest drive, Nearest the pin and the like): the points for each challenge, and their total.
+        A win’s points are the ones it was entered with, and they’re also added to the member’s points for that event on the club champs. An event counts once its round is closed for everyone. Golf tour events and guests don’t count.</p>
+      ${table}`, "leaderboard");
+  }
+
+  /* ---------- The Match Play leaderboard: a year's knockout matches and event singles, with the admin's points ---------- */
+  const MP_LABELS = [["koEarly", "Earlier rounds"], ["koQuarter", "Quarter-final"], ["koSemi", "Semi-final"], ["koFinal", "Division final"], ["koOverall", "Overall final"], ["win", "Singles won"], ["halve", "Singles halved"]];
+  async function showMatchBoard(y) {
+    const d = await api("GET", "/matchplay?year=" + y);
+    const thisYear = +d.today.slice(0, 4), pts = d.points;
+    const table = d.players.length ? `<section class="panel"><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th>
+        <th class="n" title="Knockout matches won and lost">Knockout</th><th class="n">Knockout points</th><th class="n" title="Singles won, halved and lost">Singles</th><th class="n">Singles points</th><th class="n">Total</th></tr></thead><tbody>` +
+        d.players.map((p) => `<tr class="${p.place === 1 ? "win" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.players)}</td><td><b>${esc(p.name)}</b></td>
+          <td class="n">${p.ko.won + p.ko.lost ? `${p.ko.won}–${p.ko.lost}` : "–"}</td><td class="n">${fmtPts(p.ko.points)}</td>
+          <td class="n">${p.singles.won + p.singles.halved + p.singles.lost ? `${p.singles.won}–${p.singles.halved}–${p.singles.lost}` : "–"}</td><td class="n">${fmtPts(p.singles.points)}</td>
+          <td class="n"><b>${fmtPts(p.total)}</b></td></tr>`).join("") + "</tbody></table></div></section>"
+      : `<section class="panel"><p class="empty">No match play results in ${y} yet. Knockout matches count once they have a result, and an event’s singles once its round is closed for everyone.</p></section>`;
+    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("mpboard", y, thisYear)}<a class="btn" href="#knockouts=${y}">Match play knockout</a></div></div>
+      ${lbTabs(y, "matchplay")}
+      <p class="hint" style="margin-top:0">Every Match Play Knockout match won in ${y} earns the points for its round, and every singles match play in an event earns points for a win or a halved match (a singles that is also a knockout match counts for the knockout only).
+        Knockout is matches won–lost, Singles is won–halved–lost. Byes don’t count, an event counts once its round is closed for everyone, and guests and players who aren’t members don’t count. This is its own leaderboard: the club champs don’t change.</p>
+      ${table}
+      <section class="panel"><h3>The ${y} points</h3><div class="scroll"><table class="lb"><tbody>${MP_LABELS.map(([k, l]) => `<tr><td>${l}</td><td class="n"><b>${fmtPts(pts[k])}</b></td></tr>`).join("")}</tbody></table></div>
+        ${isAdmin() ? `<div class="actions" style="margin-top:10px"><a class="btn" href="#adminmp=${y}">Change them on Admin › Match play</a></div>` : ""}</section>`, "leaderboard");
+  }
 
   /* ---------- Divisional leaderboard: the club champs in each division, from the places in the division at each event ---------- */
   async function showDivisionsBoard(y) {
@@ -1522,20 +1622,29 @@ fieldset.lock:disabled { opacity: 0.7; }
   }
 
   /* ---------- Points table: what each finishing place earns ---------- */
-  async function showPoints(y) {
+  // The points table: everyone sees it from the leaderboard (#points=YYYY); the admin changes it on Admin › Points table
+  // (#adminpoints=YYYY, admin true; organisers did until December 2026, the owner's choice)
+  async function showPoints(y, admin) {
+    if (admin && !isAdmin()) return go("points=" + y);
     const d = await api("GET", "/points-table/" + y);
     const own = d.fromYear === y, pts = (kind, n) => `${kind} points for place ${n}`;
     const t = yearTable({
-      key: "points" + y, year: y, edit: isOrg(), formId: "ptForm", rowHead: "Place", rowName: "place",
+      key: "points" + y, year: y, edit: !!admin, formId: "ptForm", rowHead: "Place", rowName: "place",
       rows: d.places.map((x) => ({ regular: fmtPts(x.regular), major: fmtPts(x.major) })),
       cols: [{ key: "regular", input: "r", head: "Regular", attrs: 'inputmode="decimal"', label: (n) => pts("Regular", n) },
         { key: "major", input: "m", head: "Major", attrs: 'inputmode="decimal"', label: (n) => pts("Major", n) }],
       hint: `${own ? "" : `Saving gives ${y} its own table. `}Earlier years keep their own tables, so their leaderboards don’t change.`,
       save: (rows) => api("PUT", "/points-table/" + y, { places: rows }), saved: `Points table saved for ${y}.`
     });
-    render(`<a class="back" href="#leaderboard=${y}">‹ Leaderboard</a>
+    const about = `The points each finishing place in an event earns towards the club champs: Regular for normal events, Major for Majors. Places after the last row earn nothing. A member who wins a challenge (Longest drive, Nearest the pin…) also gets its points for that event. ${tableFrom(d, y)}`;
+    if (admin) render(`${adminHead("points")}
+      <div class="head-row"><h3 class="section-h">${y} points table</h3><div class="actions">${yearNav("adminpoints", y, new Date().getFullYear())}</div></div>
+      <p class="hint" style="margin-top:0">${esc(about)} Challenges and their points are under <a href="#challenges">Challenges</a>.</p>
+      <section class="panel">${t.html}</section>`, null);
+    else render(`<a class="back" href="#leaderboard=${y}">‹ Leaderboard</a>
       <div class="head-row"><h2 class="section-h">${y} points table</h2><div class="actions">${yearNav("points", y, new Date().getFullYear())}</div></div>
-      <p class="hint" style="margin-top:0">The points each finishing place in an event earns towards the club champs: Regular for normal events, Major for Majors. Places after the last row earn nothing. ${esc(tableFrom(d, y))}</p>
+      <p class="hint" style="margin-top:0">${esc(about)}</p>
+      ${isAdmin() ? `<div class="actions"><a class="btn" href="#adminpoints=${y}">Change it on Admin › Points table</a></div>` : ""}
       <section class="panel">${t.html}</section>`, "leaderboard");
     t.ready();
   }
@@ -2223,6 +2332,52 @@ fieldset.lock:disabled { opacity: 0.7; }
   }
 
   // A game's results, best first
+  // A member's challenge wins in their event points: "incl. 22.5 for challenges"
+  const chInc = (r) => (r.challengePoints ? `<small class="chinc">incl. ${fmtPts(r.challengePoints)} for challenges</small>` : "");
+  // The event's challenges (migrations 0039 and 0040): each with its hole, points and winner, the last entry. From the
+  // event's day the players and organisers enter who won it (anyone playing, a guest too) and what they did; a better
+  // shot later is simply entered again. Every entry is listed under it, and a wrong one can be deleted (organisers any,
+  // a member their own), which brings back the one before.
+  // The challenges' icons (migration 0041; the admin chooses one for each on Admin › Challenges). The same set is in
+  // app.html and scoring.html: keep them in step.
+  const CH_ICONS = {
+    trophy: ["Trophy", '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/>'],
+    driver: ["Driver", '<path d="M19 3 10.5 16.5"/><path d="M10.5 16.5 5.5 16.2c-1.6 0-2.5 1-2.5 2.4s1 2.4 2.6 2.4H10c1.6 0 2.1-1.4 1.3-2.7z"/>'],
+    pin: ["Pin and flag", '<path d="M8 20V3l9 3.5L8 10"/><ellipse cx="9" cy="20" rx="6" ry="1.6"/>'],
+    straight: ["Straight arrow", '<path d="M12 21V4M6.5 9.5 12 4l5.5 5.5"/><path d="M4 21h3M17 21h3"/>'],
+    ball: ["Golf ball", '<circle cx="12" cy="10" r="7"/><path d="M9 21h6M12 17v4"/><circle cx="10" cy="8" r=".7" fill="currentColor"/><circle cx="13.5" cy="9" r=".7" fill="currentColor"/><circle cx="11" cy="11.5" r=".7" fill="currentColor"/>'],
+    target: ["Target", '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>'],
+    putter: ["Putter", '<path d="M15 2 11 18"/><path d="M6 18h9v3H6z"/><circle cx="19" cy="20" r="1.6"/>'],
+    star: ["Star", '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>']
+  };
+  const chIcon = (k) => `<span class="chico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(CH_ICONS[k] || CH_ICONS.trophy)[1]}</svg></span>`;
+  const chTime = (t) => new Date(t).toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" });
+  const chWho = (w) => `${esc(w.name)}${w.guest ? " (guest)" : ""}`;
+  function challengesPanel(d) {
+    const ch = d.challenges || [];
+    if (!ch.length) return "";
+    const g = d.game;
+    // who can be entered: everyone playing (organisers have the bookings, members the players' list)
+    const players = d.bookings ? playingIn(d) : d.going.filter((p) => p.key);
+    const line = (c) => {
+      const win = c.winner ? `<span class="chwin${c.winner.me ? " me" : ""}">${chWho(c.winner)}</span>${c.winner.detail ? ` · ${esc(c.winner.detail)}` : ""}` : '<span class="hint">No winner yet</span>';
+      const list = c.entries.length > 1 || (c.entries.length && c.entries[0].canDelete) ? `<ol class="chents">${c.entries.map((e, i) => `<li class="${i ? "old" : ""}">
+          <span>${chWho(e.winner)}${e.detail ? ` · ${esc(e.detail)}` : ""} <small>${chTime(e.at)}${e.by ? `, entered by ${esc(e.by)}` : ""}</small></span>
+          ${e.canDelete ? `<button type="button" class="btn small danger" data-chdel="${c.id}:${e.id}">Delete</button>` : ""}</li>`).join("")}</ol>` : "";
+      const form = c.canEnter && players.length ? `<div class="chform">
+          <select id="chw${c.id}" aria-label="Who won ${esc(c.name)}${c.hole ? " on hole " + c.hole : ""}"><option value="">Who won it?</option>${players.map((p) => `<option value="${p.key}">${esc(p.name)}${p.guest ? " (guest)" : ""}</option>`).join("")}</select>
+          <input id="chd${c.id}" maxlength="60" placeholder="What they did, e.g. 1.2 m from the pin" aria-label="What they did">
+          <button type="button" class="btn btn-primary" data-chenter="${c.id}">Enter</button></div>` : "";
+      return `<li><div class="chtop"><div class="chname">${chIcon(c.icon)}<div><b>${esc(c.name)}</b>${c.hole ? ` <span class="pill">Hole ${c.hole}</span>` : ""}<small>${c.points ? esc(fmtPts(c.points)) + " points" : "No points"}${c.winner && c.winner.guest ? " · guests earn none" : ""}</small></div></div>
+        <div class="chlead">${win}</div></div>${list}${form}</li>`;
+    };
+    const can = ch.some((c) => c.canEnter);
+    return `<section class="panel" id="challenges"><h3>Challenges</h3><ul class="chlist">${ch.map(line).join("")}</ul>
+      <p class="hint">${can ? "Enter who won each challenge as you play. The last one entered is the winner, so a better shot later is simply entered again. " : ""}A member who wins a challenge gets its points added to their points for this event on the club champs leaderboard${g.tour ? " (golf tour events don’t count)" : ""}. Guests can win, but earn no points.
+        ${!can && g.status !== "cancelled" && g.playDate > d.today ? " The players enter the winners on the day of the event." : ""}</p></section>`;
+  }
+  // The Pink Shooter: the full member who finished last in the event (one point each on the Pink Shooter leaderboard)
+  const pinkLine = (names) => ((names || []).length ? `<p class="pinkline"><span class="pinkpill">Pink Shooter</span> ${esc(listText(names))}</p>` : "");
   function resultsTable(d) {
     const res = d.results, win = res.filter((r) => r.place === 1), champs = !d.game.tour;
     if (!res.length) return "";
@@ -2235,14 +2390,14 @@ fieldset.lock:disabled { opacity: 0.7; }
       return `<h4 class="divh">${esc(name)}</h4>${w.length ? `<p class="winner">${esc(winnersText(w.map((r) => r.name), samePts(w)))}</p>` : ""}
         <div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Stableford</th>${champs ? '<th class="n">Division points</th>' : ""}</tr></thead><tbody>` +
         list.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, list)}</td><td>${esc(r.name)}</td>
-          <td class="n"><b>${r.points === null ? "–" : r.points}</b></td>${champs ? `<td class="n">${r.divisionChamps === null ? "–" : fmtPts(r.divisionChamps)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>";
+          <td class="n"><b>${r.points === null ? "–" : r.points}</b></td>${champs ? `<td class="n">${r.divisionChamps === null ? "–" : fmtPts(r.divisionChamps)}${chInc(r)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>";
     };
-    return (win.length ? `<p class="winner">${esc(winnersText(win.map((r) => r.name), samePts(win)).replace(/^W/, divs.length ? "Overall w" : "W"))}</p>` : "") +
+    return (win.length ? `<p class="winner">${esc(winnersText(win.map((r) => r.name), samePts(win)).replace(/^W/, divs.length ? "Overall w" : "W"))}</p>` : "") + pinkLine(d.pinkShooter) +
       `<div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Stableford</th>${divs.length ? "<th>Division</th>" : ""}${champs ? '<th class="n">Club champs</th>' : ""}</tr></thead><tbody>` +
       res.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, res)}</td>
         <td>${esc(r.name)}${r.guest ? ' <span class="pill">Guest</span>' : ""}</td><td class="n"><b>${r.points === null ? "–" : r.points}</b></td>
         ${divs.length ? `<td>${r.division ? esc(r.division) + (r.divisionPlace ? ", " + divPlaceText(r, res) : "") : "–"}</td>` : ""}
-        ${champs ? `<td class="n">${r.champs === null ? "–" : fmtPts(r.champs)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>" +
+        ${champs ? `<td class="n">${r.champs === null ? "–" : fmtPts(r.champs)}${chInc(r)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>" +
       divs.map(divTable).join("") +
       (noDiv.length ? `<p class="hint">${esc(listText(noDiv.map((r) => r.name)))} ${noDiv.length === 1 ? "isn’t" : "aren’t"} in a division: no Handicap Index, or no division fits it.</p>` : "") +
       (res.some((r) => r.onCountback && !r.placeSet) ? '<p class="hint">Players on the same points are placed on a countback: the most points on the last 9 holes, then the last 6, the last 3 and the last hole.</p>' : "") +
@@ -2289,6 +2444,8 @@ fieldset.lock:disabled { opacity: 0.7; }
         ? `Give each member who played the position they finished in: ${given ? `${given} of ${n} done.` : "none given yet."} Their position earns their club champs points.`
         : "Every member who played has their position, and it earns their club champs points.") + "</p>";
     if (!todo) html += resultsTable(d);
+    // Until every position is given, the Pink Shooter follows the places so far
+    else if ((d.pinkShooter || []).length) html += pinkLine(d.pinkShooter).replace("</p>", " <small class=\"hint\">(from the places so far)</small></p>");
     html += `<details class="addbox" style="margin-top:12px"${todo ? " open" : ""}><summary>${todo ? "Give the positions" : "Change the positions or points"}</summary>
       <form class="form" id="resForm" data-keep><p class="hint" style="margin:0">The positions start from the Stableford points, and follow the points as you type them. Players on the same points are placed on a countback of the cards the phones sent:
         the most points on the last 9 holes, then the last 6, the last 3 and the last hole. If that doesn’t split them (or there’s no card from a phone, or their points were changed), they share the higher place.
@@ -2378,9 +2535,9 @@ fieldset.lock:disabled { opacity: 0.7; }
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
     const notYet = yesWaits(g, d.today, mine && mine.answer);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
-    const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard"
+    const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Shooter"
       : back.startsWith("rounds") ? "Previous rounds" : "All events";
-    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") ? "leaderboard" : back.startsWith("rounds") ? "rounds" : "games";
+    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds" : "games";
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="panel">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
         : `<h2>${esc(longDate(g.playDate))}${kindTag(g)}</h2><p class="big">${esc(where)}</p>`}
@@ -2447,9 +2604,10 @@ fieldset.lock:disabled { opacity: 0.7; }
     if (g.roundClosed && g.status !== "cancelled") html += '<section class="panel scards" id="cards"><h3>Scorecards</h3><p class="hint">Loading the cards…</p></section>';
     // Organisers: the line-up to change, or once the round is closed the groups as they played
     const played = () => (matchesOf(d.going).length ? groupsBoard(g, d.going, mine) : `<section class="panel"><h3>Who played (${d.going.length})</h3>${lineupForMembers(d.going)}</section>`);
-    if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + (g.roundClosed ? played() : lineupPanel(d)) + bookingsPanel(d) + eventPayHtml(d);
-    else if (g.status !== "cancelled" && matchesOf(d.going).length) html += groupsBoard(g, d.going, mine) + (d.waiting.length ? `<section class="panel">${waitingForMembers(d.waiting)}</section>` : "");
-    else html += `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>`;
+    // The event's challenges come under the groups (the owner's choice)
+    if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + (g.roundClosed ? played() : lineupPanel(d)) + challengesPanel(d) + bookingsPanel(d) + eventPayHtml(d);
+    else if (g.status !== "cancelled" && matchesOf(d.going).length) html += groupsBoard(g, d.going, mine) + (d.waiting.length ? `<section class="panel">${waitingForMembers(d.waiting)}</section>` : "") + challengesPanel(d);
+    else html += `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>` + challengesPanel(d);
     render(html, tab);
     wireMyMoney();
     if (document.getElementById("cards")) loadCards(id, d);
@@ -2504,6 +2662,19 @@ fieldset.lock:disabled { opacity: 0.7; }
     view.onclick = (e) => {
       const ans = e.target.closest("[data-ans]");
       if (ans) return answerGame({ ...g, mine }, d.today, ans.dataset.ans);
+      // Challenges: enter who won one (the last entry wins), or delete an entry made by mistake
+      const che = e.target.closest("[data-chenter]");
+      if (che) {
+        const c = che.dataset.chenter, w = document.getElementById("chw" + c), det = document.getElementById("chd" + c);
+        if (!w.value) { flash("Choose who won it.", "err"); return w.focus(); }
+        return act(() => api("POST", `/games/${id}/challenges/${c}/entries`, { winner: w.value, detail: det.value }), `${w.selectedOptions[0].text} entered.`);
+      }
+      const chd = e.target.closest("[data-chdel]");
+      if (chd) {
+        const [c, en] = chd.dataset.chdel.split(":");
+        return ask("Delete this entry? The one before it becomes the winner again.", "Delete the entry",
+          () => act(() => api("DELETE", `/games/${id}/challenges/${c}/entries/${en}`), "Entry deleted."));
+      }
       // Payments: organisers confirm one once they've seen it arrive; organisers delete any, members their own still to check
       const pok = e.target.closest("[data-tpok]");
       if (pok) return act(() => api("POST", `/games/${id}/payments/${pok.dataset.tpok}/confirm`), "Payment confirmed.");
@@ -2646,11 +2817,11 @@ fieldset.lock:disabled { opacity: 0.7; }
     g.knockoutId && !ks.some((k) => k.id === g.knockoutId) ? [[String(g.knockoutId), g.knockoutName || "Match play knockout"]] : []);
   async function showGameForm(id) {
     if (!isOrg()) return go("games");
-    const [g, { courses }] = await Promise.all([
-      id ? api("GET", "/games/" + id).then((r) => r.game)
+    const [g, { courses }, { challenges: chList }] = await Promise.all([
+      id ? api("GET", "/games/" + id).then((r) => ({ ...r.game, challenges: r.challenges || [] }))
         : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null, maxCarts: null,
-          divisions: [{ name: "Division A", from: null, to: "18.0" }, { name: "Division B", from: "18.1", to: null }] },
-      api("GET", "/courses")]);
+          divisions: [{ name: "Division A", from: null, to: "18.0" }, { name: "Division B", from: "18.1", to: null }], challenges: [] },
+      api("GET", "/courses"), api("GET", "/challenges")]);
     // The course: one from the list (Wainui for a new game). An older game's course typed by hand stays as "Other".
     if (g.courseId === undefined) { const w = courses.find((c) => c.name === "Wainui") || courses[0]; g.courseId = w ? w.id : null; }
     let koYear = (g.playDate || String(new Date().getFullYear())).slice(0, 4);
@@ -2689,6 +2860,10 @@ fieldset.lock:disabled { opacity: 0.7; }
             The results show the overall winner and each player’s place in their division, and each division has its own leaderboard. Remove every division to place everyone together.</span>
           <div id="evDivRows"></div>
           <div class="actions"><button type="button" class="btn" data-evdiv="add">Add a division</button><button type="button" class="btn" data-evdiv="remove">Remove the last division</button></div></div>
+        <div class="evdivs"><b>Challenges</b>
+          <span class="hint">Longest drive, Nearest the pin and the like, each on a hole if you choose one. Add the same challenge again for another hole. A member who wins one gets its points for this event on the club champs leaderboard. ${isAdmin() ? 'You keep the list and the points under <a href="#challenges">Admin › Challenges</a>.' : "The admin keeps the list and the points."}</span>
+          <div id="evChRows"></div>
+          <div class="actions"><button type="button" class="btn" data-evch="add">Add a challenge</button></div></div>
         <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
           "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}
           ${input("Number of carts available", "maxCarts", g.maxCarts === null || g.maxCarts === undefined ? "" : String(g.maxCarts), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
@@ -2714,7 +2889,29 @@ fieldset.lock:disabled { opacity: 0.7; }
       form.querySelector('[data-evdiv="remove"]').disabled = !rows.length;
     };
     drawEvDivs(g.divisions || []);
+    // The challenges: a row each (the challenge and its hole), redrawn when one is added or taken off. The choices are the
+    // challenges in use, and any the event already has that the admin has since removed.
+    const chOpts = chList.map((c) => [c.id, c.name]).concat(g.challenges.filter((c) => !chList.some((x) => x.id === c.challengeId)).map((c) => [c.challengeId, c.name]))
+      .filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i);
+    const chBox = document.getElementById("evChRows");
+    const readCh = () => [...chBox.querySelectorAll("[data-chrow]")].map((r, i) => ({ challengeId: +form.elements["chc" + i].value, hole: form.elements["chh" + i].value || null }));
+    const drawCh = (rows) => {
+      chBox.innerHTML = rows.length ? rows.map((x, i) => `<div class="row3 evch" data-chrow="${i}">${select("Challenge", "chc" + i, chOpts.map(([v, l]) => [String(v), l]), String(x.challengeId))}` +
+        `${select("Hole", "chh" + i, [["", "Any hole"]].concat(Array.from({ length: 18 }, (_, k) => [String(k + 1), "Hole " + (k + 1)])), x.hole ? String(x.hole) : "")}` +
+        `<div class="actions chact"><button type="button" class="btn" data-evch="del" data-i="${i}">Take off</button></div></div>`).join("")
+        : `<p class="empty" style="margin:8px 0">${chList.length ? "No challenges in this event." : "No challenges set up yet."}</p>`;
+      form.querySelector('[data-evch="add"]').disabled = !chList.length || rows.length >= 12;
+    };
+    drawCh(g.challenges.map((c) => ({ challengeId: c.challengeId, hole: c.hole })));
     form.addEventListener("click", (e) => {
+      const c = e.target.closest("[data-evch]");
+      if (c) {
+        const rows = readCh();
+        if (c.dataset.evch === "add") rows.push({ challengeId: chList[0].id, hole: null });
+        else rows.splice(+c.dataset.i, 1);
+        drawCh(rows);
+        return;
+      }
       const b = e.target.closest("[data-evdiv]");
       if (!b) return;
       const rows = readEvDivs();
@@ -2755,7 +2952,8 @@ fieldset.lock:disabled { opacity: 0.7; }
       v.final = !!v.final;
       v.knockoutId = v.knockoutId ? +v.knockoutId : null;
       v.divisions = readEvDivs();
-      for (const k of Object.keys(v)) if (/^d(name|from|to)\d+$/.test(k)) delete v[k];
+      v.challenges = readCh();
+      for (const k of Object.keys(v)) if (/^d(name|from|to)\d+$/.test(k) || /^ch[ch]\d+$/.test(k)) delete v[k];
       const r = id ? await api("PATCH", "/games/" + id, v) : await api("POST", "/games", v);
       flash(id ? "Event saved." : "Event created. Now tell members about it.");
       go("game=" + r.game.id);
@@ -3530,8 +3728,8 @@ ended: "Resigned" }
   }
 
   /* ---------- Admin (the admin only, from the Admin button in the header) ----------
-     Tabs: Fees (#admin=YYYY), Vendors (#vendors), Passwords (#passwords) and App banner (#banner). */
-  const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"]]
+     Tabs: Fees (#admin=YYYY), Points table (#adminpoints=YYYY), Challenges (#challenges), Match play (#adminmp=YYYY), Vendors (#vendors), Passwords (#passwords) and App banner (#banner). */
+  const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["adminpoints", "Points table", "points"], ["challenges", "Challenges", "challenges"], ["adminmp", "Match play", "mp"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
 
   // Fees: the AGA Yearly Fee and the AGA Handicap fee for a calendar year (moved here from Finance, December 2026, the
@@ -3561,6 +3759,57 @@ ended: "Resigned" }
       if (v.handicap !== was.handicap) await api("PUT", "/finance/handicap/" + y, { amount: v.handicap });
       flash(`The ${y} fees are saved.`); refresh();
     });
+  }
+
+  // Challenges (migration 0039): Longest drive, Nearest the pin and the like, each with the points a win earns. Organisers
+  // add them to events on the event form; removing one keeps it in the events that have it.
+  async function showChallenges() {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/challenges");
+    // The icon, chosen from the set (CH_ICONS)
+    const pick = (cur, id) => `<fieldset class="icopick"><legend>Icon</legend>${Object.entries(CH_ICONS).map(([k, [label]]) =>
+      `<label title="${label}"><input type="radio" name="icon" value="${k}"${k === cur ? " checked" : ""} aria-label="${label}" id="ico${id}${k}">${chIcon(k)}</label>`).join("")}</fieldset>`;
+    const row = (c) => `<form class="form chrow" data-chform="${c.id}"><div class="chname">${chIcon(c.icon)}<h4 style="margin:0">${esc(c.name)}</h4></div>${pick(c.icon, c.id)}<div class="row3">
+        ${input("Challenge", "name", c.name, 'required maxlength="40" autocomplete="off"')}${input("Points for a win", "points", fmtPts(c.points), 'inputmode="decimal" maxlength="8" autocomplete="off" placeholder="0"')}
+        <div class="actions chact"><button type="submit" class="btn small btn-primary">Save</button><button type="button" class="btn small danger" data-chdel="${c.id}" data-name="${esc(c.name)}" data-events="${c.events}">Remove</button></div></div>
+        <span class="hint">${c.events ? `In ${plural(c.events, "event")}` : "Not in any event yet"}</span>${errP}</form>`;
+    render(`${adminHead("challenges")}<section class="panel"><h3>Challenges (${d.challenges.length})</h3>
+      <p class="hint" style="margin-top:0">Organisers add these to an event on its form, the same one more than once if you like (for example Nearest the pin on each par 3), and the players enter each winner during the round. Each has an icon, shown with it on the event’s page, the phone app and the scoring app.
+        A member’s win adds these points to their points for that event on the club champs leaderboard; guests earn none. A new number of points counts for wins chosen from then on.</p>
+      ${d.challenges.length ? d.challenges.map(row).join("") : '<p class="empty">No challenges yet.</p>'}
+      <form class="form chrow" id="chAdd"><h4>Add a challenge</h4>${pick("trophy", "new")}<div class="row3">${input("Challenge", "name", "", 'required maxlength="40" autocomplete="off" placeholder="For example Longest putt"')}
+        ${input("Points for a win", "points", "", 'inputmode="decimal" maxlength="8" autocomplete="off" placeholder="0"')}
+        <div class="actions chact"><button type="submit" class="btn btn-primary">Add</button></div></div>${errP}</form>
+      <p class="hint">The points table for each finishing place is under <a href="#adminpoints">Points table</a>.</p></section>`, null);
+    wire("chAdd", async (v) => { await api("POST", "/challenges", v); flash(`${v.name} is added.`); refresh(); });
+    for (const f of view.querySelectorAll("[data-chform]")) {
+      f.id = "chForm" + f.dataset.chform;
+      wire(f.id, async (v) => { await api("PUT", "/challenges/" + f.dataset.chform, v); flash(`${v.name} is saved.`); refresh(); });
+    }
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-chdel]");
+      if (b) ask(`Remove ${b.dataset.name}? It won’t be offered for new events.${+b.dataset.events ? " The events that have it keep it, with their winners and points." : ""}`, "Remove",
+        () => act(() => api("DELETE", "/challenges/" + b.dataset.chdel), "Challenge removed."));
+    };
+  }
+
+  // Match play points (migration 0041): what a knockout match won earns by its round, and an event's singles for a win or
+  // a halved match, for a year (later years without their own use it), on the Match Play leaderboard (#mpboard)
+  async function showMatchPoints(y) {
+    if (!isAdmin()) return go("mpboard=" + y);
+    const d = await api("GET", "/match-points/" + y), p = d.points;
+    const field = ([k, l], hint) => input(l, k, fmtPts(p[k]), 'inputmode="decimal" maxlength="8" autocomplete="off"', hint);
+    render(`${adminHead("mp")}
+      <div class="head-row"><h3 class="section-h">${y} match play points</h3><div class="actions">${yearNav("adminmp", y, new Date().getFullYear())}</div></div>
+      <p class="hint" style="margin-top:0">The points match play earns on the <a href="#mpboard=${y}">Match Play leaderboard</a>. ${d.fromYear === y ? `These are the points for ${y}; later years use them too, unless they get their own.` : d.fromYear === 2000 ? `${y} uses the starting points. Saving gives ${y} its own.` : `${y} uses the points set for ${d.fromYear}. Saving gives ${y} its own.`} Earlier years keep theirs.</p>
+      <form class="form" id="mpForm"><section class="panel"><h3>Match Play Knockout: a match won</h3>
+        <p class="hint" style="margin-top:0">A knockout match won earns the points for its round, counted back from the final of its draw: a division’s final, or the overall final between the division winners. Byes earn nothing.</p>
+        <div class="mpgrid">${MP_LABELS.slice(0, 5).map((x) => field(x)).join("")}</div></section>
+      <section class="panel"><h3>Singles match play in an event</h3>
+        <p class="hint" style="margin-top:0">In an event with singles match play, each singles decided once the round is closed for everyone. A singles that is also a knockout match earns the knockout’s points instead.</p>
+        <div class="mpgrid">${field(MP_LABELS[5])}${field(MP_LABELS[6], "Each player gets these")}</div></section>
+      ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save the ${y} points</button></div></form>`, null);
+    wire("mpForm", async (v) => { await api("PUT", "/match-points/" + y, v); flash(`Match play points saved for ${y}.`); refresh(); });
   }
 
   // Vendors: the businesses and people the club pays. Money out offers their names for Paid to (any name can still be typed).

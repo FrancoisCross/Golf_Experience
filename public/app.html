@@ -88,6 +88,28 @@ header.me.hero { background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.32), 
 .ring small { margin-top: 4px; font-size: 0.68rem; color: rgba(255, 255, 255, 0.9); white-space: nowrap; }
 .hero .hcp { color: rgba(255, 255, 255, 0.92); }
 
+/* A previous round's challenges: a line each, the winner on the right, yours in green */
+.chl { list-style: none; margin: 0; padding: 0; }
+.chl li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.chl li:first-child { border-top: 0; }
+.chl small { color: var(--muted); margin-left: 4px; }
+.chl .me { color: var(--green); font-weight: 700; }
+.chl.chev li { display: block; padding: 10px 0; }
+.chname { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.chico { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: #FFF4CC; color: var(--green); box-shadow: inset 0 0 0 1px #F0DC8A; }
+.chico svg { width: 20px; height: 20px; }
+.chico.sm { width: 24px; height: 24px; }
+.chico.sm svg { width: 15px; height: 15px; }
+.chev .chf, .chev > li > .btn { margin-left: 42px; }
+.chpts { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; }
+.chpts span { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 0.8rem; }
+.chev .chh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.chev .chh small { margin: 0; white-space: nowrap; }
+.chev .chw { margin: 4px 0 6px 42px; }
+.chev .chw small { display: block; margin: 2px 0 0; }
+.chev .chw .linkbtn { padding: 4px 0; }
+.chev .chf { display: grid; gap: 8px; margin-top: 6px; }
+.chev .btn.small { margin-top: 2px; }
 /* Home's cards: white, with a soft shadow; the event's answer and the tournaments' pills small, the event's in capitals */
 main.home { padding-top: 22px; } /* the same curve over the banner as the other screens (the owner asked, December 2026) */
 .home .sec-h h2 { font-family: "Barlow", sans-serif; font-size: 1.2rem; font-weight: 600; }
@@ -260,6 +282,10 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 .subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
 .subtabs a { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 10px; text-align: center; border: 2px solid var(--line); border-radius: 10px;
   background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; line-height: 1.15; }
+.subtabs a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.pinkpill { display: inline-block; border-radius: 999px; padding: 2px 10px; background: #FCE4EC; color: #AD1457; font-weight: 700; font-size: 0.85rem; box-shadow: inset 0 0 0 1px #F48FB1; }
+.pinkline .pinkpill { margin-right: 6px; }
+.lb tr.pinktop td:first-child { box-shadow: inset 4px 0 0 #EC407A; }
 .subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 .sec-title { font-size: 1.45rem; font-weight: 700; margin: 22px 2px 10px; }
 .subtabs + .sec-title { margin-top: 4px; }
@@ -1013,6 +1039,71 @@ nav.tabs svg { width: 28px; height: 28px; }
     return facts.length ? `<div class="facts">${facts.map(([label, value]) => `<div><small>${label}</small><b>${esc(value)}</b></div>`).join("")}</div>` : "";
   }
 
+  // The event's challenges (migrations 0039 and 0040; the club page's challengesPanel(), kept in step): each with its hole,
+  // points and who's winning it (the last one entered, with what they did). From the event's day the players and
+  // organisers enter who won it: Enter the winner opens a form in the challenge (chOpen); the latest entry can be
+  // deleted by whoever entered it, or an organiser, which brings back the one before.
+  let chOpen = null;
+  // The challenges' icons (migration 0041): the club page's CH_ICONS and chIcon(), kept in step (scoring.html too)
+  const CH_ICONS = {
+    trophy: '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/>',
+    driver: '<path d="M19 3 10.5 16.5"/><path d="M10.5 16.5 5.5 16.2c-1.6 0-2.5 1-2.5 2.4s1 2.4 2.6 2.4H10c1.6 0 2.1-1.4 1.3-2.7z"/>',
+    pin: '<path d="M8 20V3l9 3.5L8 10"/><ellipse cx="9" cy="20" rx="6" ry="1.6"/>',
+    straight: '<path d="M12 21V4M6.5 9.5 12 4l5.5 5.5"/><path d="M4 21h3M17 21h3"/>',
+    ball: '<circle cx="12" cy="10" r="7"/><path d="M9 21h6M12 17v4"/><circle cx="10" cy="8" r=".7" fill="currentColor"/><circle cx="13.5" cy="9" r=".7" fill="currentColor"/><circle cx="11" cy="11.5" r=".7" fill="currentColor"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+    putter: '<path d="M15 2 11 18"/><path d="M6 18h9v3H6z"/><circle cx="19" cy="20" r="1.6"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
+  };
+  const chIcon = (k, sm) => `<span class="chico${sm ? " sm" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CH_ICONS[k] || CH_ICONS.trophy}</svg></span>`;
+  const chTime = (t) => new Date(t).toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" });
+  function challengePanel(d) {
+    const ch = d.challenges || [];
+    if (!ch.length || d.game.status === "cancelled") return "";
+    const players = (d.going || []).filter((p) => p.key);
+    const item = (c) => {
+      const w = c.winner, last = c.entries[0];
+      const lead = w ? `<div class="chw"><span class="${w.me ? "me" : ""}">${esc(w.name)}${w.guest ? " (guest)" : ""}${w.detail ? ` · ${esc(w.detail)}` : ""}</span>
+          <small>${last.by ? "Entered by " + esc(last.by) + ", " : ""}${esc(chTime(last.at))}${c.entries.length > 1 ? ` · ${c.entries.length} entries` : ""}</small>
+          ${last.canDelete ? `<button type="button" class="linkbtn" data-chdel="${c.id}:${last.id}">Delete this entry</button>` : ""}</div>`
+        : '<div class="chw"><small>No winner yet</small></div>';
+      const form = chOpen === c.id ? `<div class="chf"><div class="addrow"><select id="chw" aria-label="Who won it"><option value="">Who won it?</option>${players.map((p) => `<option value="${esc(p.key)}"${p.me ? " selected" : ""}>${esc(p.name)}${p.guest ? " (guest)" : ""}</option>`).join("")}</select></div>
+          <div class="addrow"><input id="chd" maxlength="60" placeholder="What they did, e.g. 1.2 m from the pin" aria-label="What they did"></div>
+          <div class="seg"><button type="button" class="btn" data-chsave="${c.id}">Enter</button><button type="button" class="btn ghost" data-chcancel="1">Cancel</button></div><p class="err" id="chErr" hidden></p></div>`
+        : c.canEnter && players.length ? `<button type="button" class="btn ghost small" data-chopen="${c.id}">${w ? "Someone did better" : "Enter the winner"}</button>` : "";
+      return `<li><div class="chh"><span class="chname">${chIcon(c.icon)}<b>${esc(c.name)}</b></span><small>${c.hole ? "Hole " + c.hole + " · " : ""}${c.points ? esc(String(c.points)) + " points" : "No points"}</small></div>${lead}${form}</li>`;
+    };
+    const can = ch.some((c) => c.canEnter);
+    return `<section class="panel" id="chpanel"><h2>Challenges</h2><ul class="chl chev">${ch.map(item).join("")}</ul>
+      <p class="hint">${can ? "The last one entered is the winner, so a better shot later is simply entered again. " : d.game.playDate > d.today ? "The players enter the winners on the day. " : ""}A member’s win adds its points to their points for the event.</p></section>`;
+  }
+  function wireChallenges(d) {
+    const box = document.getElementById("chpanel");
+    if (!box) return;
+    const again = (msg) => { keepY = window.scrollY; if (msg) toast(msg); router(); };
+    box.onclick = async (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.chopen) { chOpen = +b.dataset.chopen; return again(); }
+      if (b.dataset.chcancel) { chOpen = null; return again(); }
+      const err = (m) => { const p = document.getElementById("chErr"); if (p) { p.textContent = m; p.hidden = false; } else toast(m, true); };
+      if (b.dataset.chsave) {
+        const w = document.getElementById("chw"), det = document.getElementById("chd");
+        if (!w.value) return err("Choose who won it.");
+        b.disabled = true;
+        try { await api(`/games/${d.game.id}/challenges/${b.dataset.chsave}/entries`, "POST", { winner: w.value, detail: det.value }); chOpen = null; again(w.selectedOptions[0].text + " entered."); }
+        catch (x) { b.disabled = false; err(x.message); }
+        return;
+      }
+      if (b.dataset.chdel) {
+        if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again to delete it"; return; }
+        const [c, en] = b.dataset.chdel.split(":");
+        try { await api(`/games/${d.game.id}/challenges/${c}/entries/${en}`, "DELETE"); again("Entry deleted."); }
+        catch (x) { toast(x.message, true); }
+      }
+    };
+  }
+
   async function showEvent(draw, id) {
     const d = await api("/games/" + encodeURIComponent(id)), g = d.game;
     const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + " · " + g.course;
@@ -1024,7 +1115,8 @@ nav.tabs svg { width: 28px; height: 28px; }
     const edit = isOrganiser() ? `<a class="btn ghost editgame" href="#manage=${g.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit game</a>` : "";
     // Your payments for this event (Money in, migration 0032), under your booking
     const pay = d.myPayments && g.status !== "cancelled" ? payPanel(d, d.myPayments, "GAME", g.playDate, !!(d.mine && d.mine.answer === "yes")) : "";
-    if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players, when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); }
+    if (chOpen !== null && !(d.challenges || []).some((c) => c.id === chOpen && c.canEnter)) chOpen = null;
+    if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players + challengePanel(d), when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); wireChallenges(d); }
   }
 
   /* ---------- Previous Rounds (Previous rounds' View all): every event whose round is closed, a year at a time ---------- */
@@ -1163,6 +1255,12 @@ nav.tabs svg { width: 28px; height: 28px; }
       const rest = res.filter((r) => !r.division);
       if (rest.length) html += panel("Not in a division", rest.map((r) => ({ ...r, place: null, champsPts: null })), "");
     } else html = panel("Results", res.map((r) => ({ ...r, champsPts: r.champs })), champs ? "Club champs" : "");
+    // The Pink Shooter: the full member who finished last (the club page's pinkLine(), kept in step)
+    if ((d.pinkShooter || []).length) html += `<section class="panel"><p class="pinkline" style="margin:0"><span class="pinkpill">Pink Shooter</span> ${esc(listText(d.pinkShooter))}</p></section>`;
+    // The event's challenges and their winners (the club page's challengesPanel(), kept in step)
+    if ((d.challenges || []).length) html += `<section class="panel"><h2>Challenges</h2><ul class="chl">` + d.challenges.map((x) =>
+      `<li><span class="chname">${chIcon(x.icon, true)}<b>${esc(x.name)}</b>${x.hole ? ` <small>Hole ${x.hole}</small>` : ""}</span><span class="${x.winner && x.winner.me ? "me" : ""}">${x.winner ? esc(x.winner.name) + (x.winner.guest ? " (guest)" : "") + (x.winner.detail ? ` <small>${esc(x.winner.detail)}</small>` : "") : "No winner"}</span></li>`).join("") +
+      `</ul>${champs ? '<p class="hint" style="margin:8px 0 0">A member’s win adds its points to their points for the event.</p>' : ""}</section>`;
     if (c && c.singles.length) {
       html += `<section class="panel"><h2>Singles match play</h2><p class="hint" style="margin:0 0 10px">In each group, Blue’s first player against Red’s first, and so on. Tap a match to see it hole by hole.</p><div class="mplist">` +
         c.singles.map((m, i) => {
@@ -1228,11 +1326,16 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
   async function showLeaderboard(draw, y, which) {
     const year = /^\d{4}$/.test(y || "") ? +y : null;
-    const d = await api("/leaderboard" + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4), key = which === "divisions" ? "divisions" : "leaderboard";
+    const key = ["divisions", "chboard", "mpboard", "pinkboard"].includes(which) ? which : "leaderboard";
+    const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
+    // Four tabs (the club page's lbTabs(), kept in step): Overall, Divisional, Challenges and Match Play
     const top = `<div class="yearnav top"><a class="btn ghost" href="#${key}=${d.year - 1}">‹ ${d.year - 1}</a>` +
       (d.year < thisYear ? `<a class="btn ghost" href="#${key}=${d.year + 1}">${d.year + 1} ›</a>` : "<span></span>") + "</div>" +
-      `<nav class="subtabs" aria-label="Leaderboards"><a href="#leaderboard=${d.year}"${key === "leaderboard" ? ' aria-current="page"' : ""}>Overall leaderboard</a>` +
-      `<a href="#divisions=${d.year}"${key === "divisions" ? ' aria-current="page"' : ""}>Divisional leaderboard</a></nav>`;
+      `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "Overall"], ["divisions", "Divisional"], ["chboard", "Challenges"], ["mpboard", "Match Play"], ["pinkboard", "Pink Shooter"]]
+        .map(([h, l]) => `<a href="#${h}=${d.year}"${key === h ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+    if (key === "chboard") return draw(`${d.year} Leaderboard`, top + challengeBoard(d));
+    if (key === "mpboard") return draw(`${d.year} Leaderboard`, top + matchBoard(d));
+    if (key === "pinkboard") return draw(`${d.year} Leaderboard`, top + pinkBoard(d));
     const links = `<div class="lblinks"><a href="./#points=${d.year}">Points table ›</a>${key === "leaderboard" ? `<a href="./#adjust=${d.year}">Final adjustments ›</a>` : ""}</div>`;
     let body;
     if (key === "leaderboard") {
@@ -1255,6 +1358,43 @@ nav.tabs svg { width: 28px; height: 28px; }
         links + (events ? `<h2 class="sec-title">Division winners</h2><div class="glist">${events}</div>` : "");
     }
     draw(`${d.year} Leaderboard`, top + body);
+  }
+
+  // The Pink Shooter award (the club page's showPinkBoard(), kept in step): a point for each event a full member finished
+  // last in, from /leaderboard (pink, and each game's pinkShooter)
+  function pinkBoard(d) {
+    if (!d.pink.length) return `<section class="panel"><p class="empty" style="margin:0">No Pink Shooter awards in ${d.year} yet. They show here once an event’s round is closed.</p></section>`;
+    const row = (p) => `<tr class="${p.place === 1 ? "pinktop" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.pink)}</td><td><b>${esc(p.name)}</b></td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`;
+    const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => winRow(g, `<small>Pink Shooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
+    return `<section class="panel stand"><h2><span class="pinkpill">Pink Shooter</span></h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th></tr></thead><tbody>` +
+      d.pink.map(row).join("") + `</tbody></table></div>
+      <p class="hint">The full member who finishes last in each event, overall (not in a division), gets a point. Players level in last place each get one. Golf tour events and guests don’t count.</p></section>` +
+      (events ? `<h2 class="sec-title">Each event’s Pink Shooter</h2><div class="glist">${events}</div>` : "");
+  }
+  // The Challenges leaderboard (the club page's showChallengeBoard(), kept in step): each member's total, and under their
+  // name each challenge's icon and points
+  function challengeBoard(d) {
+    if (!d.players.length) return `<section class="panel"><p class="empty" style="margin:0">No challenge wins in ${d.year} yet. They show here once an event with challenges has its round closed.</p></section>`;
+    const row = (p) => `<tr class="${p.place === 1 ? "win" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.players)}</td>
+      <td><b>${esc(p.name)}</b><div class="chpts">${p.by.map((b, i) => (b.wins ? `<span>${chIcon(d.challenges[i].icon, true)}${esc(fmtPts(b.points))}${b.wins > 1 ? ` (${b.wins})` : ""}</span>` : "")).join("")}</div></td>
+      <td class="n">${p.wins}</td><td class="n"><b>${fmtPts(p.total)}</b></td></tr>`;
+    return `<section class="panel stand"><h2>Challenges (${d.players.length})</h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Wins</th><th class="n">Total</th></tr></thead><tbody>` +
+      d.players.map(row).join("") + `</tbody></table></div>
+      <div class="chpts" style="margin-top:10px">${d.challenges.map((c) => `<span>${chIcon(c.icon, true)}${esc(c.name)}</span>`).join("")}</div>
+      <p class="hint">Each member’s challenge wins in events whose round is closed. Their points also count in the event on the club champs.</p></section>`;
+  }
+  // The Match Play leaderboard (the club page's showMatchBoard(), kept in step): knockout matches and event singles
+  function matchBoard(d) {
+    if (!d.players.length) return `<section class="panel"><p class="empty" style="margin:0">No match play results in ${d.year} yet. Knockout matches count once they have a result, and an event’s singles once its round is closed.</p></section>`;
+    const line = (p) => [p.ko.won + p.ko.lost ? `Knockout ${p.ko.won}–${p.ko.lost}, ${fmtPts(p.ko.points)} pts` : "",
+      p.singles.won + p.singles.halved + p.singles.lost ? `Singles ${p.singles.won}–${p.singles.halved}–${p.singles.lost}, ${fmtPts(p.singles.points)} pts` : ""].filter(Boolean).join(" · ");
+    const row = (p) => `<tr class="${p.place === 1 ? "win" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.players)}</td>
+      <td><b>${esc(p.name)}</b><small>${esc(line(p))}</small></td><td class="n"><b>${fmtPts(p.total)}</b></td></tr>`;
+    const pts = d.points;
+    return `<section class="panel stand"><h2>Match Play (${d.players.length})</h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Total</th></tr></thead><tbody>` +
+      d.players.map(row).join("") + `</tbody></table></div>
+      <p class="hint">Knockout is matches won–lost, Singles is won–halved–lost. A knockout match won earns ${fmtPts(pts.koEarly)} in the early rounds, ${fmtPts(pts.koQuarter)} in a quarter-final, ${fmtPts(pts.koSemi)} in a semi-final, ${fmtPts(pts.koFinal)} in a division’s final and ${fmtPts(pts.koOverall)} in the overall final.
+        An event’s singles earns ${fmtPts(pts.win)} for a win and ${fmtPts(pts.halve)} for a halved match. Byes and guests don’t count.</p></section>`;
   }
 
   /* ---------- Play: your event's game, course, date and group, and Start round (the scoring app in the app's look) ---------- */
@@ -2283,14 +2423,15 @@ nav.tabs svg { width: 28px; height: 28px; }
   // for gets a number, so a slow answer for a screen the person has left doesn't draw over the one they moved to.
   // backTo is where a screen's back link goes: Coming Up when the event was opened from there, else Home.
   const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
-    leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
+    leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"),
+    chboard: (draw, y) => showLeaderboard(draw, y, "chboard"), mpboard: (draw, y) => showLeaderboard(draw, y, "mpboard"), pinkboard: (draw, y) => showLeaderboard(draw, y, "pinkboard"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
     tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments };
-  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
+  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", chboard: "Leaderboard", mpboard: "Leaderboard", pinkboard: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
     tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments" };
   // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
   // The tab bar is Home, Play and Leaderboard (the owner's choice, December 2026: no Tour tab); the tour's screens,
   // reached from Home's Golf Tour button and Coming Up, are under Home
-  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", play: "play" };
+  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", chboard: "leaderboard", mpboard: "leaderboard", pinkboard: "leaderboard", play: "play" };
   function markTab(key) {
     const tab = TAB_OF[key] || "home";
     document.querySelectorAll("nav.tabs a").forEach((a) => {
