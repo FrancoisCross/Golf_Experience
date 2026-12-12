@@ -195,6 +195,21 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .holebar { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
 .holebar .mid { text-align: center; }
 .holebar h2 { margin: 0; font-size: 2.6rem; line-height: 1; font-weight: 800; }
+/* A club game's challenges (Longest drive, Nearest the pin...): on their hole on Scores, and every one on Stableford */
+.chbar { display: grid; gap: 6px; margin: 8px 0 0; }
+.chbar h3 { margin: 6px 0 0; font-size: 1.05rem; }
+.chi { background: #FFF8DB; border: 1px solid #F5C518; border-radius: 12px; padding: 6px 10px; font-size: 0.92rem; }
+.chi .chl { display: flex; align-items: center; gap: 8px; }
+.chi .chl > span:not(.chico) { flex: 1; min-width: 0; }
+.chi small { color: var(--muted); }
+.chi .chico { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: #FFFFFF; color: var(--green); box-shadow: inset 0 0 0 1px #F0DC8A; }
+.chi .chico svg { width: 19px; height: 19px; }
+.chi .btn { min-height: 36px; padding: 4px 12px; flex: none; }
+.chi .chf { display: grid; gap: 6px; margin: 6px 0 2px; }
+.chi .chf select, .chi .chf input { width: 100%; min-height: 42px; font: inherit; font-size: 16px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: #FFFFFF; color: var(--ink); }
+.chi .chf .row { display: flex; gap: 8px; }
+.chi .chf .row .btn { flex: 1; }
+.chi .err { color: var(--error, #B3261E); margin: 0; font-size: 0.88rem; }
 .syncline { margin: 8px 0 0; text-align: center; font-size: 0.85rem; color: var(--muted); }
 .syncline.off { color: var(--warn); font-weight: 600; }
 .syncline a, .syncfoot a { color: inherit; }
@@ -646,6 +661,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       <button type="button" class="navbtn" id="nextHole" aria-label="Next hole">›</button>
     </div>
     <p class="syncline" id="syncLine" role="status" hidden></p>
+    <div class="chbar" id="chBar" hidden></div>
     <div class="teams" id="entry" style="margin-top:8px"></div>
     <div class="pad" id="pad" aria-label="Number pad"></div>
     <div class="holeres" id="holeRes" aria-live="polite"></div>
@@ -673,6 +689,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     <div id="sfWarn"></div>
     <p class="msg-muted" id="sfNote" style="margin:0 0 6px"></p>
     <table class="lb" id="sfTable"></table>
+    <section class="chbar chall" id="sfCh" hidden></section>
     <p class="legend" id="sfCb" hidden>Players level on points after 18 holes are placed on a countback: the most points on the last 9 holes, then the last 6, the last 3 and the last hole. T means they’re still level.</p>
     <p class="legend">To par is net, based on Stableford points: 2 points a hole is level par. Strokes is the total strokes played so far. Thru is the number of holes the player has finished, and F means they’ve finished all 18. Tap a name to open their card hole by hole under it, and again to close it. To par is red when under par.</p>
   </section>
@@ -1768,6 +1785,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function renderScores() {
     renderPicker("pickScores");
     renderSyncLine();
+    renderChallenges();
     var g = G(), m = curMatch(), h = holeOf(m), par = parOf(h);
     document.getElementById("holeTitle").textContent = "Hole " + (h + 1);
     var meta = (matchNums().length > 1 ? "Match " + m + ", " : "") + "par " + (par === null ? "not set" : par) + ", stroke index " + state.si[h];
@@ -2160,6 +2178,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       // Closed for everyone (or made active again) on the club page since the game was loaded: the close box says so,
       // and the phone stops asking every minute until it's active again
       if (typeof d.roundClosed === "boolean" && d.roundClosed !== !!state.club.roundClosed) { state.club.roundClosed = d.roundClosed; r.changed = true; }
+      // The challenges and who's winning each, entered on other phones too
+      if (d.challenges && JSON.stringify(d.challenges) !== JSON.stringify(state.club.challenges || [])) { state.club.challenges = d.challenges; renderChallenges(); }
       if (anyScores() && !state.locked) { state.locked = true; state.lockedAt = new Date().toISOString(); }
       save();
       syncState = { ok: true, at: new Date(), signin: false };
@@ -2179,6 +2199,67 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (v === "scores") renderScores(); else if (v === "totals") renderTotals(); else if (v === "stableford") renderStableford();
     else if (v === "game" || v === "") renderRoundCard();
   }
+  // A club game's challenges (Longest drive, Nearest the pin...) and who's winning each: the last one entered, with what
+  // they did. They come with the line-up and every answer of the shared scores (state.club.challenges). On Scores, the
+  // challenges on this hole sit under the hole bar; the Stableford screen lists every one. Anyone playing enters the
+  // winner (canEnter, from the event's day until the round is closed for everyone): Enter opens a form in the challenge
+  // (chOpen), with the chosen line's player to start with. A better shot later is simply entered again.
+  var chOpen = null;
+  // The challenges' icons (migration 0041): the club page's CH_ICONS, kept in step (app.html too)
+  var CH_ICONS = {
+    trophy: '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/>',
+    driver: '<path d="M19 3 10.5 16.5"/><path d="M10.5 16.5 5.5 16.2c-1.6 0-2.5 1-2.5 2.4s1 2.4 2.6 2.4H10c1.6 0 2.1-1.4 1.3-2.7z"/>',
+    pin: '<path d="M8 20V3l9 3.5L8 10"/><ellipse cx="9" cy="20" rx="6" ry="1.6"/>',
+    straight: '<path d="M12 21V4M6.5 9.5 12 4l5.5 5.5"/><path d="M4 21h3M17 21h3"/>',
+    ball: '<circle cx="12" cy="10" r="7"/><path d="M9 21h6M12 17v4"/><circle cx="10" cy="8" r=".7" fill="currentColor"/><circle cx="13.5" cy="9" r=".7" fill="currentColor"/><circle cx="11" cy="11.5" r=".7" fill="currentColor"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+    putter: '<path d="M15 2 11 18"/><path d="M6 18h9v3H6z"/><circle cx="19" cy="20" r="1.6"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
+  };
+  function chIcon(k) { return '<span class="chico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (CH_ICONS[k] || CH_ICONS.trophy) + "</svg></span>"; }
+  function chItem(c, live) {
+    var w = c.winner, open = live && chOpen === c.id;
+    var who = w ? "<b>" + esc(w.name) + "</b>" + (w.guest ? " (guest)" : "") + (w.detail ? ", " + esc(w.detail) : "") : "<small>No winner yet</small>";
+    var html = '<div class="chi"><div class="chl">' + chIcon(c.icon) + "<span>" + esc(c.name) + (c.hole ? " <small>· Hole " + c.hole + "</small>" : "") + "<br>" + who + "</span>" +
+      (c.canEnter && !open ? '<button type="button" class="btn" data-chopen="' + c.id + '">' + (w ? "New winner" : "Enter") + "</button>" : "") + "</div>";
+    if (open) {
+      var start = /^[mg]\d+$/.test(selKey || "") && rosterPlayer(selKey) ? selKey : "";
+      html += '<div class="chf"><select id="chWho" aria-label="Who won it"><option value="">Who won it?</option>' +
+        state.roster.filter(function (p) { return /^[mg]\d+$/.test(p.id); }).map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === start ? " selected" : "") + ">" + esc(displayName(p.id)) + "</option>"; }).join("") +
+        '</select><input id="chWhat" maxlength="60" placeholder="What they did, e.g. 1.2 m from the pin" aria-label="What they did">' +
+        '<div class="row"><button type="button" class="btn btn-primary" data-chsave="' + c.id + '">Enter</button><button type="button" class="btn" data-chcancel="1">Cancel</button></div>' +
+        '<p class="err" id="chErr" hidden></p></div>';
+    }
+    return html + "</div>";
+  }
+  function renderChallenges() {
+    var list = (state.club && state.club.challenges) || [], h = holeOf(curMatch()) + 1;
+    // A sync while the form is open keeps what was typed
+    var who = document.getElementById("chWho"), what = document.getElementById("chWhat"), kept = who ? { who: who.value, what: what.value } : null;
+    if (chOpen !== null && !list.some(function (c) { return c.id === chOpen && c.canEnter; })) chOpen = null;
+    // the form opens only on the screen in view (both screens are in the page)
+    var onSf = location.hash === "#stableford", here = list.filter(function (c) { return c.hole === h; }), bar = document.getElementById("chBar"), all = document.getElementById("sfCh");
+    bar.hidden = !here.length; bar.innerHTML = here.map(function (c) { return chItem(c, !onSf); }).join("");
+    all.hidden = !list.length;
+    all.innerHTML = list.length ? "<h3>Challenges</h3>" + list.map(function (c) { return chItem(c, onSf); }).join("") : "";
+    who = document.getElementById("chWho");
+    if (who && kept) { who.value = kept.who; document.getElementById("chWhat").value = kept.what; }
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-chopen], [data-chsave], [data-chcancel]");
+    if (!b || !state.club) return;
+    if (b.dataset.chopen) { chOpen = +b.dataset.chopen; renderChallenges(); var w = document.getElementById("chWho"); if (w) w.focus(); return; }
+    if (b.dataset.chcancel) { chOpen = null; renderChallenges(); return; }
+    var who = document.getElementById("chWho"), what = document.getElementById("chWhat"), err = document.getElementById("chErr");
+    var fail = function (m) { err.textContent = m; err.hidden = false; };
+    if (!who.value) return fail("Choose who won it.");
+    var gameId = state.club.id;
+    b.disabled = true;
+    clubApi("POST", "/games/" + gameId + "/challenges/" + b.dataset.chsave + "/entries", { winner: who.value, detail: what.value }).then(function (d) {
+      if (!state.club || state.club.id !== gameId) return;
+      state.club.challenges = d.challenges || []; chOpen = null; save(); renderChallenges();
+    }, function (x) { b.disabled = false; fail(x.status === 401 ? "Sign in on the club page to enter a challenge’s winner." : x.message || "That didn’t work. Check your connection and try again."); });
+  });
   // Under the hole bar only when the scores can't be shared (so the players still fit above the number pad on a phone);
   // at the foot of the Scores screen always, for a club game
   function renderSyncLine() {
@@ -2482,6 +2563,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
   function renderStableford() {
     var g = G();
+    renderChallenges();
     document.getElementById("sfWarn").innerHTML = allParsSet() ? "" :
       '<p class="warnbox">Stableford points need a par for every hole. <a href="#players">Add pars on the course card</a>.</p>';
     var entries = [];
@@ -3694,7 +3776,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function clubInfo(d, label) {
     var g = d.game;
     return { id: g.id, what: label, name: g.name || "", date: g.playDate || "", teeTime: g.teeTime || "", course: g.course || "", you: d.you || null,
-      koResults: !!d.knockoutResults, roundClosed: !!g.roundClosed };
+      koResults: !!d.knockoutResults, roundClosed: !!g.roundClosed, challenges: d.challenges || [] };
   }
   function applyLineup(d, r, keepScores, label, card) {
     var wanted = clubFormat(d);

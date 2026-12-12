@@ -1270,8 +1270,12 @@ route("POST", "/games", async ({ me, body }) => {
   await checkKnockout(f);
   const c = await gameCourse(body, f, null);
   const tee = await eventTee(body, c.courseId, null);
-  const rows = await db().sql`INSERT INTO games (name, major, tour, course, course_id, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, max_players, max_carts, tee, match_play, allowance, final, knockout_id, divisions, created_by)
-    VALUES (${f.name}, ${f.major}, ${f.tour}, ${c.course}, ${c.courseId}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${f.maxPlayers}, ${f.maxCarts}, ${tee}, ${f.matchPlay}, ${f.allowance}, ${f.final}, ${f.knockoutId}, ${JSON.stringify(f.divisions)}::jsonb, ${me.id}) RETURNING id`;
+  // The event and its challenges, in one statement
+  const ch = JSON.stringify(await challengeRows(null, (await eventChallenges(body, null)) || []));
+  const rows = await db().sql`WITH g AS (INSERT INTO games (name, major, tour, course, course_id, play_date, tee_time, format, price_game_cents, price_cart_cents, notes, max_players, max_carts, tee, match_play, allowance, final, knockout_id, divisions, created_by)
+    VALUES (${f.name}, ${f.major}, ${f.tour}, ${c.course}, ${c.courseId}, ${f.playDate}, ${f.teeTime}, ${f.format}, ${f.priceGame}, ${f.priceCart}, ${f.notes}, ${f.maxPlayers}, ${f.maxCarts}, ${tee}, ${f.matchPlay}, ${f.allowance}, ${f.final}, ${f.knockoutId}, ${JSON.stringify(f.divisions)}::jsonb, ${me.id}) RETURNING id),
+    ch AS (INSERT INTO game_challenges (game_id, challenge_id, seq, hole) SELECT g.id, x.challenge_id, x.seq, x.hole FROM g, jsonb_to_recordset(${ch}::jsonb) AS x(id int, challenge_id int, seq int, hole int))
+    SELECT id FROM g`;
   return json({ game: gameOut(await gameById(rows[0].id)) });
 });
 
@@ -1313,8 +1317,8 @@ route("GET", "/games/:id", async ({ me }, id) => {
     carts: cartsOf(g, yes.filter((r) => r.cart).length + guests.filter((x) => x.cart).length),
     waiting: waiting.map((r) => ({ name: r.name, me: r.id === me.id })),
     going: [
-      ...yes.map((r) => ({ name: r.name, cart: r.cart, guest: false, team: r.team, matchNo: r.match_no, knockout: rival(r), me: r.id === me.id })),
-      ...guests.map((x) => ({ name: x.name, cart: x.cart, guest: true, team: x.team, matchNo: x.match_no, knockout: "", me: false }))
+      ...yes.map((r) => ({ key: "m" + r.id, name: r.name, cart: r.cart, guest: false, team: r.team, matchNo: r.match_no, knockout: rival(r), me: r.id === me.id })),
+      ...guests.map((x) => ({ key: "g" + x.id, name: x.name, cart: x.cart, guest: true, team: x.team, matchNo: x.match_no, knockout: "", me: false }))
     ],
     // The results, entered after the round is closed: members in the position an organiser gave them (else by their
     // final Stableford points and a countback), then guests with their points
@@ -1330,13 +1334,26 @@ route("GET", "/games/:id", async ({ me }, id) => {
     const t = await teesFor(g);
     if (t.course) out.course = { id: t.course.id, name: t.course.name, tees: t.course.tees.map((x) => ({ id: x.id, name: x.name })), usualTee: t.course.usual_tee };
   }
-  // What each member's place earns towards the club champs (none for golf tour games, cancelled games or guests)
+  // The event's challenges and their winners (migration 0039)
+  out.challenges = await challengesOf(g, me);
+  // What each member's place earns towards the club champs (none for golf tour games, cancelled games or guests), with
+  // their challenge wins' points added (challengePoints)
   if (out.results.length) {
     const table = g.tour || g.status === "cancelled" ? null : await pointsTableFor(g.play_date.slice(0, 4));
+    const won = await challengeWins([g.id]);
     for (const r of out.results) {
-      r.champs = table && r.place ? pointsForPlace(table, g.major, r.place) / 100 : null;
-      r.divisionChamps = table && r.divisionPlace ? pointsForPlace(table, g.major, r.divisionPlace) / 100 : null;
+      const extra = r.guest ? 0 : won.get(g.id + ":" + r.key.slice(1)) || 0;
+      r.challengePoints = table && r.place && extra ? extra / 100 : 0;
+      r.champs = table && r.place ? (pointsForPlace(table, g.major, r.place) + extra) / 100 : null;
+      r.divisionChamps = table && r.divisionPlace ? (pointsForPlace(table, g.major, r.divisionPlace) + extra) / 100 : null;
     }
+  }
+  // The Pink Shooter: the full member who finished last, once the round is closed for everyone (not a golf tour event)
+  out.pinkShooter = [];
+  if (g.round_closed_at && !g.tour && g.status !== "cancelled") {
+    const placed = out.results.filter((r) => !r.guest && r.place);
+    const full = placed.length ? new Set((await db().sql`SELECT id FROM members WHERE membership = 'full' AND id = ANY(${placed.map((r) => +r.key.slice(1))}::int[])`).map((m) => "m" + m.id)) : new Set();
+    out.pinkShooter = pinkShooters(placed.map((r) => ({ ...r, membership: full.has(r.key) ? "full" : "" }))).map((r) => r.name);
   }
   // Knockout players who said No to this event: their match can't be played in it
   const ko = await knockoutAway(g, rows);
@@ -1392,6 +1409,8 @@ route("GET", "/games/:id/lineup", async ({ me }, id) => {
     course: t.course ? courseOut(t.course) : null,
     // The scoring app sends knockout results (POST /games/:id/knockout-result) when the knockout takes them from it
     knockoutResults: !!(ko && ko.app_results),
+    // The event's challenges and who's winning each (the Scores screen shows them on their hole)
+    challenges: await challengesOf(g, me),
     // Who is asking: in the scoring app organisers change everything, and members enter scores in their own group
     you: { key: "m" + me.id, role: me.role },
     players: [
@@ -1417,6 +1436,7 @@ route("PATCH", "/games/:id", async ({ me, body }, id) => {
   }
   const c = await gameCourse(body, f, g);
   const tee = await eventTee(body, c.courseId, g);
+  const challenges = await eventChallenges(body, g.id);
   await db().sql`UPDATE games SET name = ${f.name}, major = ${f.major}, tour = ${f.tour}, course = ${c.course}, course_id = ${c.courseId}, play_date = ${f.playDate}, tee_time = ${f.teeTime}, format = ${f.format},
     price_game_cents = ${f.priceGame}, price_cart_cents = ${f.priceCart}, notes = ${f.notes}, max_players = ${f.maxPlayers}, max_carts = ${f.maxCarts}, tee = ${tee}, match_play = ${f.matchPlay}, allowance = ${f.allowance}, final = ${f.final}, knockout_id = ${f.knockoutId},
     divisions = ${JSON.stringify(f.divisions)}::jsonb, status = ${status}, updated_at = NOW() WHERE id = ${g.id}`;
@@ -1425,6 +1445,7 @@ route("PATCH", "/games/:id", async ({ me, body }, id) => {
     await db().sql`UPDATE bookings SET tee = '' WHERE game_id = ${g.id}`;
     await db().sql`UPDATE guests SET tee = '' WHERE game_id = ${g.id}`;
   }
+  if (challenges) await saveChallenges(g.id, challenges);
   return json({ game: gameOut(await gameById(g.id)) });
 });
 
@@ -1943,7 +1964,7 @@ route("GET", "/games/:id/scores", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
   await scoreAccess(g, me);
-  return json({ scores: await scoresOf(g.id), roundClosed: !!g.round_closed_at });
+  return json({ scores: await scoresOf(g.id), roundClosed: !!g.round_closed_at, challenges: await challengesOf(g, me) });
 });
 // The scoring app's changes: { changes: [{ key, hole, score }] }, score "" to clear a hole. Changes that can't be made
 // (a closed round, another group's player, a player no longer in the game) are left out and counted in refused.
@@ -1971,7 +1992,7 @@ route("POST", "/games/:id/scores", async ({ me, body }, id) => {
     saved AS (INSERT INTO scores (game_id, player_key, hole, score, updated_by) SELECT ${g.id}, k, h, s, ${me.id} FROM ch WHERE s <> ''
       ON CONFLICT (game_id, player_key, hole) DO UPDATE SET score = EXCLUDED.score, updated_by = EXCLUDED.updated_by, updated_at = NOW() RETURNING 1)
     SELECT (SELECT COUNT(*) FROM gone) + (SELECT COUNT(*) FROM saved) AS n`;
-  return json({ scores: await scoresOf(g.id), saved: ok.size, refused, roundClosed: !!g.round_closed_at });
+  return json({ scores: await scoresOf(g.id), saved: ok.size, refused, roundClosed: !!g.round_closed_at, challenges: await challengesOf(g, me) });
 });
 
 // An organiser reopens one player's round, so their scores can be changed and the round closed again
@@ -2248,27 +2269,44 @@ route("POST", "/rounds/import", async ({ me, body }) => {
 // best 7 games count, and their average is that total divided by 7. They qualify after playing 5 games.
 // Cancelled games, golf tour games and guests don't count.
 // The standings for a year from its games played before the day `before` ('YYYY-MM-DD'), or all of them when it's null
+// The Pink Shooter award (December 2026, the owner asked): in each event, the full member (membership 'full') who
+// finishes last overall, not in a division, by the event's finishing order (the positions an organiser gives, else the
+// Stableford points and countback, placeInGame()); players level in last place each get it. list is the event's
+// members with a place, each with membership; answers the ones who get it. One point each on the Pink Shooter board.
+function pinkShooters(list) {
+  const full = list.filter((r) => r.membership === "full" && r.place);
+  const last = Math.max(0, ...full.map((r) => r.place));
+  return full.filter((r) => r.place === last);
+}
+const PINK_POINTS = 1;
 async function champsFor(year, meId, before) {
   const from = `${year}-01-01`, to = before ? addDays(before, -1) : `${year}-12-31`;
   const games = await db().sql`SELECT id, name, major, tour, format, to_char(play_date, 'YYYY-MM-DD') AS play_date, round_closed_at, final, divisions FROM games
     WHERE play_date >= ${from}::date AND play_date <= ${to}::date AND status <> 'cancelled' ORDER BY play_date, tee_time, id`;
-  const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, b.hole_points, b.play_index, m.handicap_index, m.name FROM bookings b
+  const rows = await db().sql`SELECT b.game_id, b.member_id, b.points, b.place_override, b.hole_points, b.play_index, m.handicap_index, m.name, m.membership FROM bookings b
     JOIN members m ON m.id = b.member_id JOIN games g ON g.id = b.game_id
     WHERE b.answer = 'yes' AND (b.points IS NOT NULL OR b.place_override IS NOT NULL) AND g.status <> 'cancelled' AND g.round_closed_at IS NOT NULL
       AND g.play_date >= ${from}::date AND g.play_date <= ${to}::date`;
-  const table = await pointsTableFor(year);
-  // A member's line on a leaderboard, earning the points for a place in an event
+  const [table, won] = await Promise.all([pointsTableFor(year), challengeWins(games.map((g) => g.id))]);
+  // A member's line on a leaderboard, earning the points for a place in an event, plus their challenge wins' points
   const add = (board, g, r, place) => {
     const p = board.get(r.member_id) || { memberId: r.member_id, name: r.name, me: r.member_id === meId, scores: [], majors: 0, wins: 0, stableford: 0 };
-    p.scores.push(pointsForPlace(table, g.major, place));
+    p.scores.push(pointsForPlace(table, g.major, place) + (won.get(g.id + ":" + r.member_id) || 0));
     p.stableford += r.points ?? 0;
     if (g.major) p.majors++;
     if (place === 1) p.wins++;
     board.set(r.member_id, p);
   };
   const byMember = new Map(), byDivision = new Map(); // division name → its board
+  const pinkBoard = new Map(); // member → their Pink Shooter awards
   const gamesOut = games.map((g) => {
     const list = placeInDivisions(placeInGame(rows.filter((r) => r.game_id === g.id), (r) => r.place_override).filter((r) => r.place !== null), g, (r) => r.play_index ?? r.handicap_index);
+    const pink = g.tour ? [] : pinkShooters(list);
+    for (const r of pink) {
+      const p = pinkBoard.get(r.member_id) || { memberId: r.member_id, name: r.name, me: r.member_id === meId, points: 0 };
+      p.points += PINK_POINTS;
+      pinkBoard.set(r.member_id, p);
+    }
     if (!g.tour) {
       // the boards in the order the events list their divisions
       for (const d of Array.isArray(g.divisions) ? g.divisions : []) if (!byDivision.has(d.name)) byDivision.set(d.name, new Map());
@@ -2281,10 +2319,11 @@ async function champsFor(year, meId, before) {
     }
     return {
       id: g.id, name: g.name, major: g.major, tour: g.tour, format: g.format, playDate: g.play_date, roundClosed: !!g.round_closed_at, final: !!g.final,
-      entered: list.length, ...winnersOf(list), divisionWinners: divisionWinners(list, g)
+      entered: list.length, ...winnersOf(list), divisionWinners: divisionWinners(list, g), pinkShooter: pink.map((r) => r.name)
     };
   });
-  return { table, players: standingsOf(byMember), games: gamesOut,
+  const pinkList = placeByPoints([...pinkBoard.values()], (p) => p.points).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+  return { table, players: standingsOf(byMember), games: gamesOut, pink: pinkList,
     divisions: [...byDivision.entries()].filter(([, board]) => board.size).map(([name, board]) => ({ name, players: standingsOf(board) })) };
 }
 // A leaderboard from each member's points for their places: their best 7 games, in hundredths, and the average is that
@@ -2339,7 +2378,9 @@ route("GET", "/leaderboard", async ({ me, url }) => {
     year, today, tableFrom: c.table.fromYear, minGames: CHAMPS_MIN_GAMES, bestOf: CHAMPS_BEST_OF, final: fin,
     players: c.players.map((p) => ({ ...p, adjust: adjust.get(p.memberId) || 0 })), games: c.games,
     // A leaderboard for each division, from the places in the division at each event that has divisions
-    divisions: c.divisions.map((d) => ({ name: d.name, players: d.players.map(({ memberId, ...p }) => p) }))
+    divisions: c.divisions.map((d) => ({ name: d.name, players: d.players.map(({ memberId, ...p }) => p) })),
+    // The Pink Shooter award: a point for each event a full member finished last in (each game's pinkShooter names them)
+    pink: c.pink.map(({ memberId, ...p }) => p), pinkPoints: PINK_POINTS
   });
 });
 
@@ -2380,10 +2421,11 @@ route("GET", "/points-table/:id", async ({ me }, year) => {
   return json({ year: +year, fromYear: t.fromYear, places: t.regular.map((r, i) => ({ place: i + 1, regular: r / 100, major: t.major[i] / 100 })) });
 });
 
-// Organisers set the points table for a year: places is [{ regular, major }] for place 1, 2, 3 and so on.
+// The admin sets the points table for a year on the Admin screen (organisers did until December 2026, the owner's
+// choice): places is [{ regular, major }] for place 1, 2, 3 and so on.
 // That year and later years without their own table use it; earlier years keep theirs.
 route("PUT", "/points-table/:id", async ({ me, body }, year) => {
-  need(me, "organiser");
+  need(me, "admin");
   vYear(year);
   const places = body.places;
   if (!Array.isArray(places) || places.length < 1 || places.length > 200) fail(400, "The points table needs from 1 to 200 places.");
@@ -2396,6 +2438,292 @@ route("PUT", "/points-table/:id", async ({ me, body }, year) => {
       RETURNING 1)
     DELETE FROM points_table WHERE year = ${+year} AND place > ${rows.length}::int`;
   return json({ ok: true });
+});
+
+/* ---------- Challenges (migration 0039, December 2026, the owner asked) ----------
+   Longest drive, Nearest the pin and the like: the admin keeps the list and their points on the Admin screen,
+   organisers add them to an event (the same one more than once, each on its own hole) and record each winner. A
+   member's win adds its points to their points for that event (in hundredths, like the points table's). */
+const MAX_EVENT_CHALLENGES = 12;
+const challengeOut = (c) => ({ id: c.id, name: c.name, icon: c.icon || "trophy", points: c.points / 100, events: c.events ?? 0 });
+// Each challenge's icon (migration 0041), from the set the pages draw (CH_ICONS in index.html, app.html and scoring.html)
+const CH_ICONS = ["trophy", "driver", "pin", "straight", "ball", "target", "putter", "star"];
+function vIcon(v) {
+  if (v === undefined || v === null || v === "") return null;
+  if (!CH_ICONS.includes(String(v))) fail(400, "Choose an icon from the list.");
+  return String(v);
+}
+function vChallengePoints(v) {
+  const t = v === undefined || v === null ? "" : String(v).trim();
+  if (!t) return 0;
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(t)) fail(400, "Enter the points as a number, for example 10 or 12.5.");
+  return Math.round(parseFloat(t) * 100);
+}
+function vChallengeName(v) {
+  const n = str(v, 40, "Challenge name");
+  if (!n) fail(400, "Enter the challenge’s name, for example Longest drive.");
+  return n;
+}
+const sameChallengeName = (e) => { if (isDuplicate(e)) fail(409, "There’s already a challenge with that name."); throw e; };
+// The challenges in use (for the event form and the Admin screen), each with the number of events it's in
+route("GET", "/challenges", async ({ me }) => {
+  need(me);
+  const rows = await db().sql`SELECT c.*, (SELECT COUNT(DISTINCT game_id)::int FROM game_challenges WHERE challenge_id = c.id) AS events
+    FROM challenges c WHERE c.removed_at IS NULL ORDER BY c.id`;
+  return json({ challenges: rows.map(challengeOut) });
+});
+route("POST", "/challenges", async ({ me, body }) => {
+  need(me, "admin");
+  const name = vChallengeName(body.name), points = vChallengePoints(body.points), icon = vIcon(body.icon) || "trophy";
+  const rows = await Promise.resolve(db().sql`INSERT INTO challenges (name, points, icon, created_by, updated_by) VALUES (${name}, ${points}, ${icon}, ${me.id}, ${me.id}) RETURNING *`).catch(sameChallengeName);
+  return json({ challenge: challengeOut(rows[0]) });
+});
+// A new name or points: events already played keep the points of wins already recorded
+route("PUT", "/challenges/:id", async ({ me, body }, id) => {
+  need(me, "admin");
+  const name = vChallengeName(body.name), points = vChallengePoints(body.points), icon = vIcon(body.icon);
+  // icon left out keeps the challenge's icon
+  const rows = await Promise.resolve(db().sql`UPDATE challenges SET name = ${name}, points = ${points}, icon = COALESCE(${icon}, icon), updated_by = ${me.id}, updated_at = NOW()
+    WHERE id = ${+id} AND removed_at IS NULL RETURNING *`).catch(sameChallengeName);
+  if (!rows.length) fail(404, "That challenge isn’t there any more.");
+  return json({ challenge: challengeOut(rows[0]) });
+});
+// Removing a challenge: it's no longer offered for events; events that have it keep it, with their winners and points
+route("DELETE", "/challenges/:id", async ({ me }, id) => {
+  need(me, "admin");
+  const rows = await db().sql`UPDATE challenges SET removed_at = NOW(), updated_by = ${me.id} WHERE id = ${+id} AND removed_at IS NULL RETURNING id`;
+  if (!rows.length) fail(404, "That challenge isn’t there any more.");
+  return json({ ok: true });
+});
+// An event's challenges from its form: [{ challengeId, hole }] in order, or null when the form didn't send them. A
+// challenge must be in use, unless the event already has it.
+async function eventChallenges(body, gameId) {
+  if (body.challenges === undefined) return null;
+  const list = body.challenges;
+  if (!Array.isArray(list) || list.length > MAX_EVENT_CHALLENGES) fail(400, `An event can have up to ${MAX_EVENT_CHALLENGES} challenges.`);
+  const ok = await db().sql`SELECT id FROM challenges WHERE removed_at IS NULL OR id IN (SELECT challenge_id FROM game_challenges WHERE game_id = ${gameId || 0})`;
+  const ids = new Set(ok.map((r) => r.id));
+  return list.map((x) => {
+    const cid = Number(x && x.challengeId);
+    if (!ids.has(cid)) fail(400, "Choose each challenge from the list.");
+    const h = x.hole === undefined || x.hole === null || x.hole === "" ? null : Number(x.hole);
+    if (h !== null && !(Number.isInteger(h) && h >= 1 && h <= 18)) fail(400, "A challenge’s hole is from 1 to 18, or none.");
+    return { challengeId: cid, hole: h };
+  });
+}
+// The rows an event's challenges become: each keeps the row (and its winner) of the same challenge listed before,
+// the first Nearest the pin the first, and so on; a new one gets a new row, and rows left over go
+async function challengeRows(gameId, list) {
+  const have = gameId ? await db().sql`SELECT id, challenge_id FROM game_challenges WHERE game_id = ${gameId} ORDER BY seq, id` : [];
+  const used = new Set();
+  return list.map((x, i) => {
+    const r = have.find((h) => h.challenge_id === x.challengeId && !used.has(h.id));
+    if (r) used.add(r.id);
+    return { id: r ? r.id : null, challenge_id: x.challengeId, seq: i + 1, hole: x.hole };
+  });
+}
+// Saves an event's challenges in one statement
+async function saveChallenges(gameId, list) {
+  const want = JSON.stringify(await challengeRows(gameId, list));
+  await db().sql`WITH want AS (SELECT * FROM jsonb_to_recordset(${want}::jsonb) AS x(id int, challenge_id int, seq int, hole int)),
+    gone AS (DELETE FROM game_challenges WHERE game_id = ${gameId} AND id NOT IN (SELECT id FROM want WHERE id IS NOT NULL) RETURNING 1),
+    kept AS (UPDATE game_challenges gc SET seq = w.seq, hole = w.hole FROM want w WHERE gc.id = w.id AND gc.game_id = ${gameId} RETURNING 1)
+    INSERT INTO game_challenges (game_id, challenge_id, seq, hole) SELECT ${gameId}, challenge_id, seq, hole FROM want WHERE id IS NULL`;
+}
+// Can this person enter a challenge's winner in this event? From the event's day (not a cancelled event): organisers any
+// time, members who said Yes until the round is closed for everyone.
+async function canEnterChallenge(g, me) {
+  if (g.status === "cancelled" || g.play_date > nzToday()) return false;
+  if (me.role !== "member") return true;
+  if (g.round_closed_at) return false;
+  return (await db().sql`SELECT 1 FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id} AND answer = 'yes'`).length > 0;
+}
+// An event's challenges (migration 0039) and their entries (migration 0040): each challenge with its hole, points, winner
+// (the last entry: a member or guest of the event, with what they did), every entry newest first, and canEnter.
+async function challengesOf(g, me) {
+  const [rows, entries, canEnter] = await Promise.all([
+    db().sql`SELECT gc.id, gc.challenge_id, gc.hole, c.name, c.icon, c.points AS now_points
+      FROM game_challenges gc JOIN challenges c ON c.id = gc.challenge_id WHERE gc.game_id = ${g.id} ORDER BY gc.seq, gc.id`,
+    db().sql`SELECT e.id, e.game_challenge_id, e.member_id, e.guest_id, e.detail, e.points, e.entered_by, e.entered_at,
+        m.name AS member_name, gu.name AS guest_name, eb.name AS by_name
+      FROM challenge_entries e JOIN game_challenges gc ON gc.id = e.game_challenge_id
+        LEFT JOIN members m ON m.id = e.member_id LEFT JOIN guests gu ON gu.id = e.guest_id LEFT JOIN members eb ON eb.id = e.entered_by
+      WHERE gc.game_id = ${g.id} ORDER BY e.id DESC`,
+    canEnterChallenge(g, me)
+  ]);
+  const org = me.role !== "member";
+  const entryOut = (e) => ({
+    id: e.id, detail: e.detail || "", by: e.by_name || "", at: e.entered_at,
+    winner: e.member_id ? { key: "m" + e.member_id, name: e.member_name, guest: false, me: e.member_id === me.id } : { key: "g" + e.guest_id, name: e.guest_name, guest: true, me: false },
+    // organisers delete any entry; a member their own, until the round is closed for everyone
+    canDelete: org || (e.entered_by === me.id && !g.round_closed_at)
+  });
+  return rows.map((r) => {
+    const list = entries.filter((e) => e.game_challenge_id === r.id), last = list[0];
+    return {
+      id: r.id, challengeId: r.challenge_id, name: r.name, icon: r.icon || "trophy", hole: r.hole,
+      // a member's win keeps the points it was entered with; otherwise the challenge's points now (a guest earns none)
+      points: (last && last.member_id ? last.points ?? r.now_points : r.now_points) / 100,
+      winner: last ? { ...entryOut(last).winner, detail: last.detail || "" } : null,
+      entries: list.map(entryOut), canEnter
+    };
+  });
+}
+// Members' challenge points in games, in hundredths: a Map of "gameId:memberId" to the points their wins (each
+// challenge's last entry) earned
+async function challengeWins(gameIds) {
+  const map = new Map();
+  if (!gameIds.length) return map;
+  const rows = await db().sql`SELECT gc.game_id, e.member_id, SUM(e.points)::int AS pts FROM game_challenges gc
+    JOIN LATERAL (SELECT member_id, points FROM challenge_entries WHERE game_challenge_id = gc.id ORDER BY id DESC LIMIT 1) e ON TRUE
+    WHERE e.member_id IS NOT NULL AND e.points IS NOT NULL AND gc.game_id = ANY(${gameIds}::int[]) GROUP BY gc.game_id, e.member_id`;
+  for (const r of rows) map.set(r.game_id + ":" + r.member_id, r.pts);
+  return map;
+}
+// Entering a challenge's winner: { winner: "m12" (a member who said Yes) or "g3" (a guest of the event), detail } (what
+// they did, up to 60 characters). The last entry is the winner; a member's win takes the challenge's points now.
+// Answers the event's challenges.
+route("POST", "/games/:id/challenges/:id/entries", async ({ me, body }, id, cid) => {
+  need(me);
+  const g = await gameById(+id);
+  if (g.status === "cancelled") fail(400, "This event has been cancelled.");
+  if (g.play_date > nzToday()) fail(400, "You can enter the winners from the day of the event.");
+  if (me.role === "member" && g.round_closed_at) fail(400, "The round is closed. Ask an organiser to change a challenge’s winner.");
+  if (!(await canEnterChallenge(g, me))) fail(403, "Only the players in this event can enter a challenge’s winner.");
+  const row = (await db().sql`SELECT gc.id, c.points FROM game_challenges gc JOIN challenges c ON c.id = gc.challenge_id WHERE gc.id = ${+cid} AND gc.game_id = ${g.id}`)[0];
+  if (!row) fail(404, "That challenge isn’t in this event any more.");
+  const w = String(body.winner ?? ""), detail = str(body.detail, 60, "What they did");
+  let memberId = null, guestId = null;
+  if (/^m\d{1,9}$/.test(w)) {
+    memberId = +w.slice(1);
+    const b = await db().sql`SELECT 1 FROM bookings WHERE game_id = ${g.id} AND member_id = ${memberId} AND answer = 'yes'`;
+    if (!b.length) fail(400, "Choose someone playing in the event.");
+  } else if (/^g\d{1,9}$/.test(w)) {
+    guestId = +w.slice(1);
+    const x = await db().sql`SELECT 1 FROM guests WHERE game_id = ${g.id} AND id = ${guestId}`;
+    if (!x.length) fail(400, "Choose someone playing in the event.");
+  } else fail(400, "Choose who won it.");
+  await db().sql`INSERT INTO challenge_entries (game_challenge_id, member_id, guest_id, detail, points, entered_by)
+    VALUES (${row.id}, ${memberId}, ${guestId}, ${detail}, ${memberId ? row.points : null}, ${me.id})`;
+  return json({ challenges: await challengesOf(g, me) });
+});
+// Deleting an entry made by mistake (organisers any, a member their own until the round is closed for everyone): the
+// entry before it is the winner again. Answers the event's challenges.
+route("DELETE", "/games/:id/challenges/:id/entries/:id", async ({ me }, id, cid, eid) => {
+  need(me);
+  const g = await gameById(+id);
+  const e = (await db().sql`SELECT e.id, e.entered_by FROM challenge_entries e JOIN game_challenges gc ON gc.id = e.game_challenge_id
+    WHERE e.id = ${+eid} AND gc.id = ${+cid} AND gc.game_id = ${g.id}`)[0];
+  if (!e) fail(404, "That entry isn’t there any more.");
+  if (me.role === "member" && (e.entered_by !== me.id || g.round_closed_at)) fail(403, "Only an organiser, or whoever entered it, can delete an entry.");
+  await db().sql`DELETE FROM challenge_entries WHERE id = ${e.id}`;
+  return json({ challenges: await challengesOf(g, me) });
+});
+
+/* ---------- The Challenges leaderboard (December 2026, the owner asked) ----------
+   A year's challenge wins by member: each challenge's points and the total. Like the club champs, only events whose round
+   is closed for everyone count, not golf tour or cancelled events, and guests earn nothing. A win is a challenge's last
+   entry; its points are the ones it was entered with. */
+route("GET", "/challenge-board", async ({ me, url }) => {
+  need(me);
+  const today = nzToday();
+  const { year, from, to } = yearRange(url, today);
+  const rows = await db().sql`SELECT gc.challenge_id, c.name, c.icon, e.member_id, m.name AS member_name, COALESCE(e.points, 0) AS points
+    FROM games g JOIN game_challenges gc ON gc.game_id = g.id JOIN challenges c ON c.id = gc.challenge_id
+    JOIN LATERAL (SELECT member_id, points FROM challenge_entries WHERE game_challenge_id = gc.id ORDER BY id DESC LIMIT 1) e ON TRUE
+    JOIN members m ON m.id = e.member_id
+    WHERE g.play_date BETWEEN ${from} AND ${to} AND g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND NOT g.tour
+    ORDER BY gc.challenge_id`;
+  const challenges = [], players = new Map();
+  for (const r of rows) {
+    if (!challenges.some((c) => c.id === r.challenge_id)) challenges.push({ id: r.challenge_id, name: r.name, icon: r.icon || "trophy" });
+    if (!players.has(r.member_id)) players.set(r.member_id, { name: r.member_name, me: r.member_id === me.id, wins: 0, total: 0, by: {} });
+    const p = players.get(r.member_id), b = p.by[r.challenge_id] || (p.by[r.challenge_id] = { wins: 0, points: 0 });
+    p.wins++; p.total += r.points; b.wins++; b.points += r.points;
+  }
+  const list = placeByPoints([...players.values()], (p) => p.total)
+    .sort((a, b) => b.total - a.total || b.wins - a.wins || a.name.localeCompare(b.name))
+    .map((p) => ({ name: p.name, me: p.me, place: p.place, wins: p.wins, total: p.total / 100,
+      by: challenges.map((c) => ({ id: c.id, wins: p.by[c.id] ? p.by[c.id].wins : 0, points: p.by[c.id] ? p.by[c.id].points / 100 : 0 })) }));
+  return json({ year, today, challenges, players: list });
+});
+
+/* ---------- Match play points and the Match Play leaderboard (migration 0041, December 2026, the owner asked) ----------
+   The admin sets, for a year (later years without their own use it), what match play earns: a Match Play Knockout match
+   won earns the figure for its round, counted back from the final of its draw (koEarly, koQuarter, koSemi, koFinal: a
+   division's final, koOverall: the knockout's overall final; the overall final's earlier rounds earn the semi-final's or
+   quarter-final's figure by their place), and an event's singles match play earns win or halve. A singles that is a
+   knockout match counts for the knockout only. Its own leaderboard: the club champs don't change. */
+const MATCH_POINTS = [["koEarly", "ko_early"], ["koQuarter", "ko_quarter"], ["koSemi", "ko_semi"], ["koFinal", "ko_final"], ["koOverall", "ko_overall"], ["win", "win"], ["halve", "halve"]];
+async function matchPointsFor(year) {
+  const r = (await db().sql`SELECT * FROM match_points WHERE year = (SELECT MAX(year) FROM match_points WHERE year <= ${+year})`)[0];
+  return { fromYear: r ? r.year : null, pts: Object.fromEntries(MATCH_POINTS.map(([k, c]) => [k, r ? r[c] : 0])) };
+}
+const matchPointsOut = (p) => Object.fromEntries(MATCH_POINTS.map(([k]) => [k, p[k] / 100]));
+route("GET", "/match-points/:id", async ({ me }, year) => {
+  need(me);
+  const t = await matchPointsFor(vYear(year));
+  return json({ year: +year, fromYear: t.fromYear, points: matchPointsOut(t.pts) });
+});
+// The admin sets a year's match play points: { koEarly, koQuarter, koSemi, koFinal, koOverall, win, halve }
+route("PUT", "/match-points/:id", async ({ me, body }, year) => {
+  need(me, "admin");
+  vYear(year);
+  const p = Object.fromEntries(MATCH_POINTS.map(([k]) => [k, vChallengePoints(body[k])]));
+  await db().sql`INSERT INTO match_points (year, ko_early, ko_quarter, ko_semi, ko_final, ko_overall, win, halve, updated_by)
+    VALUES (${+year}, ${p.koEarly}, ${p.koQuarter}, ${p.koSemi}, ${p.koFinal}, ${p.koOverall}, ${p.win}, ${p.halve}, ${me.id})
+    ON CONFLICT (year) DO UPDATE SET ko_early = EXCLUDED.ko_early, ko_quarter = EXCLUDED.ko_quarter, ko_semi = EXCLUDED.ko_semi, ko_final = EXCLUDED.ko_final,
+      ko_overall = EXCLUDED.ko_overall, win = EXCLUDED.win, halve = EXCLUDED.halve, updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+  return json({ ok: true });
+});
+// The figure a knockout match won earns: by the number of matches in its round of the draw (1 is the final)
+const koRoundKey = (inRound, overall) => (inRound === 1 ? (overall ? "koOverall" : "koFinal") : inRound === 2 ? "koSemi" : inRound === 4 ? "koQuarter" : "koEarly");
+// The Match Play leaderboard for a year: every member with a knockout match played in that year's knockouts (byes
+// don't count) or a singles decided in an event whose round is closed for everyone
+route("GET", "/matchplay", async ({ me, url }) => {
+  need(me);
+  const today = nzToday();
+  const { year, from, to } = yearRange(url, today);
+  const [{ pts, fromYear }, ko, games] = await Promise.all([
+    matchPointsFor(year),
+    db().sql`SELECT km.winner, d.overall, ea.member_id AS a_id, COALESCE(ma.name, ea.name) AS a_name, eb.member_id AS b_id, COALESCE(mb.name, eb.name) AS b_name,
+        (SELECT COUNT(*)::int FROM knockout_matches x WHERE x.division_id = km.division_id AND x.round = km.round) AS in_round
+      FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id JOIN knockouts k ON k.id = d.knockout_id
+        JOIN knockout_entries ea ON ea.id = km.player_a JOIN knockout_entries eb ON eb.id = km.player_b
+        LEFT JOIN members ma ON ma.id = ea.member_id LEFT JOIN members mb ON mb.id = eb.member_id
+      WHERE k.year = ${year} AND km.winner IS NOT NULL`,
+    db().sql`SELECT ${gameColumns()} FROM games g WHERE g.play_date BETWEEN ${from} AND ${to} AND g.round_closed_at IS NOT NULL
+      AND g.status <> 'cancelled' AND NOT g.tour AND g.match_play AND g.format = ANY(${IND_FORMATS}::text[])`
+  ]);
+  const board = new Map();
+  const of = (id, name) => {
+    if (!board.has(id)) board.set(id, { name, me: id === me.id, ko: { won: 0, lost: 0, points: 0 }, singles: { won: 0, halved: 0, lost: 0, points: 0 } });
+    return board.get(id);
+  };
+  for (const m of ko) {
+    const [w, l] = m.winner === "a" ? [[m.a_id, m.a_name], [m.b_id, m.b_name]] : [[m.b_id, m.b_name], [m.a_id, m.a_name]];
+    if (w[0]) { const p = of(w[0], w[1]); p.ko.won++; p.ko.points += pts[koRoundKey(m.in_round, m.overall)]; }
+    if (l[0]) of(l[0], l[1]).ko.lost++;
+  }
+  const cards = await Promise.all(games.map((g) => roundCards(g)));
+  let singles = 0;
+  for (const c of cards) for (const m of c.singles) {
+    const w = m.result.winner;
+    if (m.knockout || !w) continue; // a knockout match counts for the knockout; a singles not decided doesn't count
+    singles++;
+    const side = (i) => (/^m\d+$/.test([m.a, m.b][i]) ? of(+[m.a, m.b][i].slice(1), m.names[i]) : null);
+    const [a, b] = [side(0), side(1)];
+    if (w === "H") for (const p of [a, b]) { if (p) { p.singles.halved++; p.singles.points += pts.halve; } }
+    else {
+      const [x, y] = w === "A" ? [a, b] : [b, a];
+      if (x) { x.singles.won++; x.singles.points += pts.win; }
+      if (y) y.singles.lost++;
+    }
+  }
+  const list = placeByPoints([...board.values()].map((p) => ({ ...p, total: p.ko.points + p.singles.points })), (p) => p.total)
+    .sort((a, b) => b.total - a.total || (b.ko.won + b.singles.won) - (a.ko.won + a.singles.won) || a.name.localeCompare(b.name))
+    .map((p) => ({ ...p, total: p.total / 100, ko: { ...p.ko, points: p.ko.points / 100 }, singles: { ...p.singles, points: p.singles.points / 100 } }));
+  return json({ year, today, fromYear, points: matchPointsOut(pts), knockoutMatches: ko.length, singles, players: list });
 });
 
 /* ---------- Match play knockout (migration 0016) ---------- */

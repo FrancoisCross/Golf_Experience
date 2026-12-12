@@ -122,7 +122,7 @@ The club page needs Netlify's local server, which runs the server code and a loc
 
 The local database is separate from the live one and stays on your computer (in the hidden `.netlify` folder).
 
-To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. With `netlify dev` stopped, run `netlify database reset`, then `netlify database migrations apply`; then start `netlify dev` and run `npm run test:api` while it is running. It plays an admin, an organiser, a member and a stranger, and should end with "177 passed, 0 failed".
+To run the automatic check of the club server: it needs an **empty** local database, so it deletes your local members and games first. With `netlify dev` stopped, run `netlify database reset`, then `netlify database migrations apply`; then start `netlify dev` and run `npm run test:api` while it is running. It plays an admin, an organiser, a member and a stranger, and should end with "179 passed, 0 failed".
 
 ---
 
