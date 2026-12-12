@@ -100,6 +100,10 @@ header.me.hero { background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.32), 
 .chico svg { width: 20px; height: 20px; }
 .chico.sm { width: 24px; height: 24px; }
 .chico.sm svg { width: 15px; height: 15px; }
+.chico.xs { width: 20px; height: 20px; }
+.chico.xs svg { width: 13px; height: 13px; }
+.chico.pic { background: none; box-shadow: none; }
+.chico.pic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .chev .chf, .chev > li > .btn { margin-left: 42px; }
 .chpts { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; }
 .chpts span { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 0.8rem; }
@@ -1058,7 +1062,12 @@ nav.tabs svg { width: 28px; height: 28px; }
     putter: '<path d="M15 2 11 18"/><path d="M6 18h9v3H6z"/><circle cx="19" cy="20" r="1.6"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
   };
-  const chIcon = (k, sm) => `<span class="chico${sm ? " sm" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CH_ICONS[k] || CH_ICONS.trophy}</svg></span>`;
+  // The owner's pictures for four of them (public/img/ch-*.webp, December 2026); the others are drawn
+  const CH_PICS = { driver: "ch-drive", pin: "ch-pin", putter: "ch-putt", straight: "ch-straight" };
+  // size: "sm" smaller, "xs" the smallest (the Challenges leaderboard); true is "sm"
+  const chIcon = (k, size) => (size = size === true ? "sm" : size || "", CH_PICS[k]
+    ? `<span class="chico pic${size ? " " + size : ""}" aria-hidden="true"><img src="img/${CH_PICS[k]}.webp" alt=""></span>`
+    : `<span class="chico${size ? " " + size : ""}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CH_ICONS[k] || CH_ICONS.trophy}</svg></span>`);
   const chTime = (t) => new Date(t).toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" });
   function challengePanel(d) {
     const ch = d.challenges || [];
@@ -1379,11 +1388,11 @@ nav.tabs svg { width: 28px; height: 28px; }
   function challengeBoard(d) {
     if (!d.players.length) return `<section class="panel"><p class="empty" style="margin:0">No challenge wins in ${d.year} yet. They show here once an event with challenges has its round closed.</p></section>`;
     const row = (p) => `<tr class="${p.place === 1 ? "win" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.players)}</td>
-      <td><b>${esc(p.name)}</b><div class="chpts">${p.by.map((b, i) => (b.wins ? `<span>${chIcon(d.challenges[i].icon, true)}${esc(fmtPts(b.points))}${b.wins > 1 ? ` (${b.wins})` : ""}</span>` : "")).join("")}</div></td>
+      <td><b>${esc(p.name)}</b><div class="chpts">${p.by.map((b, i) => (b.wins ? `<span>${chIcon(d.challenges[i].icon, "xs")}${esc(fmtPts(b.points))}${b.wins > 1 ? ` (${b.wins})` : ""}</span>` : "")).join("")}</div></td>
       <td class="n">${p.wins}</td><td class="n"><b>${fmtPts(p.total)}</b></td></tr>`;
     return `<section class="panel stand"><h2>Challenges (${d.players.length})</h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Wins</th><th class="n">Total</th></tr></thead><tbody>` +
       d.players.map(row).join("") + `</tbody></table></div>
-      <div class="chpts" style="margin-top:10px">${d.challenges.map((c) => `<span>${chIcon(c.icon, true)}${esc(c.name)}</span>`).join("")}</div>
+      <div class="chpts" style="margin-top:10px">${d.challenges.map((c) => `<span>${chIcon(c.icon, "xs")}${esc(c.name)}</span>`).join("")}</div>
       <p class="hint">Each member’s challenge wins in events whose round is closed. Their points also count in the event on the club champs.</p></section>`;
   }
   // The Match Play leaderboard (the club page's showMatchBoard(), kept in step): knockout matches and event singles
