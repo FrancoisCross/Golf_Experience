@@ -444,3 +444,51 @@ Database: `netlify/database/migrations/0030_tour_maybe.sql` lets a tour answer b
 - Organisers see **To check (N)** at the top of the Payments panel on the club page, and players with a payment to check first on the app’s Payments screen, each with Confirm and Delete (for one that never arrived).
 
 Database: `netlify/database/migrations/0031_tour_payments_to_check.sql` adds `tour_payments.confirmed` (true for those already recorded), `confirmed_by` and `confirmed_at`.
+
+## Club finances (December 2026, `AGA-Financials` branch)
+
+One finance module for all the money the club receives and pays, run on standard accounting lines for a small NZ club. This records the owner's decisions so each stage builds on them. Stage 1 is built (migration 0032); the others are still to come.
+
+### The owner's decisions
+
+- **Financial year:** 1 April to 31 March.
+- **GST:** the club is registered. Amounts are entered GST-inclusive; each payment type says whether it carries GST (15%) or none (for example bank fees and interest). Assumed payments (cash) basis, to be confirmed with the club's accountant.
+- **One bank account**, no cash.
+- **Who confirms payments:** organisers still confirm tour and event payments on the tour and event screens; the Finance page itself is for the admin only. Members only ever see their own payments.
+- **Event Paid tick:** a player counts as paid once their confirmed payments cover what they owe; organisers keep the tick to override it.
+- **AGA yearly fee:** the one compulsory fee. It is paid in two halves, due in January and July. The admin sets the fee for each year. Someone who joins mid-year pays only for the halves they're a member in, and the half they join in pro rata by month (joining in February: 5 of the half's 6 months).
+- **Guests pay for themselves** into the bank account: Money in takes a typed payer name as well as a member, and a guest's payment is for their own place in the event.
+- **References aren't reliable:** members won't always fill in Particulars, Code and Reference, so matching must also work on the payer's name, the amount and the date, with a list of bank lines to place by hand.
+
+### How it fits together
+
+- **Money in** (receipts): one record for every payment received, wherever it was entered (an event, a tour, the Finance page or a bank statement line). Each has the member (or a typed payer name), the date, the amount, **Particulars, Code and Reference**, a note, and its status: *To check* (a member added it) or *Confirmed* (an organiser or the admin saw it arrive), and later *Reconciled* (matched to a bank statement line).
+- **Allocations:** a receipt is split across what it pays for, because one transfer often covers several things (a game, a cart and half the yearly fee). Each part has a type (Monthly Game, Tour, AGA Yearly Fee, Shirts, AGA Handicap, Other) and, where there is one, the event, tour or fee half it's for. A payment with no clear purpose goes to the member's oldest amount owing first (the usual practice for member accounts), and the admin can change it.
+- **Amounts owed** (what each member is due to pay) come from what the app already knows: an event's price per game and per cart for members who said Yes (and guests, who pay for themselves), a tour's cost while joining, and the yearly fee halves once due. Shirts, AGA Handicap and Other are recorded as money arrives, with an optional amount owed the admin can add.
+- **Money out** (payments): supplier (a list the admin builds up, with an optional GST number), date, description, amount, type (Green fees, Carts, Prizes, Shirts, Golf NZ / handicap fees, Bank fees, Other) and, optionally, the event or tour it was for.
+- **Bank statement import (CSV):** the admin downloads the statement from internet banking and uploads it. The page finds the columns by their headings (each bank names them differently: Date, Amount, Payee or Other Party, Particulars, Code, Reference, Balance) and skips lines already imported. Each line is matched to a receipt or payment: by Particulars, Code and Reference first, then by the payer's name (ignoring capitals, spaces and spelling slips, as the results import does), the amount and the date. Suggested matches are accepted or changed; a line with nothing to match becomes a new receipt or payment in one step (bank fees, interest, a member who didn't add their payment).
+- **Bank reconciliation,** monthly: the statement's closing balance, less receipts not yet in the bank, plus payments not yet out, equals the app's balance (opening balance plus money in, less money out). A month that balances is locked.
+- **Audit trail:** every entry keeps who made it and when. Once a month is reconciled its entries aren't changed or deleted: a mistake is put right with a reversing entry.
+- **Existing data:** the tour payments (`tour_payments`) move into Money in with Tour allocations, so nothing is lost and the tour screens read from the new record.
+
+### Reports
+
+1. **Outstanding AGA yearly fees:** Name, Amount Due, Amount Paid, Total Outstanding (for a fee year; Amount Due counts the halves due so far, pro rata for someone who joined mid-half).
+2. **Event payments** (only players who accepted the event), in two lists, Payments received and Outstanding payments: Name, Game Name, Game Cost, Cart Cost, Total, Amount Paid, Total Outstanding. Guests are listed under their own name.
+3. **Tour payments:** Name, Total, Amount Paid, Total Outstanding.
+4. **Cash flow:** money in and out by type, month by month and for the financial year (opening balance + in − out = closing balance), and the year-end Receipts and Payments statement.
+5. **GST:** GST on money in and money out for a period, and the net to pay or refund, for the GST return.
+6. **Bank reconciliation** for a month.
+
+Each report can be downloaded as a CSV for the treasurer or accountant.
+
+### Stages
+
+1. **Money in:** the receipts and allocations, the payment types, Particulars, Code and Reference, "Add a payment you've made" on events (as on tours), organisers confirming, the tour payments moved across, guests' payments, and the admin's Finance page with Money in and reports 2 and 3. *Built, December 2026 (migration 0032).*
+2. **AGA yearly fee:** the fee for each year, the halves due in January and July, and report 1.
+3. **Money out** and suppliers.
+4. **Bank statement import** and matching.
+5. **Bank reconciliation.**
+6. **Cash flow, GST** and the year-end statement.
+
+Several stages go live together, to save Netlify credits.

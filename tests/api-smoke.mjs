@@ -2008,6 +2008,100 @@ await step("An organiser deletes the tour, with its players", async () => {
   for (const [id, index] of tourIndexes) if ([orgId, adminId, memId].includes(id)) expect(await admin.patch("/members/" + id, { handicapIndex: index ?? "" }), 200);
 });
 
+console.log("\nMoney in: payments for events, and the Finance page");
+let finGame;
+await step("A member adds their payment for an event: it counts once an organiser confirms it", async () => {
+  const gid = expect(await org.post("/games", { playDate: nzDate(10), format: "stableford", priceGame: "25", priceCart: "30" }), 200).game.id;
+  expect(await mem.post(`/games/${gid}/me/payments`, { amount: "25" }), 400); // not playing yet
+  expect(await mem.put(`/games/${gid}/booking`, { answer: "yes", cart: true }), 200);
+  expect(await mem.post(`/games/${gid}/me/payments`, { amount: "55", particulars: "x".repeat(13) }), 400); // 12 characters at most
+  expect(await mem.post(`/games/${gid}/me/payments`, { amount: "55", paidOn: nzDate(1) }), 400); // not a day still to come
+  expect(await mem.post(`/games/${gid}/me/payments`, { amount: "55", paidOn: nzDate(-1), particulars: "MIKE", code: "GAME", reference: "TEST" }), 200);
+  let d = expect(await mem.get("/games/" + gid), 200);
+  assert.deepEqual([d.myPayments.totalCents, d.myPayments.paidCents, d.myPayments.checkingCents, d.mine.paid], [5500, 0, 5500, false]);
+  assert.deepEqual(d.myPayments.payments.map((x) => [x.amountCents, x.paidOn, x.particulars, x.code, x.reference, x.confirmed]), [[5500, nzDate(-1), "MIKE", "GAME", "TEST", false]]);
+  assert.equal(d.payments, undefined, "members don't see everyone's payments");
+  const pid = d.myPayments.payments[0].id;
+  assert.equal(expect(await org.get("/games/" + gid), 200).payments.toCheck, 1);
+  expect(await mem.post(`/games/${gid}/payments/${pid}/confirm`), FORBIDDEN);
+  expect(await org.post(`/games/${gameId}/payments/${pid}/confirm`), NOT_FOUND); // not that event's
+  expect(await org.post(`/games/${gid}/payments/${pid}/confirm`), 200);
+  d = expect(await mem.get("/games/" + gid), 200);
+  assert.deepEqual([d.myPayments.paidCents, d.myPayments.balanceCents, d.mine.paid], [5500, 0, true], "paid in full counts as paid");
+  assert.equal(expect(await mem.get("/games"), 200).games.find((x) => x.id === gid).mine.paid, true);
+  let o = expect(await org.get("/games/" + gid), 200);
+  const b = o.bookings.find((x) => x.memberId === memId);
+  assert.deepEqual([b.paid, b.paidTick, b.paidCents, o.totals.paidCents], [true, false, 5500, 5500]);
+  // A guest pays for themselves: an organiser records it
+  const gst = expect(await org.post(`/games/${gid}/guests`, { name: "Gail Guest" }), 200).guest.id;
+  expect(await mem.post(`/games/${gid}/payments`, { guestId: gst, amount: "25" }), FORBIDDEN);
+  expect(await org.post(`/games/${gid}/payments`, { guestId: gst, amount: "20", reference: "GAIL" }), 200);
+  o = expect(await org.get("/games/" + gid), 200);
+  assert.deepEqual([o.guests[0].paid, o.guests[0].paidCents, o.totals.owedCents, o.totals.paidCents], [false, 2000, 8000, 7500], "part paid");
+  finGame = gid;
+});
+await step("The Finance page is for the admin only: every payment in the financial year, and payments the admin enters", async () => {
+  expect(await org.get("/finance"), FORBIDDEN);
+  expect(await mem.get("/finance"), FORBIDDEN);
+  let d = expect(await admin.get("/finance"), 200);
+  assert.deepEqual([d.from.slice(5), d.to.slice(5), +d.to.slice(0, 4) - d.year], ["04-01", "03-31", 1], "1 April to 31 March");
+  const ev = d.receipts.filter((r) => r.items.some((i) => i.gameId === finGame));
+  assert.deepEqual(ev.map((r) => [r.payerName, r.amountCents, r.confirmed]).sort(), [["Gail Guest", 2000, true], ["Mike", 5500, true]]);
+  // A payment split across the yearly fee and shirts: the parts must add up to the payment
+  const body = { memberId: memId, amount: "120", paidOn: nzDate(0), particulars: "MIKE", code: "FEE", reference: "SHIRT" };
+  const parts = [{ kind: "fee", amount: "100" }, { kind: "shirts", amount: "20" }];
+  expect(await org.post("/finance/receipts", { ...body, items: parts }), FORBIDDEN);
+  expect(await admin.post("/finance/receipts", { ...body, items: [{ kind: "fee", amount: "100" }, { kind: "shirts", amount: "10" }] }), 400);
+  expect(await admin.post("/finance/receipts", { ...body, items: [] }), 400);
+  expect(await admin.post("/finance/receipts", { ...body, items: [{ kind: "food", amount: "120" }] }), 400);
+  expect(await admin.post("/finance/receipts", { ...body, items: [{ kind: "game", amount: "120" }] }), NOT_FOUND); // no event chosen
+  const rid = expect(await admin.post("/finance/receipts", { ...body, items: parts }), 200).id;
+  // Someone who isn't a member, by name
+  expect(await admin.post("/finance/receipts", { payerName: "", amount: "5", items: [{ kind: "other", amount: "5" }] }), 400);
+  const other = expect(await admin.post("/finance/receipts", { payerName: "A. Sponsor", amount: "500", items: [{ kind: "other", amount: "500" }] }), 200).id;
+  d = expect(await admin.get("/finance"), 200);
+  const kind = (k) => d.byKind.find((x) => x.kind === k).totalCents;
+  assert.deepEqual([kind("fee"), kind("shirts"), kind("other")], [10000, 2000, 50000]);
+  assert.deepEqual(d.receipts.find((r) => r.id === other), { id: other, paidOn: nzDate(0), memberId: null, payerName: "A. Sponsor", amountCents: 50000,
+    particulars: "", code: "", reference: "", note: "", confirmed: true, items: [{ kind: "other", gameId: null, guestId: null, tourId: null, amountCents: 50000, what: "" }] });
+  // The admin changes a payment: all of it for the yearly fee
+  expect(await admin.put("/finance/receipts/" + rid, { ...body, items: [{ kind: "fee", amount: "120" }] }), 200);
+  d = expect(await admin.get("/finance"), 200);
+  assert.deepEqual(d.receipts.find((r) => r.id === rid).items.map((i) => [i.kind, i.amountCents]), [["fee", 12000]]);
+  // A payment that also pays for other things isn't deleted from an event's screen: the admin does it on the Finance page
+  const split = expect(await admin.post("/finance/receipts", { memberId: memId, amount: "35", items: [{ kind: "game", gameId: finGame, amount: "25" }, { kind: "other", amount: "10" }] }), 200).id;
+  assert.ok(expect(await org.get("/games/" + finGame), 200).payments.list.find((x) => x.id === split).split);
+  expect(await org.del(`/games/${finGame}/payments/${split}`), 400);
+  for (const x of [split, other, rid]) expect(await admin.del("/finance/receipts/" + x), 200);
+  expect(await admin.del("/finance/receipts/" + other), NOT_FOUND);
+});
+await step("Reports: an event's payments and a tour's, for the admin", async () => {
+  expect(await org.get("/finance/reports/game/" + finGame), FORBIDDEN);
+  const d = expect(await admin.get("/finance/reports/game/" + finGame), 200);
+  assert.deepEqual(d.rows.map((r) => [r.name, r.guest, r.gameCents, r.cartCents, r.totalCents, r.paidCents, r.outstandingCents]),
+    [["Mike", false, 2500, 3000, 5500, 5500, 0], ["Gail Guest", true, 2500, 0, 2500, 2000, 500]]);
+  const tid = expect(await org.post("/tours", tourBody({ name: "Report Tour", maxPlayers: "" })), 200).tour.id;
+  expect(await mem.put(`/tours/${tid}/me`, { answer: "yes" }), 200);
+  expect(await org.post(`/tours/${tid}/players/${memId}/payments`, { amount: "300", particulars: "MIKE", code: "TOUR" }), 200);
+  const t = expect(await admin.get("/finance/reports/tour/" + tid), 200);
+  assert.deepEqual(t.rows.map((r) => [r.name, r.totalCents, r.paidCents, r.outstandingCents]), [["Mike", 85000, 30000, 55000]]);
+  const mine = expect(await mem.get("/tours/" + tid), 200).myPayments.payments[0];
+  assert.deepEqual([mine.particulars, mine.code, mine.confirmed], ["MIKE", "TOUR", true]);
+  expect(await org.del("/tours/" + tid), 200);
+});
+await step("The club's bank account shows where members pay", async () => {
+  expect(await admin.put("/finance/settings", { accountName: "AGA", accountNumber: "12345" }), 400);
+  expect(await org.put("/finance/settings", { accountName: "AGA", accountNumber: "12-3456-7890123-00" }), FORBIDDEN);
+  expect(await admin.put("/finance/settings", { accountName: "AGA", accountNumber: "12-3456-7890123-00" }), 200);
+  assert.deepEqual(expect(await mem.get("/games/" + finGame), 200).payTo, { name: "AGA", number: "12-3456-7890123-00" });
+  // Money received stays when its event goes: the payer's name is kept
+  expect(await delGame(finGame), 200);
+  const d = expect(await admin.get("/finance"), 200);
+  const left = d.receipts.filter((r) => r.payerName === "Gail Guest");
+  assert.deepEqual(left.map((r) => r.items[0].what), ["An event since deleted"]);
+
+});
+
 console.log("\nRemoving a member");
 await step("The admin removes a member, with their bookings", async () => {
   expect(await admin.del("/members/" + memId), 200);

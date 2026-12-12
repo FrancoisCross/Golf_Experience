@@ -65,6 +65,13 @@ h1 { font-size: 4.4rem; line-height: 0.85; margin: 18px 0 0; font-weight: 800; l
 .tabs a[aria-current="page"] { background: #FFFFFF; color: #13261C; }
 .tabs svg { flex: none; width: 20px; height: 20px; }
 .tabs .short { display: none; }
+.tabs a { white-space: nowrap; }
+/* The admin has seven tabs (Finance too): tighter, with Rounds for Previous rounds, so they fit on a computer */
+@media (min-width: 821px) {
+  .tabs.many a { padding: 6px 10px; gap: 6px; }
+  .tabs.many .long { display: none; }
+  .tabs.many .short { display: inline; }
+}
 @media (max-width: 820px) {
   body { padding-bottom: 84px; }
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; width: auto; max-width: none; margin: 0; border-radius: 0; justify-content: space-around;
@@ -444,7 +451,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 /* Tour payments: the players table, the form and the list of payments */
 .tpay td { vertical-align: middle; }
 .tpay tr.paid td { color: var(--muted); }
-.tpay .tp-note { display: block; font-size: 0.8rem; color: var(--muted); }
+.tp-note { display: block; font-size: 0.8rem; color: var(--muted); }
 .pay-back { color: var(--error); font-weight: 700; white-space: nowrap; }
 .payform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .paylist { margin-top: 10px; }
@@ -454,6 +461,25 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tocheck-box h3 { margin-top: 0; }
 .mypay { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .mypay h4 { margin: 0 0 8px; }
+/* Money in (migration 0032): where to pay, Particulars / Code / Reference, and the admin's Finance page */
+.payto { display: grid; gap: 2px; margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--green-soft, #E1EFE6); }
+.payto b { font-size: 1.1rem; letter-spacing: 0.02em; }
+.payto small { color: var(--muted); }
+.payform.refs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.payform.refs input { text-transform: uppercase; }
+.fintabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.finyear { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 14px; }
+.finyear b { text-align: center; }
+.finpick { display: grid; gap: 4px; font-weight: 600; }
+.finlist li { align-items: flex-start; }
+.finlist li.finedit { display: block; }
+@media (max-width: 560px) { .finlist li { grid-template-columns: minmax(0, 1fr); gap: 8px; } } /* a phone: the buttons go under the payment */
+.finform h4 { margin: 14px 0 6px; }
+.finlines { display: grid; gap: 8px; }
+.finline { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.finline label { display: grid; gap: 4px; font-weight: 600; }
+.finrep td, .finrep th { white-space: nowrap; }
+.finrep tr.sum td { border-top: 2px solid var(--line); }
 /* The teams board (organisers): Blue, Red and Not in a team, in the groups board's green; the phone app's .tboard, kept in step */
 .tboard { margin-bottom: 14px; padding: 14px; border-radius: 14px; background: var(--banner); color: #FFFFFF;
   background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0 30px, rgba(255, 255, 255, 0) 30px 60px); }
@@ -582,6 +608,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       <a href="#rounds" id="tab-rounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 7.5V12l3 2"/></svg><span class="long">Previous rounds</span><span class="short">Rounds</span></a>
       <a href="#leaderboard" id="tab-leaderboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/></svg><span>Leaderboard</span></a>
       <a href="#members" id="tab-members" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 15.3c1.7.7 2.9 2.2 3.5 4.7"/></svg><span>Members</span></a>
+      <a href="#finance" id="tab-finance" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg><span>Finance</span></a>
       <a href="#me" id="tab-me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>My details</span></a>
       <a href="scoring.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span>Play</span></a>
     </nav>
@@ -753,7 +780,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     view.onpointerdown = view.onpointermove = view.onpointerup = view.onpointercancel = null;
     view.innerHTML = html;
     restoreDrafts(drafts);
-    ["games", "rounds", "leaderboard", "members", "me"].forEach((t) => document.getElementById("tab-" + t).setAttribute("aria-current", t === tab ? "page" : "false"));
+    ["games", "rounds", "leaderboard", "members", "finance", "me"].forEach((t) => document.getElementById("tab-" + t).setAttribute("aria-current", t === tab ? "page" : "false"));
     if (!keepScroll) window.scrollTo(0, 0);
     keepScroll = false;
   }
@@ -844,6 +871,8 @@ fieldset.lock:disabled { opacity: 0.7; }
     const me = status.me;
     document.getElementById("tabs").hidden = !me;
     document.getElementById("tab-members").hidden = !me || me.role === "member";
+    document.getElementById("tab-finance").hidden = !me || me.role !== "admin"; // Finance is for the admin only
+    document.getElementById("tabs").classList.toggle("many", !!me && me.role === "admin");
     document.getElementById("who").textContent = me ? `Signed in as ${me.name}` + (me.role !== "member" ? `, ${ROLE_NAME[me.role].toLowerCase()}` : "") : "Members, events and bookings";
     const auth = document.getElementById("authBtn");
     auth.hidden = !!status.needsSetup;
@@ -938,6 +967,12 @@ fieldset.lock:disabled { opacity: 0.7; }
       if ((m = h.match(/^course=(\d+)$/))) return await showCourse(+m[1]);
       if (h === "newcourse") return await showCourseForm(null);
       if ((m = h.match(/^editcourse=(\d+)$/))) return await showCourseForm(+m[1]);
+      // Finance (the admin only): Money in for a financial year, the event and tour payment reports, the bank account
+      if ((m = h.match(/^finance(?:=(\d{4}))?$/))) return await showFinance(m[1] ? +m[1] : null);
+      if ((m = h.match(/^finevents(?:=(\d{4}))?$/))) return await showFinEvents(m[1] ? +m[1] : new Date().getFullYear(), null);
+      if ((m = h.match(/^finevent=(\d+)$/))) return await showFinEvents(null, +m[1]);
+      if ((m = h.match(/^fintours?(?:=(\d+))?$/))) return await showFinTours(m[1] ? +m[1] : null);
+      if (h === "finbank") return await showFinBank();
       if (h === "members") return await showMembers();
       if ((m = h.match(/^member=(\d+)$/))) return await showMember(+m[1]);
       if (h === "handicaps") return await showHandicaps();
@@ -1780,6 +1815,28 @@ fieldset.lock:disabled { opacity: 0.7; }
       ${status.emailEnabled ? "" : '<p class="hint">Email isn’t set up yet, so share the event in the WhatsApp group.</p>'}</section>`;
   }
 
+  // Under what a player owes: what their confirmed payments come to, and what's waiting to be checked
+  const paidNote = (r) => (r.paidCents || r.checkingCents ? `<small class="tp-note">${r.paidCents ? money(r.paidCents) + " paid" : ""}${r.paidCents && r.checkingCents ? ", " : ""}${r.checkingCents ? money(r.checkingCents) + " to check" : ""}</small>` : "");
+  // Organisers: the event's payments (Money in, migration 0032): To check first, each with Confirm and Delete, then the
+  // payments recorded, and Record a payment for a player or a guest (guests pay for themselves). Payments carry on after
+  // the round is closed. The tour's tourMoneyHtml() is the same.
+  function eventPayHtml(d) {
+    const p = d.payments;
+    if (!p || d.game.status === "cancelled") return "";
+    const toCheck = p.list.filter((x) => !x.confirmed), done = p.list.filter((x) => x.confirmed);
+    const check = toCheck.length ? `<div class="tocheck-box"><h3>To check (${toCheck.length})</h3><p class="hint" style="margin-top:0">Members added these themselves. Confirm each once you’ve seen it arrive; it counts from then. Delete one that never arrived.</p>` +
+      `<ul class="mlist tlist paylist">${toCheck.map((x) => payLine(x, true, true)).join("")}</ul></div>` : "";
+    const who = d.bookings.filter((r) => r.answer === "yes").map((r) => ["m" + r.memberId, r.name]).concat(d.guests.map((x) => ["g" + x.id, x.name + " (guest)"]));
+    const form = who.length ? `<h3 style="margin-top:16px">Record a payment</h3>
+      <form class="form" id="evPayForm" data-keep><div class="payform"><label>Player<select name="who"><option value="">Choose…</option>${who.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select></label>
+        <label>Amount (NZ$)<input name="amount" inputmode="decimal" placeholder="25" autocomplete="off"></label>
+        <label>Day paid<input name="paidOn" type="date" value="${esc(d.today)}"></label>
+        <label>Note<input name="note" maxlength="80" placeholder="Optional"></label></div>${refFields({}, { particulars: "Optional" })}${errP}
+      <div class="actions"><button type="submit" class="btn btn-primary">Record payment</button></div></form>` : "";
+    return `<section class="panel"><h3>Payments</h3>${check}
+      ${done.length ? `<h3 style="margin-top:12px">Payments received (${done.length})</h3><ul class="mlist tlist paylist">${done.map((x) => payLine(x, true)).join("")}</ul>` : '<p class="hint">No payments recorded yet.</p>'}
+      ${form}<p class="hint">Players pay into the club’s bank account and add their payment here, or you record it. Someone whose confirmed payments cover what they owe shows as paid.</p></section>`;
+  }
   function bookingsPanel(d) {
     const t = d.totals;
     // Playing, then the waiting list in order, then no answer, then not playing
@@ -1789,12 +1846,12 @@ fieldset.lock:disabled { opacity: 0.7; }
           <option value="yes"${r.answer === "yes" ? " selected" : ""}>Yes</option><option value="wait"${r.answer === "wait" ? " selected" : ""}>Waiting${r.waitingPlace ? ` (${r.waitingPlace})` : ""}</option>
           <option value="no"${r.answer === "no" ? " selected" : ""}>No</option></select></td>
         <td class="c"><input type="checkbox" data-cart="${r.memberId}"${r.cart ? " checked" : ""}${r.answer === "yes" || r.answer === "wait" ? "" : " disabled"} aria-label="Cart for ${esc(r.name)}"></td>
-        <td>${r.owesCents ? money(r.owesCents) : ""}</td>
-        <td class="c"><input type="checkbox" data-paid="${r.memberId}"${r.paid ? " checked" : ""}${r.answer === "yes" || r.paid ? "" : " disabled"} aria-label="${esc(r.name)} has paid"></td></tr>`;
+        <td>${r.owesCents ? money(r.owesCents) : ""}${paidNote(r)}</td>
+        <td class="c"><input type="checkbox" data-paid="${r.memberId}"${r.paid ? " checked" : ""}${(r.answer === "yes" || r.paidTick) && !(r.paid && !r.paidTick) ? "" : " disabled"} aria-label="${esc(r.name)} has paid"></td></tr>`;
     const guestRow = (x) => `<tr class="yes"><td>${esc(x.name)} <span class="pill">Guest</span></td><td>Guest</td>
         <td class="c"><input type="checkbox" data-gcart="${x.id}"${x.cart ? " checked" : ""} aria-label="Cart for ${esc(x.name)}"></td>
-        <td>${x.owesCents ? money(x.owesCents) : ""}</td>
-        <td class="c"><input type="checkbox" data-gpaid="${x.id}"${x.paid ? " checked" : ""} aria-label="${esc(x.name)} has paid"></td></tr>`;
+        <td>${x.owesCents ? money(x.owesCents) : ""}${paidNote(x)}</td>
+        <td class="c"><input type="checkbox" data-gpaid="${x.id}"${x.paid ? " checked" : ""}${x.paid && !x.paidTick ? " disabled" : ""} aria-label="${esc(x.name)} has paid"></td></tr>`;
     const members = d.bookings.slice().sort((a, b) => order(a) - order(b));
     const rows = members.filter((r) => r.answer === "yes").map(memberRow).join("") + d.guests.map(guestRow).join("") +
       members.filter((r) => r.answer !== "yes").map(memberRow).join("");
@@ -1804,7 +1861,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         <div><small>Owed</small><b>${money(t.owedCents)}</b></div><div><small>Still to collect</small><b>${money(t.owedCents - t.paidCents)}</b></div></div>
       <fieldset class="lock"${d.game.roundClosed ? " disabled" : ""}><div class="scroll"><table class="bk"><thead><tr><th>Player</th><th>Playing?</th><th class="c">Cart</th><th>Owes</th><th class="c">Paid</th></tr></thead><tbody>${rows}</tbody></table></div></fieldset>
       <p class="hint">${d.game.roundClosed ? "The round is closed, so answers, carts and payments can’t change until it’s made active again."
-        : "You can change anyone’s answer, even after bookings close."} Money is tracked here only: players pay you directly.</p></section>`;
+        : "You can change anyone’s answer, even after bookings close."} Paid is ticked by you, or by payments that cover what the player owes (see Payments below).</p></section>`;
   }
 
   // The waiting list, for organisers: in order, with a button to move each person into the game
@@ -2303,7 +2360,7 @@ fieldset.lock:disabled { opacity: 0.7; }
             <div class="actions"><button type="button" class="btn" data-ans="no">I can’t play now</button></div>`;
         }
       }
-      if (mine && mine.answer === "yes" && mine.owesCents) html += `<p class="owe">${mine.paid ? `Paid ${money(mine.owesCents)}. Thanks!` : `You owe ${money(mine.owesCents)}, paid to the organiser.`}</p>`;
+      if (mine && mine.answer === "yes" && mine.owesCents) html += `<p class="owe">${mine.paid ? `Paid ${money(mine.owesCents)}. Thanks!` : `You owe ${money(mine.owesCents)}. Your payments below says where to pay.`}</p>`;
       if (mine && mine.answer === "yes") {
         if (isPlaced(mine)) html += `<p class="owe">You’re in Match ${mine.matchNo} for ${teamSpan(mine.team)}.</p>`;
         if (mine.roundClosed) html += `<p class="owe">Your round is closed${mine.sentPoints === null ? "" : `, with ${mine.sentPoints} Stableford points sent`}. Only an organiser can reopen it, or change your answer.</p>`;
@@ -2315,17 +2372,33 @@ fieldset.lock:disabled { opacity: 0.7; }
           (d.bookings ? '<button type="button" class="btn" data-act="tolineup">Set up the groups</button>' : "") + `</div><p class="hint">${esc(startText(g))}</p>`;
       }
       html += "</section>";
+      // Your payments for this event (Money in, migration 0032), with Add a payment you've made
+      if (d.myPayments) html += payPanelHtml(d, d.myPayments, "GAME", g.playDate, !!(mine && mine.answer === "yes"));
     }
     if (canEnter || d.results.length) html += resultsPanel(d, canEnter);
     // A previous round's scorecards, filled in once they're loaded (loadCards)
     if (g.roundClosed && g.status !== "cancelled") html += '<section class="panel scards" id="cards"><h3>Scorecards</h3><p class="hint">Loading the cards…</p></section>';
     // Organisers: the line-up to change, or once the round is closed the groups as they played
     const played = () => (matchesOf(d.going).length ? groupsBoard(g, d.going, mine) : `<section class="panel"><h3>Who played (${d.going.length})</h3>${lineupForMembers(d.going)}</section>`);
-    if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + (g.roundClosed ? played() : lineupPanel(d)) + bookingsPanel(d);
+    if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + (g.roundClosed ? played() : lineupPanel(d)) + bookingsPanel(d) + eventPayHtml(d);
     else if (g.status !== "cancelled" && matchesOf(d.going).length) html += groupsBoard(g, d.going, mine) + (d.waiting.length ? `<section class="panel">${waitingForMembers(d.waiting)}</section>` : "");
     else html += `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>`;
     render(html, tab);
+    wireMyMoney();
     if (document.getElementById("cards")) loadCards(id, d);
+    // A member adds a payment they've made; organisers record one for a player (Money in, migration 0032)
+    if (document.getElementById("myPayForm")) wire("myPayForm", async (v) => {
+      if (!v.amount) throw new Error("Enter the amount you paid, for example 25 or 25.50.");
+      await api("POST", `/games/${id}/me/payments`, v);
+      flash(`Thanks, ${money(Math.round(parseFloat(v.amount.replace(/[^\d.]/g, "")) * 100))} added.${isOrg() ? "" : " An organiser will check it has arrived; it counts once they’ve confirmed it."}`); refresh();
+    });
+    if (document.getElementById("evPayForm")) wire("evPayForm", async (v) => {
+      if (!v.who) throw new Error("Choose who paid first.");
+      if (!v.amount) throw new Error("Enter the amount paid, for example 25 or 25.50.");
+      const { who, ...rest } = v, body = { ...rest, [who[0] === "g" ? "guestId" : "memberId"]: +who.slice(1) };
+      await api("POST", `/games/${id}/payments`, body);
+      flash("Payment recorded."); refresh();
+    });
     (d.knockoutAway || []).forEach((x, i) => {
       if (document.getElementById("koAway" + i)) wire("koAway" + i, async (v) => {
         const r = await api("POST", `/games/${id}/knockout-replace`, { match: x.match, out: x.memberId, in: +v.in });
@@ -2364,6 +2437,12 @@ fieldset.lock:disabled { opacity: 0.7; }
     view.onclick = (e) => {
       const ans = e.target.closest("[data-ans]");
       if (ans) return answerGame({ ...g, mine }, d.today, ans.dataset.ans);
+      // Payments: organisers confirm one once they've seen it arrive; organisers delete any, members their own still to check
+      const pok = e.target.closest("[data-tpok]");
+      if (pok) return act(() => api("POST", `/games/${id}/payments/${pok.dataset.tpok}/confirm`), "Payment confirmed.");
+      const pdel = e.target.closest("[data-tpdel]");
+      if (pdel) return ask(d.bookings ? "Delete this payment? Only if it was recorded by mistake or never arrived." : "Delete your payment? Do this if you added it by mistake.", "Delete the payment",
+        () => act(() => api("DELETE", `/games/${id}/payments/${pdel.dataset.tpdel}`), "Payment deleted."));
       const mi = e.target.closest("[data-movein]");
       if (mi) return act(() => api("PUT", `/games/${id}/bookings/${mi.dataset.movein}`, { answer: "yes" }), `${mi.dataset.name} is now playing. Let them know.`);
       const sw = e.target.closest("[data-swap]");
@@ -2712,27 +2791,45 @@ fieldset.lock:disabled { opacity: 0.7; }
   // A payment a member added waits for an organiser to check it (confirmed false, migration 0031): marked To check, and
   // organisers get Confirm. del: a Delete button; ok: a Confirm button.
   const payLine = (x, del, ok) => `<li${x.confirmed === false ? ' class="tocheck"' : ""}><div><b>${money(x.amountCents)}</b>${x.confirmed === false ? ' <span class="pill ask">To check</span>' : ""}` +
-    `<small>${esc(longDate(x.paidOn))}${x.name ? " · " + esc(x.name) : ""}${x.note ? " · " + esc(x.note) : ""}</small></div>` +
+    `<small>${esc(longDate(x.paidOn))}${x.name ? " · " + esc(x.name) : ""}${refsText(x) ? " · " + esc(refsText(x)) : ""}${x.note ? " · " + esc(x.note) : ""}${x.split ? " · part of a larger payment" : ""}</small></div>` +
     (ok || del ? '<div class="actions">' + (ok ? `<button type="button" class="btn small btn-primary" data-tpok="${x.id}">Confirm</button>` : "") +
-      (del ? `<button type="button" class="btn small danger" data-tpdel="${x.id}">Delete</button>` : "") + "</div>" : "") + "</li>";
+      (del && !x.split ? `<button type="button" class="btn small danger" data-tpdel="${x.id}">Delete</button>` : "") + "</div>" : "") + "</li>";
   // Your payments, with Add a payment (December 2026, the owner asked): the member's own wait for an organiser to check
   // them before they count. The app's tourMyMoney(), kept in step.
   function tourMyMoneyHtml(d) {
     const a = d.myPayments;
     if (!a || !((d.mine && d.mine.answer !== "no") || a.payments.length)) return "";
-    const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}. Pay the organisers, then add your payment below.`
+    return payPanelHtml(d, a, "TOUR", d.tour.startDate, !!d.mine);
+  }
+  // Your payments on an event or a tour (Money in, migration 0032): Total, Total payments and Balance outstanding, your
+  // payments (the ones you added waiting for an organiser to check them, with Delete), where to pay with the
+  // Particulars, Code and Reference to use, and Add a payment you've made (filled in with those, to change if you used
+  // others). The app's payPanel(), kept in step.
+  const bankWord = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  const refDate = (d) => { const dt = dateOf(d); return bankWord(String(dt.getDate()).padStart(2, "0") + dt.toLocaleDateString("en-NZ", { month: "short" }) + String(dt.getFullYear()).slice(2)); };
+  // The references members are asked to use: their surname, GAME or TOUR, and the day (14MAR26)
+  const suggestRefs = (code, date) => ({ particulars: bankWord(String(status.me.name || "").trim().split(/\s+/).pop()), code, reference: refDate(date) });
+  const refsText = (x) => [x.particulars, x.code, x.reference].filter(Boolean).join(" · ");
+  const refFields = (v, ph) => `<div class="payform refs">${[["particulars", "Particulars"], ["code", "Code"], ["reference", "Reference"]].map(([k, l]) =>
+    `<label>${l}<input name="${k}" maxlength="12" value="${esc(v[k] || "")}" placeholder="${esc((ph || {})[k] || "")}" autocomplete="off" autocapitalize="characters"></label>`).join("")}</div>`;
+  function payPanelHtml(d, a, code, date, canAdd) {
+    const said = a.balanceCents > 0 ? `Still to pay: ${money(a.balanceCents)}.`
       : a.balanceCents < 0 ? `You’ve paid ${money(-a.balanceCents)} more than your total, so it’s owed back to you.` : a.totalCents ? "Paid in full. Thanks!" : "";
     const checking = a.checkingCents ? `<p class="hint">${money(a.checkingCents)} is waiting for an organiser to check it. It counts once they’ve confirmed it.</p>` : "";
-    const form = d.mine ? `<form class="form mypay" id="myPayForm" data-keep><h4>Add a payment you’ve made</h4>
+    const s = suggestRefs(code, date), refs = `Particulars <b>${esc(s.particulars)}</b>, Code <b>${esc(s.code)}</b>, Reference <b>${esc(s.reference)}</b>`;
+    const where = a.balanceCents > 0 ? (d.payTo ? `<div class="payto"><small>Pay into</small><b>${esc(d.payTo.name ? d.payTo.name + " " : "")}${esc(d.payTo.number)}</b><small>with ${refs}</small></div>`
+      : `<p class="hint">At your bank, use ${refs}, so the payment can be matched to you.</p>`) : "";
+    const form = canAdd ? `<form class="form mypay" id="myPayForm" data-keep><h4>Add a payment you’ve made</h4>
       <div class="payform"><label>Amount (NZ$)<input name="amount" inputmode="decimal" placeholder="${a.balanceCents > 0 ? centsText(a.balanceCents) : "250"}" autocomplete="off"></label>
-        <label>Day paid<input name="paidOn" type="date" value="${esc(d.today)}" max="${esc(d.today)}"></label>
-        <label>Note<input name="note" maxlength="80" placeholder="Optional, e.g. Bank transfer"></label></div>
+        <label>Day paid<input name="paidOn" type="date" value="${esc(d.today)}" max="${esc(d.today)}"></label></div>
+      ${refFields(s)}
+      <label>Note<input name="note" maxlength="80" placeholder="Optional"></label>${errP}
       <div class="actions"><button type="submit" class="btn btn-primary">Add payment</button></div>
-      <p class="hint">An organiser checks that it has arrived before it counts.</p></form>` : "";
+      <p class="hint">Particulars, Code and Reference as you typed them at your bank. An organiser checks that the payment has arrived before it counts.</p></form>` : "";
     // Folded away until the member opens it (the owner's choice, December 2026); it stays open or shut as they left it
     // when the page is drawn again (myMoneyOpen, kept by wireMyMoney())
     return `<details class="panel fold" id="myMoney"${myMoneyOpen ? " open" : ""}><summary><h3>Your payments</h3>${FOLD_BTN}</summary>${moneyFacts(a)}
-      ${a.payments.length ? `<ul class="mlist tlist paylist">${a.payments.map((x) => payLine(x, x.confirmed === false)).join("")}</ul>` : ""}${said ? `<p class="owe">${esc(said)}</p>` : ""}${checking}${form}</details>`;
+      ${a.payments.length ? `<ul class="mlist tlist paylist">${a.payments.map((x) => payLine(x, x.confirmed === false)).join("")}</ul>` : ""}${said ? `<p class="owe">${esc(said)}</p>` : ""}${checking}${where}${form}</details>`;
   }
   let myMoneyOpen = false;
   const FOLD_BTN = '<span class="fold-btn"><span class="show">Show</span><span class="hide">Hide</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
@@ -2755,11 +2852,11 @@ fieldset.lock:disabled { opacity: 0.7; }
       <form class="form" id="payForm" data-keep><div class="payform"><label>Player<select name="who"><option value="">Choose…</option>${who.map((x) => `<option value="${x.memberId}">${esc(x.name)}</option>`).join("")}</select></label>
         <label>Amount (NZ$)<input name="amount" inputmode="decimal" placeholder="250" autocomplete="off"></label>
         <label>Day paid<input name="paidOn" type="date" value="${esc(d.today)}"></label>
-        <label>Note<input name="note" maxlength="80" placeholder="Optional, e.g. Bank transfer"></label></div>
+        <label>Note<input name="note" maxlength="80" placeholder="Optional, e.g. Bank transfer"></label></div>${refFields({}, { particulars: "Optional" })}
       <div class="actions"><button type="submit" class="btn btn-primary">Record payment</button></div></form>` : "";
     return `<section class="panel"><h3>Payments</h3>${check}${moneyFacts(p)}${table}${form}
       ${done.length ? `<h3 style="margin-top:16px">Payments recorded (${done.length})</h3><ul class="mlist tlist paylist">${done.map((x) => payLine(x, true)).join("")}</ul>` : ""}
-      <p class="hint">Players pay the organisers directly. Record each payment here, or confirm the ones members add themselves. Members see only their own.</p></section>`;
+      <p class="hint">Players pay into the club’s bank account. Record each payment here, or confirm the ones members add themselves. Members see only their own.</p></section>`;
   }
   // Organisers: the teams board, Blue, Red and Not in a team. Drag a player by ⠿ to another team (a mouse or a finger),
   // or click a player and then a team. The phone app's tourBoard() and wireTourBoard() are the same: keep in step.
@@ -2929,7 +3026,8 @@ fieldset.lock:disabled { opacity: 0.7; }
         const f = e.target, amount = f.elements.amount.value.trim();
         if (!amount) return flash("Enter the amount you paid, for example 250 or 250.50.", "err"), refresh();
         return act(async () => {
-          const r = await api("POST", `/tours/${t.id}/me/payments`, { amount, paidOn: f.elements.paidOn.value, note: f.elements.note.value });
+          const r = await api("POST", `/tours/${t.id}/me/payments`, { amount, paidOn: f.elements.paidOn.value, note: f.elements.note.value,
+            particulars: f.elements.particulars.value, code: f.elements.code.value, reference: f.elements.reference.value });
           f.dataset.sent = "1";
           const last = r.myPayments.payments.reduce((m, x) => (x.id > m.id ? x : m), { id: 0 });
           flash(last.confirmed ? `${money(last.amountCents)} added.` : `Thanks, ${money(last.amountCents)} added. An organiser will check it has arrived; it counts once they’ve confirmed it.`);
@@ -2941,7 +3039,8 @@ fieldset.lock:disabled { opacity: 0.7; }
       if (!mid) return flash("Choose who paid first.", "err"), refresh();
       if (!amount) return flash("Enter the amount paid, for example 250 or 250.50.", "err"), refresh();
       act(async () => {
-        const r = await api("POST", `/tours/${t.id}/players/${mid}/payments`, { amount, paidOn: f.elements.paidOn.value, note: f.elements.note.value });
+        const r = await api("POST", `/tours/${t.id}/players/${mid}/payments`, { amount, paidOn: f.elements.paidOn.value, note: f.elements.note.value,
+          particulars: f.elements.particulars.value, code: f.elements.code.value, reference: f.elements.reference.value });
         f.dataset.sent = "1";
         const a = r.payments.players.find((x) => x.memberId === mid), paid = r.payments.players.flatMap((x) => x.payments).reduce((m, x) => (x.id > m.id ? x : m), { id: 0 });
         flash(`${money(paid.amountCents)} from ${nameOf(mid)} recorded.` + (a ? (a.balanceCents > 0 ? ` Still to pay: ${money(a.balanceCents)}.` : a.balanceCents < 0 ? ` ${money(-a.balanceCents)} is owed back to them.` : " They’ve paid in full.") : ""));
@@ -2958,6 +3057,198 @@ fieldset.lock:disabled { opacity: 0.7; }
       setPlayer(mid, { [f]: v }, msg);
     };
   }
+  /* ---------- Finance (the admin only): Money in, reports and the club's bank account (migration 0032) ---------- */
+  // What a payment is for: the server's PAY_KINDS, kept in step
+  const PAY_KIND_NAME = { game: "Monthly Game", tour: "Tour", fee: "AGA Yearly Fee", shirts: "Shirts", handicap: "AGA Handicap", other: "Other" };
+  // The financial year runs from 1 April: 2026 is 1 April 2026 to 31 March 2027, shown as 2026/27
+  const fyName = (y) => `${y}/${String(y + 1).slice(2)}`;
+  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
+    .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
+  const finHead = (cur) => `<div class="head-row"><h2 class="section-h">Finance</h2></div>${finTabs(cur)}`;
+  // A CSV file to download (opens in Excel), for the treasurer or the club's accountant
+  function csvLink(file, head, rows) {
+    const q = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    const text = [head, ...rows].map((r) => r.map(q).join(",")).join("\r\n");
+    return `<a class="btn small" download="${esc(file)}" href="data:text/csv;charset=utf-8,${encodeURIComponent("﻿" + text)}">Download CSV</a>`;
+  }
+  const csvMoney = (c) => (c / 100).toFixed(2);
+  const itemsText = (r) => r.items.map((i) => PAY_KIND_NAME[i.kind] + (i.what ? ": " + i.what : "") + (r.items.length > 1 ? " " + money(i.amountCents) : "")).join("; ");
+
+  // Money in: every payment received in a financial year, newest first, with the totals by type. Add money in, Edit and
+  // Delete; Confirm for one a member added. A payment is split across what it pays for (Add another part).
+  let finEdit = null; // the payment being changed (its id), "new" for Add money in, or null
+  async function showFinance(year) {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/finance" + (year ? "?year=" + year : ""));
+    const y = d.year;
+    const facts = d.byKind.filter((k) => k.totalCents).map((k) => [k.name, money(k.totalCents)]).concat([["Total received", money(d.totalCents)]]);
+    const row = (r) => finEdit === r.id ? `<li class="finedit">${finForm(d, r)}</li>`
+      : `<li${r.confirmed ? "" : ' class="tocheck"'}><div><b>${money(r.amountCents)}</b> ${esc(r.payerName)}${r.confirmed ? "" : ' <span class="pill ask">To check</span>'}
+        <small>${esc(longDate(r.paidOn))} · ${esc(itemsText(r))}${refsText(r) ? " · " + esc(refsText(r)) : ""}${r.note ? " · " + esc(r.note) : ""}</small></div>
+        <div class="actions">${r.confirmed ? "" : `<button type="button" class="btn small btn-primary" data-fok="${r.id}">Confirm</button>`}
+          <button type="button" class="btn small" data-fedit="${r.id}">Edit</button><button type="button" class="btn small danger" data-fdel="${r.id}">Delete</button></div></li>`;
+    render(`${finHead("in")}
+      <div class="finyear"><a class="btn small" href="#finance=${y - 1}">‹ ${fyName(y - 1)}</a><b>${fyName(y)} financial year</b><a class="btn small" href="#finance=${y + 1}">${fyName(y + 1)} ›</a></div>
+      <section class="panel"><h3>Money in</h3><p class="hint" style="margin-top:0">Confirmed payments received from ${esc(longDate(d.from))} to ${esc(longDate(d.to))}.${d.toCheck ? ` ${plural(d.toCheck, "payment")} still to check.` : ""}</p>
+        <div class="facts">${facts.map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join("")}</div>
+        ${finEdit === "new" ? finForm(d, null) : '<div class="actions"><button type="button" class="btn btn-primary" data-fnew="1">Add money in</button></div>'}</section>
+      <section class="panel"><h3>Payments received (${d.receipts.length})</h3>
+        ${d.receipts.length ? `<ul class="mlist tlist paylist finlist">${d.receipts.map(row).join("")}</ul>` : '<p class="empty">No payments in this financial year yet.</p>'}
+        ${d.receipts.length ? csvLink(`AGA money in ${fyName(y).replace("/", "-")}.csv`, ["Date", "Payer", "Amount", "For", "Particulars", "Code", "Reference", "Note", "Status"],
+          d.receipts.slice().reverse().map((r) => [r.paidOn, r.payerName, csvMoney(r.amountCents), itemsText(r), r.particulars, r.code, r.reference, r.note, r.confirmed ? "Confirmed" : "To check"])) : ""}</section>`, "finance");
+    const form = document.getElementById("finForm");
+    if (form) wireFinForm(form, d, y);
+    view.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.fnew) { finEdit = "new"; return refresh(); }
+      if (b.dataset.fedit) { finEdit = +b.dataset.fedit; return refresh(); }
+      if (b.dataset.fcancel) { finEdit = null; return refresh(); }
+      if (b.dataset.fok) return act(() => api("POST", `/finance/receipts/${b.dataset.fok}/confirm`), "Payment confirmed.");
+      if (b.dataset.fdel) {
+        const r = d.receipts.find((x) => x.id === +b.dataset.fdel);
+        return ask(`Delete ${money(r.amountCents)} from ${r.payerName}, received ${longDate(r.paidOn)}? Only if it was entered by mistake or never arrived.`, "Delete the payment",
+          () => act(() => api("DELETE", "/finance/receipts/" + r.id), "Payment deleted."));
+      }
+    };
+  }
+  // The Add money in / Edit form: who paid (a member, or someone else by name), the day, amount, Particulars, Code and
+  // Reference, a note, and what it's for, a line a part (type, and the event or tour), adding up to the amount
+  function finLine(d, i, x) {
+    const kind = x.kind || "other";
+    const gameOpts = d.games.slice();
+    if (x.gameId && !gameOpts.some((g) => g.id === x.gameId)) gameOpts.unshift({ id: x.gameId, name: x.what || "Event", playDate: "" });
+    const tourOpts = d.tours.slice();
+    return `<div class="finline" data-line="${i}">
+      <label>For<select data-fk>${Object.entries(PAY_KIND_NAME).map(([k, l]) => `<option value="${k}"${k === kind ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <label${kind === "game" ? "" : " hidden"} data-for="game">Event<select data-fg><option value="">Choose…</option>${gameOpts.map((g) =>
+        `<option value="${g.id}"${g.id === x.gameId ? " selected" : ""}>${esc((g.playDate ? shortDay(g.playDate) + " · " : "") + (g.name || "Event"))}${g.status === "cancelled" ? " (cancelled)" : ""}</option>`).join("")}</select></label>
+      <label${kind === "tour" ? "" : " hidden"} data-for="tour">Tour<select data-ft><option value="">Choose…</option>${tourOpts.map((t) =>
+        `<option value="${t.id}"${t.id === x.tourId ? " selected" : ""}>${esc(t.name)} (${esc(t.startDate.slice(0, 4))})</option>`).join("")}</select></label>
+      <label>Amount (NZ$)<input data-fa inputmode="decimal" autocomplete="off" value="${x.amountCents ? esc(centsText(x.amountCents)) : ""}" placeholder="All of it"></label>
+      <input type="hidden" data-fguest value="${x.guestId || ""}">
+      <button type="button" class="btn small" data-frm="${i}" aria-label="Remove this part">Remove</button></div>`;
+  }
+  const shortDay = (dt) => dateOf(dt).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" });
+  function finForm(d, r) {
+    const v = r || { paidOn: d.today, memberId: null, payerName: "", amountCents: 0, particulars: "", code: "", reference: "", note: "", items: [{ kind: "fee" }] };
+    const payer = r ? (r.memberId ? "m" + r.memberId : "other") : "";
+    return `<form class="form finform" id="finForm"><h4>${r ? "Change the payment" : "Add money in"}</h4>
+      <div class="row2"><label>Paid by<select name="payer"><option value="">Choose…</option>${d.members.map((m) => `<option value="m${m.id}"${payer === "m" + m.id ? " selected" : ""}>${esc(m.name)}</option>`).join("")}
+          <option value="other"${payer === "other" ? " selected" : ""}>Someone else (type the name)</option></select></label>
+        <label data-payername${payer === "other" ? "" : " hidden"}>Payer’s name<input name="payerName" maxlength="80" value="${esc(payer === "other" ? v.payerName : "")}" autocomplete="off"></label></div>
+      <div class="payform"><label>Amount (NZ$)<input name="amount" inputmode="decimal" value="${v.amountCents ? esc(centsText(v.amountCents)) : ""}" autocomplete="off"></label>
+        <label>Day received<input name="paidOn" type="date" value="${esc(v.paidOn)}"></label>
+        <label>Note<input name="note" maxlength="80" value="${esc(v.note)}" placeholder="Optional"></label></div>
+      ${refFields(v)}
+      <h4>What it’s for</h4><div class="finlines" id="finLines">${v.items.map((x, i) => finLine(d, i, x)).join("")}</div>
+      <div class="actions"><button type="button" class="btn small" data-fadd="1">Add another part</button></div>
+      <p class="hint">Split a payment that pays for several things into parts. With one part, it’s all of the amount.</p>${errP}
+      <div class="actions"><button type="submit" class="btn btn-primary">${r ? "Save" : "Add payment"}</button><button type="button" class="btn" data-fcancel="1">Cancel</button></div></form>`;
+  }
+  function wireFinForm(form, d, y) {
+    const lines = form.querySelector("#finLines");
+    let next = lines.children.length;
+    form.addEventListener("change", (e) => {
+      if (e.target.name === "payer") form.querySelector("[data-payername]").hidden = e.target.value !== "other";
+      if (e.target.matches("[data-fk]")) {
+        const line = e.target.closest(".finline");
+        line.querySelector('[data-for="game"]').hidden = e.target.value !== "game";
+        line.querySelector('[data-for="tour"]').hidden = e.target.value !== "tour";
+      }
+    });
+    form.addEventListener("click", (e) => {
+      if (e.target.closest("[data-fadd]")) lines.insertAdjacentHTML("beforeend", finLine(d, next++, { kind: "other" }));
+      const rm = e.target.closest("[data-frm]");
+      if (rm && lines.children.length > 1) rm.closest(".finline").remove();
+    });
+    wire("finForm", async (v) => {
+      if (!v.payer) throw new Error("Choose who paid, or Someone else.");
+      if (!v.amount) throw new Error("Enter the amount received, for example 120 or 120.50.");
+      const parts = [...lines.querySelectorAll(".finline")];
+      const items = parts.map((el) => {
+        const kind = el.querySelector("[data-fk]").value, amount = el.querySelector("[data-fa]").value.trim();
+        return { kind, amount: amount || (parts.length === 1 ? v.amount : ""), gameId: kind === "game" ? +el.querySelector("[data-fg]").value || null : null,
+          tourId: kind === "tour" ? +el.querySelector("[data-ft]").value || null : null, guestId: kind === "game" ? +el.querySelector("[data-fguest]").value || null : null };
+      });
+      if (items.some((i) => i.kind === "game" && !i.gameId)) throw new Error("Choose the event each Monthly Game part is for.");
+      if (items.some((i) => i.kind === "tour" && !i.tourId)) throw new Error("Choose the tour each Tour part is for.");
+      if (items.some((i) => !i.amount)) throw new Error("Enter the amount of each part.");
+      const body = { amount: v.amount, paidOn: v.paidOn, note: v.note, particulars: v.particulars, code: v.code, reference: v.reference, items,
+        ...(v.payer === "other" ? { payerName: v.payerName } : { memberId: +v.payer.slice(1) }) };
+      if (finEdit === "new") await api("POST", "/finance/receipts", body);
+      else await api("PUT", "/finance/receipts/" + finEdit, body);
+      flash(finEdit === "new" ? "Payment added." : "Payment saved.");
+      finEdit = null;
+      // A payment dated in another financial year is shown in that year
+      const fy = +v.paidOn.slice(5, 7) >= 4 ? +v.paidOn.slice(0, 4) : +v.paidOn.slice(0, 4) - 1;
+      if (fy !== y) go("finance=" + fy); else refresh();
+    });
+  }
+
+  // Event payments: everyone who accepted an event (members who said Yes, and guests), in two lists, Payments received
+  // and Outstanding payments: Name, Game Name, Game Cost, Cart Cost, Total, Amount Paid, Total Outstanding.
+  // #finevents=YYYY chooses an event of that year; #finevent=ID shows its report.
+  async function showFinEvents(year, id) {
+    if (!isAdmin()) return go("games");
+    let rep = null;
+    if (id) { rep = await api("GET", "/finance/reports/game/" + id); year = +rep.game.playDate.slice(0, 4); }
+    const { games } = await api("GET", "/games?year=" + year);
+    const pick = `<div class="finyear"><a class="btn small" href="#finevents=${year - 1}">‹ ${year - 1}</a><b>${year}</b><a class="btn small" href="#finevents=${year + 1}">${year + 1} ›</a></div>
+      <label class="finpick">Event<select id="finGame"><option value="">Choose an event…</option>${games.slice().reverse().map((g) =>
+        `<option value="${g.id}"${g.id === id ? " selected" : ""}>${esc(shortDay(g.playDate) + " · " + (g.name || g.course))}${g.status === "cancelled" ? " (cancelled)" : ""}</option>`).join("")}</select></label>`;
+    let body = "";
+    if (rep) {
+      const g = rep.game, gname = g.name || `${g.course} ${shortDay(g.playDate)}`;
+      const head = ["Name", "Game Name", "Game Cost", "Cart Cost", "Total", "Amount Paid", "Total Outstanding"];
+      const cells = (r) => [r.name + (r.guest ? " (guest)" : ""), gname, money(r.gameCents), money(r.cartCents), money(r.totalCents), money(r.paidCents), money(r.outstandingCents)];
+      const table = (list, file) => list.length ? `<div class="scroll"><table class="lb finrep"><thead><tr>${head.map((h, i) => `<th${i > 1 ? ' class="n"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>` +
+        list.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.guest ? ' <span class="pill">Guest</span>' : ""}${r.checkingCents ? `<small class="tp-note">${money(r.checkingCents)} to check</small>` : ""}${r.paidTick && r.paidCents < r.totalCents ? '<small class="tp-note">Ticked as paid by an organiser</small>' : ""}</td>` +
+          cells(r).slice(1).map((c, i) => `<td${i ? ' class="n"' : ""}>${esc(c)}</td>`).join("") + "</tr>").join("") +
+        `<tr class="sum"><td><b>Total</b></td><td></td>${["gameCents", "cartCents", "totalCents", "paidCents", "outstandingCents"].map((k) => `<td class="n"><b>${money(list.reduce((a, r) => a + r[k], 0))}</b></td>`).join("")}</tr></tbody></table></div>` +
+        csvLink(file, head, list.map((r) => [r.name + (r.guest ? " (guest)" : ""), gname, csvMoney(r.gameCents), csvMoney(r.cartCents), csvMoney(r.totalCents), csvMoney(r.paidCents), csvMoney(r.outstandingCents)]))
+        : '<p class="empty">Nobody.</p>';
+      const got = rep.rows.filter((r) => r.paidCents > 0), owing = rep.rows.filter((r) => r.outstandingCents > 0);
+      body = `<section class="panel"><h3>${esc(gname)}</h3><p class="hint" style="margin-top:0">${esc(longDate(g.playDate))}. Only players who accepted the event: members who said Yes, and guests. Amount Paid counts confirmed payments.
+          <a href="#game=${g.id}">The event ›</a></p></section>
+        <section class="panel"><h3>Payments received (${got.length})</h3>${table(got, `AGA payments received ${g.playDate}.csv`)}</section>
+        <section class="panel"><h3>Outstanding payments (${owing.length})</h3>${table(owing, `AGA outstanding payments ${g.playDate}.csv`)}</section>`;
+    }
+    render(`${finHead("event")}<section class="panel">${pick}</section>${body}`, "finance");
+    document.getElementById("finGame").onchange = (e) => { if (e.target.value) go("finevent=" + e.target.value); };
+  }
+  // Tour payments: Name, Total, Amount Paid, Total Outstanding, for everyone joining (and anyone else with a payment)
+  async function showFinTours(id) {
+    if (!isAdmin()) return go("games");
+    const [{ tours }, rep] = await Promise.all([api("GET", "/tours"), id ? api("GET", "/finance/reports/tour/" + id) : null]);
+    let body = "";
+    if (rep) {
+      const t = rep.tour, head = ["Name", "Total", "Amount Paid", "Total Outstanding"];
+      const rows = rep.rows;
+      body = `<section class="panel"><h3>${esc(t.name)}</h3><p class="hint" style="margin-top:0">${esc(tourWhen(t))}. Each player’s total is the tour’s cost while they’re joining. Amount Paid counts confirmed payments. <a href="#tour=${t.id}">The tour ›</a></p>
+        ${rows.length ? `<div class="scroll"><table class="lb finrep"><thead><tr>${head.map((h, i) => `<th${i ? ' class="n"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>` +
+          rows.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.answer === "yes" ? "" : `<small class="tp-note">${r.answer === "wait" ? "Waiting list" : r.answer === "maybe" ? "Maybe" : "Not joining"}</small>`}${r.checkingCents ? `<small class="tp-note">${money(r.checkingCents)} to check</small>` : ""}${r.owedBackCents ? `<small class="tp-note">${money(r.owedBackCents)} owed back</small>` : ""}</td>` +
+            `<td class="n">${money(r.totalCents)}</td><td class="n">${money(r.paidCents)}</td><td class="n">${money(r.outstandingCents)}</td></tr>`).join("") +
+          `<tr class="sum"><td><b>Total</b></td>${["totalCents", "paidCents", "outstandingCents"].map((k) => `<td class="n"><b>${money(rows.reduce((a, r) => a + r[k], 0))}</b></td>`).join("")}</tr></tbody></table></div>` +
+          csvLink(`AGA tour payments ${t.startDate.slice(0, 4)}.csv`, head, rows.map((r) => [r.name, csvMoney(r.totalCents), csvMoney(r.paidCents), csvMoney(r.outstandingCents)]))
+          : '<p class="empty">Nobody is joining yet.</p>'}</section>`;
+    }
+    render(`${finHead("tour")}<section class="panel"><label class="finpick">Tour<select id="finTour"><option value="">Choose a tour…</option>${tours.map((t) =>
+      `<option value="${t.id}"${t.id === id ? " selected" : ""}>${esc(t.name)} (${esc(tourWhen(t))})</option>`).join("")}</select></label></section>${body}`, "finance");
+    document.getElementById("finTour").onchange = (e) => { if (e.target.value) go("fintour=" + e.target.value); };
+  }
+  // The club's bank account, shown to members on events and tours so they know where to pay
+  async function showFinBank() {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/finance");
+    render(`${finHead("bank")}<section class="panel"><h3>The club’s bank account</h3>
+      <p class="hint" style="margin-top:0">Members see this on events and tours, with the Particulars, Code and Reference to use, so their payments can be matched to them.</p>
+      <form class="form" id="finBankForm"><div class="row2">${input("Account name", "accountName", d.settings.accountName, 'maxlength="60" autocomplete="off"', "For example AGA Golf")}
+        ${input("Account number", "accountNumber", d.settings.accountNumber, 'maxlength="30" autocomplete="off" inputmode="numeric" placeholder="12-3456-7890123-00"', "As your bank shows it. Leave it empty to hide it.")}</div>
+        ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button></div></form></section>`, "finance");
+    wire("finBankForm", async (v) => { await api("PUT", "/finance/settings", v); flash("Bank account saved."); refresh(); });
+  }
+
   async function showTourForm(id) {
     if (!isOrg()) return go("tours");
     const [d, { courses: list }] = await Promise.all([
