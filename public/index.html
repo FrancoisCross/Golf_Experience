@@ -278,6 +278,28 @@ details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 .hsave { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 10px -16px 0; padding: 10px 16px;
   background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
 .hsave span { flex: 1; color: var(--muted); font-size: 0.9rem; }
+/* Members: every member's AGA membership and AGA Handicap on one screen (#memberships); on a phone each member's
+   boxes go two to a line under their name, each with its own label */
+.mshead, .msrow { display: grid; grid-template-columns: minmax(140px, 1.3fr) 170px 160px 110px 160px; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.mshead { padding-top: 0; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
+.msrow[hidden] { display: none; }
+.msrow.changed { background: var(--flag-soft); box-shadow: inset 4px 0 0 var(--flag); }
+.msname small { display: block; color: var(--muted); font-size: 0.82rem; }
+.msf { display: grid; gap: 2px; }
+.msf > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.msf select, .msf input[type="date"] { width: 100%; font-size: 16px; min-height: 40px; }
+.msf.mscheck { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.msf.mscheck input { width: 22px; height: 22px; }
+.msf input:disabled { opacity: 0.45; }
+.msro { grid-column: 2 / -1; color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 760px) {
+  .mshead { display: none; }
+  .msrow { grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 6px; }
+  .msname, .msro { grid-column: 1 / -1; }
+  .msf > span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .msf.mscheck { align-self: end; }
+  .msf.mscheck > span { font-size: 0.95rem; color: var(--ink); }
+}
 .hsave span.bad { color: var(--error); font-weight: 600; }
 @media (max-width: 820px) { .hsave { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
 /* Members: adding members from a spreadsheet */
@@ -1029,6 +1051,8 @@ fieldset.lock:disabled { opacity: 0.7; }
     const h = location.hash.slice(1);
     navSeq++;
     try {
+      // Invite, join and sign-in links open the phone app (December 2026); links sent before then still come here
+      if (/^(invite|link|join)=/.test(h)) { location.replace("app.html" + location.hash); return; }
       if (h.startsWith("invite=")) return await showInvite(h.slice(7));
       if (h.startsWith("link=")) return await useLink(h.slice(5));
       if (h.startsWith("join=")) return await showJoin(h.slice(5));
@@ -1087,6 +1111,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       if (h === "members") return await showMembers();
       if ((m = h.match(/^member=(\d+)$/))) return await showMember(+m[1]);
       if (h === "handicaps") return await showHandicaps();
+      if (h === "memberships") return await showMemberships();
       if ((m = h.match(/^me(?:=(\d{4}))?$/))) return await showMe(m[1] ? +m[1] : null); // #me=2027: that year's yearly fee
       return await showGames();
     } catch (e) {
@@ -4508,7 +4533,7 @@ ended: "Resigned" }
     const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
     render(`<div class="head-row"><h2 class="section-h">Members</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}, ${setUp} set up</span></div>
       ${members.length ? `<p class="hint" style="margin-top:0">${esc(kinds.join(" · "))}</p>
-        <div class="actions" style="margin-bottom:14px"><a class="btn btn-primary" href="#handicaps">Update handicaps</a></div>` : ""}
+        <div class="actions" style="margin-bottom:14px"><a class="btn btn-primary" href="#handicaps">Update handicaps</a><a class="btn btn-primary" href="#memberships">Update memberships</a></div>` : ""}
       ${takeLinkBox()}
       ${joinLinkPanel(join.link)}
       <details class="panel addbox"><summary>Add a member yourself</summary>
@@ -4701,6 +4726,102 @@ ended: "Resigned" }
       if (!e.target.closest("[data-hback]") || !changed().length) return;
       e.preventDefault();
       ask(`Leave without saving ${plural(changed().length, "change")}?`, "Leave without saving", () => go("members"));
+    };
+  }
+
+  /* ---------- Memberships: every member's AGA membership and AGA Handicap on one screen ---------- */
+  // Organisers mark each member as a full (AGA) member, waiting to join or a guest, the day they joined the club, and
+  // whether they're an AGA Handicap Member and from when, then save the changed members together, each with
+  // PATCH /members/:id sending only what changed (no new route: the server sets Full membership ended and Resigned to
+  // today, as on the member page). The handicaps screen's way of working (.hcps, .hsave); data-keep keeps what was
+  // typed after a failed save. Organisers' and the admin's rows are read-only for organisers (canManage()).
+  async function showMemberships() {
+    if (!isOrg()) return go("games");
+    const { members } = await api("GET", "/members");
+    const row = (m) => {
+      const top = `<div class="msrow" data-row="${m.id}" data-name="${esc(m.name.toLowerCase())}"><div class="msname"><b>${esc(m.name)}</b>${m.status === "invited" ? "<small>Not set up yet</small>" : ""}</div>`;
+      if (!canManage(m)) return top + `<div class="msro" title="Only the admin can change organisers’ details">${esc(MEMBERSHIP_NAME[m.membership])} · joined ${m.joinedOn ? esc(longDate(m.joinedOn)) : "–"} · ${m.handicapMember ? "AGA Handicap Member" + (m.handicapFrom ? " from " + esc(longDate(m.handicapFrom)) : "") : "Not an AGA Handicap Member"}</div></div>`;
+      return top + `<label class="msf"><span>AGA membership</span><select name="ms${m.id}" aria-label="${esc(m.name)}’s AGA membership">${MEMBERSHIPS.map(([k, l]) => `<option value="${k}"${k === m.membership ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="msf"><span>Joined the club</span><input type="date" name="mj${m.id}" value="${esc(m.joinedOn || "")}" aria-label="The day ${esc(m.name)} joined the club"></label>
+        <label class="msf mscheck"><input type="checkbox" name="mh${m.id}"${m.handicapMember ? " checked" : ""} aria-label="${esc(m.name)} is an AGA Handicap Member"><span>AGA Handicap</span></label>
+        <label class="msf"><span>Handicap member from</span><input type="date" name="mf${m.id}" value="${esc(m.handicapFrom || "")}"${m.handicapMember ? "" : " disabled"} aria-label="The day ${esc(m.name)} became an AGA Handicap Member"></label></div>`;
+    };
+    render(`<a class="back" href="#members" data-mback>‹ All members</a>
+      <div class="head-row"><h2 class="section-h">Memberships</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}</span></div>
+      <p class="hint" style="margin-top:0">Change anyone’s AGA membership, the day they joined the club, and whether they’re an AGA Handicap Member and from when, then Save. An empty Joined is the day they were added to the app; an empty Handicap member from is the day they joined. Changing a full member to another membership ends it today, and unticking AGA Handicap resigns them today: open their page to choose another day.</p>
+      <form id="msf" data-keep class="panel hcps" novalidate>
+        <label class="hfind">Find a member<input type="search" id="mfind" autocomplete="off" placeholder="Type a name"></label>
+        <div class="mshead" aria-hidden="true"><span>Member</span><span>AGA membership</span><span>Joined the club</span><span>AGA Handicap</span><span>Handicap member from</span></div>
+        <div class="mslist">${members.map(row).join("")}</div>
+        <p class="empty" id="mnone" hidden>Nobody by that name.</p>
+        <div class="hsave"><span id="mcount">No changes</span><button type="button" class="btn" id="mundo" hidden>Undo</button><button type="submit" class="btn btn-primary" id="mgo" disabled>Save</button></div>
+      </form>`, "members");
+    const form = document.getElementById("msf");
+    const el = (k, id) => form.elements[k + id];
+    const was = (x) => (x.tagName === "SELECT" ? ([...x.options].find((o) => o.defaultSelected) || x.options[0]).value : x.type === "checkbox" ? x.defaultChecked : x.defaultValue);
+    const now = (x) => (x.type === "checkbox" ? x.checked : x.value);
+    const ids = members.filter(canManage).map((m) => m.id);
+    // What changed for a member, as PATCH /members/:id takes it (only the boxes that changed)
+    const changesOf = (id) => {
+      const v = {}, ms = el("ms", id), mj = el("mj", id), mh = el("mh", id), mf = el("mf", id);
+      if (now(ms) !== was(ms)) v.membership = ms.value;
+      if (now(mj) !== was(mj)) v.joinedOn = mj.value;
+      if (now(mh) !== was(mh)) v.handicapMember = mh.checked;
+      if (mh.checked && now(mf) !== was(mf)) v.handicapFrom = mf.value;
+      return v;
+    };
+    const changed = () => ids.filter((id) => Object.keys(changesOf(id)).length);
+    const update = () => {
+      for (const id of ids) {
+        el("mf", id).disabled = !el("mh", id).checked;
+        form.querySelector(`[data-row="${id}"]`).classList.toggle("changed", !!Object.keys(changesOf(id)).length);
+      }
+      const n = changed().length;
+      document.getElementById("mcount").textContent = n ? `${n} ${n === 1 ? "member" : "members"} changed, not saved yet` : "No changes";
+      document.getElementById("mgo").disabled = !n;
+      document.getElementById("mundo").hidden = !n;
+    };
+    update();
+    form.oninput = form.onchange = (e) => {
+      if (e.target.id !== "mfind") return update();
+      const q = e.target.value.trim().toLowerCase();
+      let shown = 0;
+      for (const r of form.querySelectorAll("[data-row]")) { const on = !q || r.dataset.name.includes(q); r.hidden = !on; if (on) shown++; }
+      document.getElementById("mnone").hidden = !!shown;
+    };
+    form.onkeydown = (e) => { if (e.key === "Enter" && e.target.id === "mfind") e.preventDefault(); };
+    document.getElementById("mundo").onclick = () => {
+      for (const x of form.elements) if (x.name && /^m[sjhf]\d/.test(x.name)) { if (x.type === "checkbox") x.checked = x.defaultChecked; else if (x.tagName === "SELECT") x.value = was(x); else x.value = x.defaultValue; }
+      update();
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const todo = changed();
+      if (!todo.length) return;
+      const btn = document.getElementById("mgo");
+      btn.disabled = true;
+      let saved = 0;
+      try {
+        for (const id of todo) {
+          btn.textContent = `Saving ${saved + 1} of ${todo.length}…`;
+          await api("PATCH", "/members/" + id, changesOf(id));
+          saved++;
+        }
+      } catch (x) {
+        if (x.status === 401) { status = null; flash("Please sign in again.", "err"); return refresh(); }
+        const who = members.find((m) => m.id === todo[saved]);
+        flash(`${saved ? `${saved} saved. ` : ""}${who ? who.name + ": " : ""}${x.message}`, "err");
+        return refresh(); // the screen keeps what was typed for the ones not saved
+      }
+      if (todo.includes(status.me.id)) await loadStatus();
+      form.dataset.sent = "1";
+      flash(`${saved === 1 ? "One member" : saved + " members"} saved.`);
+      refresh();
+    };
+    view.onclick = (e) => {
+      if (!e.target.closest("[data-mback]") || !changed().length) return;
+      e.preventDefault();
+      ask(`Leave without saving the changes to ${plural(changed().length, "member")}?`, "Leave without saving", () => go("members"));
     };
   }
 

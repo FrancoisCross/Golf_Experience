@@ -455,7 +455,8 @@ async function keepAnAdmin(id) {
 /* ---------- Email (Resend) and links ---------- */
 const env = (name) => process.env[name] || "";
 const emailEnabled = () => !!env("RESEND_API_KEY");
-const link = (c, hash) => `${c.url.origin}/#${hash}`;
+// Invite, join and sign-in links open the phone app (December 2026, the owner asked), which has its own screens for them
+const link = (c, hash) => `${c.url.origin}/app.html#${hash}`;
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 
 function emailContent(greeting, lines, url, button) {
