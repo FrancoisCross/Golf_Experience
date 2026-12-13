@@ -114,7 +114,7 @@ console.log("\nAdding and inviting members");
 await step("The admin adds an organiser and gets an invite link", async () => {
   const d = expect(await admin.post("/members", { name: "Olivia", email: "olivia@example.com", role: "organiser", phone: "021 555 0101" }), 200);
   assert.equal(d.member.role, "organiser"); assert.equal(d.member.status, "invited"); assert.equal(d.emailed, false);
-  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/#invite=[A-Za-z0-9_-]{43}$/);
+  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/app\.html#invite=[A-Za-z0-9_-]{43}$/);
   orgId = d.member.id; orgInvite = tokenOf(d.link, "invite");
 });
 await step("The admin adds a member, with their suburb, company and title", async () => {
@@ -183,7 +183,7 @@ await step("A member can't see or make the join link", async () => {
 await step("There's no join link until an organiser makes one, and then they can copy the same link again", async () => {
   assert.equal(expect(await org.get("/join-link"), 200).link, null);
   const d = expect(await org.post("/join-link"), 200);
-  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/#join=[A-Za-z0-9_-]{32}$/);
+  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/app\.html#join=[A-Za-z0-9_-]{32}$/);
   joinToken = tokenOf(d.link, "join");
   assert.equal(expect(await org.get("/join-link"), 200).link, d.link);
 });
