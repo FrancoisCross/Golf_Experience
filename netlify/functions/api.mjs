@@ -858,9 +858,9 @@ route("PATCH", "/members/:id", async ({ me, body }, id) => {
   // An AGA Handicap Member, from a day (empty: the day they joined the club; a day to come too), and the day they resigned
   // as one: none while ticked; unticked, today unless the organiser gives a day
   const hcpMember = body.handicapMember === undefined ? !!m.handicap_member : body.handicapMember === true || body.handicapMember === "true";
-  const hcpFrom = date(body.handicapFrom, "the day they became an AGA Handicap Member", dayText(m.handicap_from) || null);
+  const hcpFrom = date(body.handicapFrom, "the day they became an AGC Handicap Member", dayText(m.handicap_from) || null);
   const hcpUntil = hcpMember ? null
-    : body.handicapUntil === undefined && m.handicap_member ? nzToday() : date(body.handicapUntil, "the day they resigned as an AGA Handicap Member", dayText(m.handicap_until) || null);
+    : body.handicapUntil === undefined && m.handicap_member ? nzToday() : date(body.handicapUntil, "the day they resigned as an AGC Handicap Member", dayText(m.handicap_until) || null);
   await checkUnique(f.email, null, m.id);
   const rows = await db().sql`UPDATE members SET name = ${f.name}, email = ${f.email}, phone = ${f.phone}, golf_nz_number = ${f.golfNz},
     handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title}, role = ${role}, membership = ${membership},
@@ -3419,7 +3419,7 @@ route("GET", "/tours/:id", async ({ me }, id) => { need(me); return json(await t
 // is split across what it pays for (receipt_items), and is waiting for an organiser to check it (status check: a member
 // added it) or confirmed. Only confirmed payments count towards what someone has paid.
 // What a payment is for: the pages show these names (keep them in step)
-const PAY_KINDS = { game: "Monthly Game", tour: "Tour", fee: "AGA Yearly Fee", shirts: "Shirts", handicap: "AGA Handicap", other: "Other" };
+const PAY_KINDS = { game: "Monthly Game", tour: "Tour", fee: "AGA Subs", shirts: "Shirts", handicap: "AGC Handicap", other: "Other" };
 // A member can have up to 10 payments waiting to be checked
 const MAX_TO_CHECK = 10;
 // The amount, the day it was received (today when left out), the bank's Particulars, Code and Reference (up to 12
@@ -3824,7 +3824,8 @@ route("GET", "/finance/reports/tour/:id", async ({ me }, id) => {
     checkingCents: p.checkingCents, outstandingCents: Math.max(0, p.balanceCents), owedBackCents: Math.max(0, -p.balanceCents) })) });
 });
 
-// The AGA Yearly Fee (migration 0033) and the AGA Handicap fee (migration 0034), the owner's rules. The admin sets each
+// AGA Subs, the yearly fee (migration 0033), and the AGC Handicap fee (migration 0034; Golf NZ affiliation through the
+// Afrikaans Golf Club, renamed from AGA Yearly Fee and AGA Handicap in December 2026, the owner asked), the owner's rules. The admin sets each
 // for a calendar year (fee_years, by kind). The yearly fee: full members only, paid in two halves, January to June and
 // July to December. The handicap fee: AGA Handicap Members (whatever their membership), one payment for the year. Each
 // part is due on its first day, or the day someone starts if that's later. Someone who starts during a part (joins the
@@ -3836,10 +3837,10 @@ const paysIn = (now, until, year) => (now || !!until) && (!until || year <= +unt
 const FEES = {
   fee: { parts: [{ name: "January to June", from: 1, months: 6 }, { name: "July to December", from: 7, months: 6 }],
     applies: (m, year) => paysIn(m.membership === "full", m.full_until, year), start: (m) => m.joined, end: (m) => m.full_until || "",
-    notYours: "The AGA yearly fee is paid by full members only." },
+    notYours: "AGA Subs are paid by full members only." },
   handicap: { parts: [{ name: "January to December", from: 1, months: 12 }],
     applies: (m, year) => paysIn(!!m.handicap_member, m.hcp_until, year), start: (m) => m.hcp_from || m.joined, end: (m) => m.hcp_until || "",
-    notYours: "The AGA Handicap fee is paid by AGA Handicap Members only." }
+    notYours: "The AGC Handicap is paid by AGC Handicap Members only." }
 };
 function feeHalves(year, yearCents, start, today, parts = FEES.fee.parts) {
   const sy = +start.slice(0, 4), sm = +start.slice(5, 7);

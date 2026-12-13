@@ -890,8 +890,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   const TOUR_ICON = '<svg class="tico" viewBox="0 0 28 28" aria-hidden="true"><ellipse cx="14" cy="23" rx="11" ry="3.6" fill="#5DB04A"/><path d="M11 23V4" stroke="#2F7D3B" stroke-width="2" stroke-linecap="round"/><path d="M11.8 4h10l-3 3.4 3 3.4h-10z" fill="#0C6B43"/></svg>';
   // What the Payments button says you pay: the yearly fee for a full member, the handicap fee for a handicap member
   const payWhat = (me) => {
-    const l = [me && me.membership === "full" ? "AGA yearly fee" : "", me && me.handicapMember ? "AGA Handicap fee" : ""].filter(Boolean);
-    return l.length ? "Your " + l.join(" and ") : "Your AGA fees";
+    const l = [me && me.membership === "full" ? "AGA Subs" : "", me && me.handicapMember ? "AGC Handicap" : ""].filter(Boolean);
+    return l.length ? "Your " + l.join(" and ") : "Your fees";
   };
   const tourDays = (t) => { const f = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short" }); return t.startDate === t.endDate ? f(t.startDate) : `${f(t.startDate)} – ${f(t.endDate)}`; };
   function homeEvent(g, today) {
@@ -1853,8 +1853,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   // FEE or HCP, Reference the year) and Add a payment you've made, which waits for the admin to check it. The club
   // page's feePanelHtml() on My details, kept in step.
   const FEE_PANEL = {
-    fee: { title: "AGA yearly fee", code: "FEE", how: "paid in two halves", started: "You joined on", after: "You joined after it", ended: "Your full membership ended on", path: "fee", id: "Fee" },
-    handicap: { title: "AGA Handicap fee", code: "HCP", how: "one payment for the year", started: "You became an AGA Handicap Member on", after: "You started after it", ended: "You resigned as an AGA Handicap Member on", path: "handicap", id: "Hcp" }
+    fee: { title: "AGA Subs", code: "FEE", how: "paid in two halves", started: "You joined on", after: "You joined after it", ended: "Your full membership ended on", path: "fee", id: "Fee" },
+    handicap: { title: "AGC Handicap", sub: "Golf NZ Affiliation provided by Afrikaans Golf Club", code: "HCP", how: "one payment for the year", started: "You became an AGC Handicap Member on", after: "You started after it", ended: "You resigned as an AGC Handicap Member on", path: "handicap", id: "Hcp" }
   };
   const feeShown = (f) => f.myPayments.payments.length || (f.applies && f.amountCents !== null);
   function feePanel(f) {
@@ -1865,7 +1865,7 @@ nav.tabs svg { width: 28px; height: 28px; }
         `<li><span>${esc(h.name)}${h.months && h.months < h.of ? ` <small>${h.months} of ${h.of} months</small>` : ""}</span><b>${h.months ? esc(money(h.cents)) : "Nothing to pay"}</b>` +
         `<small>${h.months ? (h.due ? "Due since " : "Due ") + esc(shortDate(h.dueOn)) : k.after}</small></li>`).join("")}</ul>`;
     return payPanel(f, a, k.code, null, f.applies && f.amountCents !== null, { id: k.id, plain: true, title: `${k.title} ${y}`, totalLabel: "For the year",
-      who: "the admin", reference: String(y), intro });
+      who: "the admin", reference: String(y), intro: (k.sub ? `<p class="hint" style="margin:0 0 10px"><i>${esc(k.sub)}</i></p>` : "") + intro });
   }
   async function showPayments(draw, y) {
     const q = /^\d{4}$/.test(y || "") ? "?year=" + y : "";
@@ -1874,7 +1874,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const nav = years.has(year - 1) || years.has(year + 1) ? `<div class="yearnav">${years.has(year - 1) ? `<a class="btn ghost" href="#payments=${year - 1}">‹ ${year - 1}</a>` : "<span></span>"}` +
       (years.has(year + 1) ? `<a class="btn ghost" href="#payments=${year + 1}">${year + 1} ›</a>` : "") + "</div>" : "";
     if (!draw("Payments", (shown.length ? shown.map(feePanel).join('<div class="tgap"></div>')
-      : `<section class="panel"><p style="margin:0">You have no AGA fees to pay for ${year}.</p><p class="hint">Full members pay the AGA yearly fee, and AGA Handicap Members the handicap fee, once the admin has set them for the year. Pay for an event or a tour on its own screen.</p></section>`) + nav, String(year))) return;
+      : `<section class="panel"><p style="margin:0">You have no fees to pay for ${year}.</p><p class="hint">Full members pay AGA Subs, and AGC Handicap Members the AGC Handicap (Golf NZ Affiliation provided by Afrikaans Golf Club), once the admin has set them for the year. Pay for an event or a tour on its own screen.</p></section>`) + nav, String(year))) return;
     for (const f of shown) {
       const k = FEE_PANEL[f.kind];
       wireMyPay("", f, { id: k.id, post: `/me/${k.path}/payments`, del: `/me/${k.path}/payments/`, extra: { year }, who: "The admin" });
