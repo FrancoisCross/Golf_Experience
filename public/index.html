@@ -1301,7 +1301,9 @@ fieldset.lock:disabled { opacity: 0.7; }
   }
   // Players in a game: "12 of 24" when it has a number of players, otherwise "12"
   // Carts in the events list: ", 2 carts", or ", 2 of 4 carts" when the event has a number of carts (the app's is the same)
-  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts, "cart")}` : g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "");
+  // A cart has two seats (the server's CART_SEATS, kept in step): someone with a cart takes a seat
+  const CART_SEATS = 2;
+  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts * CART_SEATS, "cart seat")}` : g.cartCount ? `, ${plural(g.cartCount, "cart seat")}` : "");
   const playingText = (g) =>String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
   // Would a new Yes go on the waiting list? When the game is full, or others are already waiting
   const joinsWaiting = (g) => !!g.maxPlayers && (g.yesCount + g.guestCount >= g.maxPlayers || g.waitCount > 0);
@@ -1362,7 +1364,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     return `<section class="nextcard" aria-labelledby="next-h">
       <p class="eyebrow">${g.playDate === today ? "Today’s event" : "Next event"}${kindTag(g)}</p>
       <h2 id="next-h"><a href="#game=${g.id}">${esc(title)}</a></h2>
-      <div class="facts">${fact("Date", when)}${fact("First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}${g.maxCarts !== null && g.maxCarts !== undefined ? fact("Carts taken", `${g.cartCount} of ${g.maxCarts}`) : ""}</div>
+      <div class="facts">${fact("Date", when)}${fact("First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}${g.maxCarts !== null && g.maxCarts !== undefined ? fact("Cart seats taken", `${g.cartCount} of ${g.maxCarts * CART_SEATS}`) : ""}</div>
       ${more ? `<p class="small">${esc(more)}</p>` : ""}${answer}
       <a class="more" href="#game=${g.id}">Who’s playing and the event’s details ›</a>
     </section>`;
@@ -2059,7 +2061,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       members.filter((r) => r.answer !== "yes").map(memberRow).join("");
     return `<section class="panel"><h3>Bookings and money</h3>
       <div class="totals"><div><small>Playing${t.guests ? ` (${t.guests} ${t.guests === 1 ? "guest" : "guests"})` : ""}</small><b>${t.yes + t.guests}</b></div><div><small>Not playing</small><b>${t.no}</b></div>
-        ${t.waiting ? `<div><small>Waiting list</small><b>${t.waiting}</b></div>` : ""}<div><small>No answer</small><b>${t.noAnswer}</b></div><div><small>Carts</small><b>${t.carts}${d.game.maxCarts !== null && d.game.maxCarts !== undefined ? ` of ${d.game.maxCarts}` : ""}</b></div>
+        ${t.waiting ? `<div><small>Waiting list</small><b>${t.waiting}</b></div>` : ""}<div><small>No answer</small><b>${t.noAnswer}</b></div><div><small>Cart seats</small><b>${t.carts}${d.game.maxCarts !== null && d.game.maxCarts !== undefined ? ` of ${d.game.maxCarts * CART_SEATS}` : ""}</b></div>
         <div><small>Owed</small><b>${money(t.owedCents)}</b></div><div><small>Still to collect</small><b>${money(t.owedCents - t.paidCents)}</b></div></div>
       <fieldset class="lock"${d.game.roundClosed ? " disabled" : ""}><div class="scroll"><table class="bk"><thead><tr><th>Player</th><th>Playing?</th><th class="c">Cart</th><th>Owes</th><th class="c">Paid</th></tr></thead><tbody>${rows}</tbody></table></div></fieldset>
       <p class="hint">${d.game.roundClosed ? "The round is closed, so answers, carts and payments can’t change until it’s made active again."
@@ -2578,7 +2580,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         <p>${esc(formatName(g))}${allowOf(g) !== null ? ", " + allowOf(g) + "% handicap" : ""}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
         ${g.status === "cancelled" ? "" : `<div class="facts" style="margin:0 0 12px"><div><small>Playing</small><b>${sp.taken}${sp.max ? ` of ${sp.max}` : ""}</b></div>` +
           (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") +
-          (cs.max !== null ? `<div><small>Carts taken</small><b>${cs.taken} of ${cs.max}</b></div>` : "") + "</div>"}
+          (cs.max !== null ? `<div><small>Cart seats taken</small><b>${cs.taken} of ${cs.seats}</b></div>` : "") + "</div>"}
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
         ${g.major ? `<p class="hint">A Major: places earn points from the Major column of the points table.</p>` : ""}
         ${g.tour ? `<p class="hint">Golf tour: this event doesn’t count for the club champs.</p>` : ""}
@@ -2598,7 +2600,7 @@ fieldset.lock:disabled { opacity: 0.7; }
           ${yesButton(mine && mine.answer, toWaitingList, notYet)}
           <button type="button" data-ans="no" aria-pressed="${!!(mine && mine.answer === "no")}">No, not this time</button></div>`;
         if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart && !mine.cart ? " disabled" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>` +
-          (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.max} carts are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
+          (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.seats} cart seats are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
         if (mine && mine.answer === "wait") {
           // The first person waiting can take a free spot themselves
           const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
@@ -2901,7 +2903,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
           "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}
           ${input("Number of carts available", "maxCarts", g.maxCarts === null || g.maxCarts === undefined ? "" : String(g.maxCarts), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
-          "Optional. Once this many carts are taken (guests’ too), members can’t ask for one. Organisers can still give anyone a cart.")}</div>
+          "Optional. Each cart has two seats, so 10 carts is 20 seats. Once every seat is taken (guests’ too), members can’t ask for one. Organisers can still give anyone a cart.")}</div>
         <div class="row2"><div><label class="check"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
             <span class="hint">Members ranked on the leaderboard before it get extra strokes on their handicap for this game, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>
         <div class="row2">${input("Price per game (NZ$)", "priceGame", centsText(g.priceGameCents), 'inputmode="decimal" placeholder="0"', "Leave empty if it’s free")}

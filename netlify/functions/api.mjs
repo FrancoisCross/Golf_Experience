@@ -24,6 +24,7 @@ const TEES = ["65", "59", "55", "50W", "45W"];
 const GAME_STATUSES = ["open", "closed", "cancelled"];
 const MAX_MATCHES = 8;              // the same as the scoring app
 const MAX_PLAYERS = 32;             // the scoring app holds up to 32 players
+const CART_SEATS = 2;               // a cart has two seats: a booking with a cart takes one (the pages' CART_SEATS, kept in step)
 const MAX_GUESTS = 40;              // per game
 const MAX_LINK_JOINS_PER_HOUR = 30; // people joining with the club join link
 const CLUB = "AGA";                 // the club's name, in emails
@@ -1156,7 +1157,12 @@ const pointsForPlace = (table, major, place) => (place ? (major ? table.major : 
 // Spots in a game: members who said Yes plus guests, against its number of players (no limit when that's empty)
 const spotsOf = (g, taken) => ({ max: g.max_players, taken, left: g.max_players === null ? null : Math.max(0, g.max_players - taken) });
 // Carts in a game: members playing with a cart plus guests with one, against its number of carts (no limit when empty)
-const cartsOf = (g, taken) => ({ max: g.max_carts ?? null, taken, left: g.max_carts === null || g.max_carts === undefined ? null : Math.max(0, g.max_carts - taken) });
+// An event's carts (migration 0029): max carts, and their seats (CART_SEATS each, December 2026, the owner's rule);
+// taken and left are seats, a booking or guest with a cart taking one
+const cartsOf = (g, taken) => {
+  const max = g.max_carts ?? null, seats = max === null ? null : max * CART_SEATS;
+  return { max, seats, taken, left: seats === null ? null : Math.max(0, seats - taken) };
+};
 // Waiting bookings ({ member_id, waiting_since }) in order: first to ask, first in
 const waitingOrder = (list) => list.slice().sort((a, b) => new Date(a.waiting_since) - new Date(b.waiting_since) || a.member_id - b.member_id);
 
@@ -1487,12 +1493,13 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'`);
   // A cart is kept while waiting, so they have it when they get in
   const cart = answer !== "no" && body.cart === true;
-  // Once every cart is taken, a member can't ask for one (someone who already has one keeps it); organisers can still
-  // give anyone a cart (migration 0029). Two members asking for the last cart at the same moment could both get it.
+  // Once every cart seat is taken (two a cart), a member can't ask for one (someone who already has one keeps it);
+  // organisers can still give anyone a cart (migration 0029). Two members asking for the last seat at the same moment
+  // could both get it.
   if (cart && !(cur && cur.cart) && g.max_carts !== null) {
     const taken = (await db().sql`SELECT (SELECT COUNT(*)::int FROM bookings WHERE game_id = ${g.id} AND answer = 'yes' AND cart)
       + (SELECT COUNT(*)::int FROM guests WHERE game_id = ${g.id} AND cart) AS n`)[0].n;
-    if (taken >= g.max_carts) fail(400, g.max_carts ? `All ${g.max_carts} carts for this event are taken. Ask an organiser if you need one.` : "There are no carts for this event. Ask an organiser if you need one.");
+    if (taken >= g.max_carts * CART_SEATS) fail(400, g.max_carts ? `All ${g.max_carts * CART_SEATS} cart seats for this event are taken (${g.max_carts} ${g.max_carts === 1 ? "cart" : "carts"}, two seats each). Ask an organiser if you need one.` : "There are no carts for this event. Ask an organiser if you need one.");
   }
   // In an event with a number of players, a member who says Yes takes a numbered spot: the lowest one free, up to the
   // number of players less the guests. The database lets each spot be taken once (migration 0019), so two members

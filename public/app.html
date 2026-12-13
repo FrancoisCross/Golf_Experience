@@ -764,7 +764,9 @@ nav.tabs svg { width: 28px; height: 28px; }
   const upcomingOf = (games, today) => games.filter((g) => !g.roundClosed && g.playDate >= today);
 
   // Carts in the Coming Up list: ", 2 carts", or ", 2 of 4 carts" when the event has a number of carts (the club page's is the same)
-  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts, "cart")}` : g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "");
+  // A cart has two seats (the server's CART_SEATS, kept in step): someone with a cart takes a seat
+  const CART_SEATS = 2;
+  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts * CART_SEATS, "cart seat")}` : g.cartCount ? `, ${plural(g.cartCount, "cart seat")}` : "");
   // An event in the Coming Up list, as the club page's gameCard(): the day, the event's name and tags, then its
   // format, tee time, course and price, then who's playing, and your answer
   function gameCard(g, today) {
@@ -999,7 +1001,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       // Once every cart is taken (the event's number of carts), you can't ask for one; a cart you have stays yours
       const cs = d.carts || { max: null, left: null }, noCart = cs.max !== null && cs.left === 0 && !mine.cart;
       more = `<label class="cartq${noCart ? " off" : ""}"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart ? " disabled" : ""}><span>I need a cart${g.priceCartCents ? ` <small>(${esc(money(g.priceCartCents))})</small>` : ""}</span>${CART_ICON}</label>` +
-        (noCart ? `<p class="hint">${cs.max ? `All ${cs.max} carts are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
+        (noCart ? `<p class="hint">${cs.max ? `All ${cs.seats} cart seats are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
     } else if (a === "wait") {
       // The first person waiting can take a free spot themselves
       const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
@@ -1060,11 +1062,11 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
 
   // What the event costs: the price per game and per cart, each shown when the organiser has set one (as the club page),
-  // and the carts taken when the event has a number of carts
+  // and the cart seats taken when the event has a number of carts (two seats a cart)
   function priceFacts(g, carts) {
     if (g.status === "cancelled") return "";
     const facts = [g.priceGameCents ? ["Price per game", money(g.priceGameCents)] : null, g.priceCartCents ? ["Cost per cart", money(g.priceCartCents)] : null,
-      carts && carts.max !== null ? ["Carts taken", `${carts.taken} of ${carts.max}`] : null].filter(Boolean);
+      carts && carts.max !== null ? ["Cart seats taken", `${carts.taken} of ${carts.seats}`] : null].filter(Boolean);
     return facts.length ? `<div class="facts">${facts.map(([label, value]) => `<div><small>${label}</small><b>${esc(value)}</b></div>`).join("")}</div>` : "";
   }
 
