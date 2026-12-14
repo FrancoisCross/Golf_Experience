@@ -8,7 +8,7 @@
 <title>AGA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* The Fairway look: a green banner with mown stripes, a yellow flag, white cards with clean lines */
 :root {
@@ -20,6 +20,9 @@
   --green: #0C6B43; --green-soft: #E1EFE6; --on-green: #FFFFFF; --banner: #0C6B43; --shadow: 0 10px 28px rgba(12, 48, 30, 0.12);
   /* Scores against par on a card (used by the scoring app; kept here so both pages have the same colours) */
   --under: #D3261E; --bogey: #4A7FCC; --double: #1E3F7A;
+  /* The back-office look (December 2026): Inter for everything, and the dark green of the menu down the left on a computer */
+  --font: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; --font-head: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --side: #0B3D27;
   box-sizing: border-box;
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -39,8 +42,8 @@
 [hidden] { display: none !important; }
 /* What's inside a details element doesn't inherit box-sizing from it, so it's set again there */
 details > * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Barlow", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.45; }
-h1, h2, h3, .section-h { font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.45; }
+h1, h2, h3, .section-h { font-family: var(--font-head); }
 a { color: inherit; }
 
 /* The banner, with the tabs at its foot (a bar at the bottom of the screen on phones) */
@@ -103,7 +106,7 @@ h1 { font-size: 4.4rem; line-height: 0.85; margin: 18px 0 0; font-weight: 800; l
 .panel > :last-child { margin-bottom: 0; }
 .count, .hint, .small { color: var(--muted); font-size: 0.88rem; }
 .empty { color: var(--muted); font-style: italic; }
-.big { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.5rem; font-weight: 700; margin: 0; }
+.big { font-family: var(--font-head); font-size: 1.5rem; font-weight: 700; margin: 0; }
 .notes { white-space: pre-line; background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
 .warnbox { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-weight: 600; }
 .back { display: inline-block; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-decoration: none; }
@@ -202,14 +205,14 @@ label.check input { width: 22px; height: 22px; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px; }
 .facts div { flex: 1 1 auto; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
 .facts small { display: block; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
-.facts b { display: block; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.35rem; line-height: 1.1; white-space: nowrap; }
+.facts b { display: block; font-family: var(--font-head); font-size: 1.35rem; line-height: 1.1; white-space: nowrap; }
 .glist { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 14px; }
 .gcard { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 14px; color: inherit; text-decoration: none; }
 .gcard:first-child { border-top: 0; }
 .gcard:hover { background: var(--surface-2); }
 .gcard.past .gdate span { color: var(--muted); }
 .gcard.cancelled .gmain b { text-decoration: line-through; }
-.gdate { text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; line-height: 1; }
+.gdate { text-align: center; font-family: var(--font-head); line-height: 1; }
 .gdate span { display: block; font-size: 2rem; font-weight: 700; }
 .gdate small { display: block; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.06em; }
 .gmain b { display: block; font-size: 1.05rem; }
@@ -247,7 +250,7 @@ details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 0 0 12px; }
 .totals div { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
 .totals small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
-.totals b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.5rem; }
+.totals b { font-family: var(--font-head); font-size: 1.5rem; }
 .scroll { overflow-x: auto; position: relative; } /* relative: hidden screen-reader labels in a wide table stay inside it, not past the screen */
 .bk { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .bk th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 4px 6px; }
@@ -313,7 +316,7 @@ details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 .import .actions { margin-top: 14px; }
 .import .pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); gap: 10px; align-items: center; }
 @media (max-width: 560px) { .import .pick { grid-template-columns: 1fr; } }
-details.addbox > summary { cursor: pointer; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.35rem; font-weight: 700; }
+details.addbox > summary { cursor: pointer; font-family: var(--font-head); font-size: 1.35rem; font-weight: 700; }
 details.addbox[open] > summary { margin-bottom: 12px; }
 .linkbox { border-left: 6px solid var(--flag); }
 .linkbox input { width: 100%; margin: 4px 0 10px; font-size: 0.85rem; }
@@ -322,14 +325,14 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .t-blue { color: var(--a); font-weight: 700; }
 .t-red { color: var(--b); font-weight: 700; }
 .mhead { display: flex; justify-content: flex-start; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 16px 0 4px; }
-.mhead h4 { margin: 0; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.25rem; }
+.mhead h4 { margin: 0; font-family: var(--font-head); font-size: 1.25rem; }
 .mhead .bad { color: var(--warn); font-weight: 600; font-size: 0.88rem; }
 .mhead .mmove { display: flex; gap: 6px; margin-left: auto; }
 .mhead .mmove .btn { min-height: 36px; min-width: 44px; padding: 2px 10px; }
 .waitlist { list-style: none; padding: 0; margin: 0; }
 .waitlist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
 .waitlist li:first-child { border-top: none; }
-.waitlist .n { display: inline-block; min-width: 1.8em; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; color: var(--muted); }
+.waitlist .n { display: inline-block; min-width: 1.8em; font-family: var(--font-head); font-weight: 700; color: var(--muted); }
 .waitlist small { color: var(--muted); }
 .lp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 8px 0 8px 10px; border-top: 1px solid var(--line); border-left: 4px solid var(--line); }
 .lp[data-team="blue"] { border-left-color: var(--a); }
@@ -457,12 +460,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .month { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
 .month.now { border-color: var(--flag); box-shadow: inset 0 4px 0 var(--flag); }
 .month h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 1.35rem; }
-.month h3 .count { font-family: "Barlow", "Segoe UI", sans-serif; font-weight: 600; }
+.month h3 .count { font-family: var(--font); font-weight: 600; }
 .month.past h3 { color: var(--muted); }
 .month .empty { margin: 4px 0 0; font-size: 0.9rem; }
 .yrow { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
 .yrow:hover .ymain b { text-decoration: underline; }
-.yday { text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; line-height: 1; }
+.yday { text-align: center; font-family: var(--font-head); line-height: 1; }
 .yday b { display: block; font-size: 1.5rem; }
 .yday small { display: block; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
 .yrow.past .yday b { color: var(--muted); }
@@ -472,7 +475,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .ymain .pill { margin-top: 4px; }
 
 /* Majors, results and the leaderboard */
-.tag { display: inline-block; vertical-align: 2px; margin-left: 8px; border-radius: 4px; padding: 1px 7px; font-family: "Barlow", "Segoe UI", sans-serif;
+.tag { display: inline-block; vertical-align: 2px; margin-left: 8px; border-radius: 4px; padding: 1px 7px; font-family: var(--font);
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; background: var(--flag); color: #1C2420; text-decoration: none; }
 .tag.tour { background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .tag.final { background: var(--green); color: var(--on-green); }
@@ -490,7 +493,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .lb tr.nq td { color: var(--muted); }
 .lb tr.nq td b { color: var(--ink); }
 .you { display: inline-block; vertical-align: 2px; margin-left: 2px; border-radius: 4px; padding: 0 6px; background: var(--green); color: var(--on-green);
-  font-family: "Barlow", "Segoe UI", sans-serif; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.6; }
+  font-family: var(--font); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.6; }
 /* The top three on a podium: 2nd, 1st, 3rd */
 .podium { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .podium li { grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; min-height: 132px; padding: 14px 8px 12px; text-align: center;
@@ -498,10 +501,10 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .podium li.p1 { min-height: 160px; border: 3px solid var(--flag); }
 .podium li.p3 { min-height: 120px; }
 .podium .medal { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #DDE3DE; color: #13261C;
-  font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-size: 1.1rem; }
+  font-family: var(--font-head); font-weight: 800; font-size: 1.1rem; }
 .podium .p1 .medal { width: 38px; height: 38px; font-size: 1.3rem; background: var(--flag); }
 .podium .p3 .medal { background: #EBD3B5; }
-.podium .avg { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-size: 1.7rem; line-height: 1; }
+.podium .avg { font-family: var(--font-head); font-weight: 800; font-size: 1.7rem; line-height: 1; }
 .podium .p1 .avg { font-size: 2.1rem; color: var(--green); }
 .podium small { color: var(--muted); font-size: 0.8rem; line-height: 1.25; }
 .winner { font-weight: 700; margin: 0 0 10px; }
@@ -543,7 +546,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tteam { border-radius: 10px; padding: 10px 12px; background: var(--a-soft); }
 .tteam.red { background: var(--b-soft); }
 .tteam h3 { display: flex; align-items: center; gap: 8px; font-size: 1.25rem; margin: 0 0 6px; }
-.tteam h3 small { margin-left: auto; font-family: "Barlow", "Segoe UI", sans-serif; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.tteam h3 small { margin-left: auto; font-family: var(--font); font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .tteam dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
 .tteam dt { color: var(--muted); font-size: 0.88rem; }
 .tteam dd { margin: 0; font-weight: 700; }
@@ -606,8 +609,8 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tbzone.red { border-top-color: #B3261E; }
 .tbzone.none { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; border: 2px dashed rgba(255, 255, 255, 0.4); }
 .tbzone.over { box-shadow: 0 0 0 3px #F5C518; }
-.tbhead { display: flex; align-items: center; gap: 6px; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.25rem; font-weight: 700; margin: 0 2px 4px; }
-.tbhead small { margin-left: auto; font-family: "Barlow", "Segoe UI", sans-serif; font-size: 0.85rem; opacity: 0.75; }
+.tbhead { display: flex; align-items: center; gap: 6px; font-family: var(--font-head); font-size: 1.25rem; font-weight: 700; margin: 0 2px 4px; }
+.tbhead small { margin-left: auto; font-family: var(--font); font-size: 0.85rem; opacity: 0.75; }
 .tbzone ul { list-style: none; margin: 0; padding: 0; min-height: 44px; }
 .tchip { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 4px 6px; border-radius: 8px; cursor: pointer; font-weight: 600; line-height: 1.2; }
 .tchip + .tchip { border-top: 1px solid rgba(0, 0, 0, 0.08); }
@@ -648,7 +651,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 .hcard th[scope="row"] { width: 4.6em; text-align: left; padding-left: 8px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hcard .tot { width: 2.5em; font-weight: 700; padding-right: 4px; background: var(--surface-2); }
 .hcard .tot small { display: inline; font-size: 0.7em; font-weight: 500; color: inherit; }
-.hcard tr.hd th { background: var(--green); color: var(--on-green); font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1rem; font-weight: 700; }
+.hcard tr.hd th { background: var(--green); color: var(--on-green); font-family: var(--font-head); font-size: 1rem; font-weight: 700; }
 .hcard[data-g] tr.hd th { background: var(--gc); color: var(--surface); }
 .hcard tr.csub th, .hcard tr.csub td { color: var(--muted); }
 .hcard tr.pts td { font-weight: 600; }
@@ -664,7 +667,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 .sco.won { background: var(--gc); color: var(--surface); border-radius: 50%; }
 .hcard .dots { position: absolute; top: 1px; left: calc(50% + 0.85em); font-style: normal; font-size: 0.62rem; line-height: 1; color: var(--muted); letter-spacing: -0.5px; }
 .cfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 4px 6px 2px; }
-.cfoot b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.3rem; }
+.cfoot b { font-family: var(--font-head); font-size: 1.3rem; }
 .marks { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 0 6px; color: var(--muted); font-size: 0.85rem; }
 .marks span { display: inline-flex; align-items: center; gap: 5px; }
 .marks .sco { font-size: 0.75rem; }
@@ -675,7 +678,7 @@ fieldset.lock:disabled { opacity: 0.7; }
 .mpc .side small { display: block; color: var(--muted); font-weight: 500; font-size: 0.78rem; }
 .mpc .side.b { text-align: right; }
 .mpc .side.won { color: var(--gc); }
-.mpc .mid { text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 1.2rem; min-width: 4.5em; }
+.mpc .mid { text-align: center; font-family: var(--font-head); font-weight: 700; font-size: 1.2rem; min-width: 4.5em; }
 .mpc .mid small { display: block; font-family: inherit; font-size: 0.72rem; color: var(--muted); font-weight: 600; }
 .mpc[aria-expanded="true"] { background: var(--surface-2); }
 .kolist { margin: 0; padding-left: 1.2em; }
@@ -698,6 +701,253 @@ fieldset.lock:disabled { opacity: 0.7; }
 .rstat .done { color: var(--ok); font-weight: 600; }
 .rstat .btn { min-height: 36px; padding: 4px 12px; }
 
+/* ---------- The back-office look (December 2026, the owner asked) ----------
+   Inter headings, bold and a little smaller than the old condensed type. On a computer (1024px wide or more, signed in)
+   the screens use the whole width: a menu down the left (.side, in groups), a slim white bar at the top saying where you
+   are (#crumb), and the screen beside them. Phones and tablets keep the banner and the tabs. */
+h1, h2, h3, .section-h { letter-spacing: -0.02em; }
+.section-h { font-size: 1.5rem; }
+.panel h2 { font-size: 1.45rem; }
+.panel h3 { font-size: 1.15rem; }
+.big { font-size: 1.15rem; }
+.facts b, .totals b { font-size: 1.15rem; }
+.gdate span { font-size: 1.6rem; }
+.nextcard h2 { font-size: 1.7rem; }
+details.addbox > summary, .tbhead { font-size: 1.1rem; }
+.mhead h4 { font-size: 1.05rem; }
+.cfoot b, .mpc .mid { font-size: 1.05rem; }
+.podium .avg { font-size: 1.4rem; }
+.panel { box-shadow: 0 1px 2px rgba(12, 48, 30, 0.04); }
+
+.sidenav, .crumb { display: none; }
+.sidenav { flex-direction: column; gap: 18px; background: var(--side); color: #FFFFFF; padding: 18px 12px 20px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.sidenav :focus-visible { outline-color: #F5C518; }
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: #FFFFFF; text-decoration: none; }
+.side-brand .crest { background: #0C6B43; color: #F5C518; border-radius: 9px; }
+.side-brand b { display: block; font-size: 1rem; }
+.side-brand small { display: block; font-size: 0.75rem; color: #9CC3AB; }
+.side-group { display: flex; flex-direction: column; gap: 2px; }
+.side-group > span { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8FB8A0; padding: 0 12px 5px; }
+.sidenav a.sl { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 8px; color: #D5E6DB; text-decoration: none; font-size: 0.88rem; font-weight: 500; }
+.sidenav a.sl:hover { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; }
+.sidenav a.sl[aria-current="page"] { background: #F5C518; color: #13261C; font-weight: 600; }
+.sidenav a.sl svg { width: 18px; height: 18px; flex: none; }
+.side-me { margin-top: auto; border-top: 1px solid rgba(255, 255, 255, 0.14); padding: 14px 10px 0; font-size: 0.8rem; color: #9CC3AB; }
+.side-me b { display: block; color: #FFFFFF; font-size: 0.9rem; }
+@media (min-width: 1024px) {
+  body.signed { display: grid; grid-template-columns: 252px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
+  body.signed .sidenav { display: flex; grid-column: 1; grid-row: 1 / 3; }
+  body.signed header.top { grid-column: 2; grid-row: 1; position: sticky; top: 0; z-index: 15; padding: 10px 32px; background: var(--surface); background-image: none; color: var(--ink); border-bottom: 1px solid var(--line); }
+  body.signed .top-in { max-width: none; padding: 0; }
+  body.signed header.top .crest, body.signed header.top h1, body.signed header.top .sub, body.signed .tabs { display: none; }
+  body.signed .crumb { display: block; margin: 0; font-size: 0.9rem; color: var(--muted); }
+  body.signed .crumb b { color: var(--ink); }
+  body.signed .top .btn { min-height: 40px; background: var(--surface); color: var(--ink); border-color: var(--line); }
+  body.signed .top .btn:hover { background: var(--surface-2); }
+  body.signed .top :focus-visible { outline-color: var(--green); }
+  body.signed .toapp { color: var(--green); }
+  body.signed .wrap { grid-column: 2; grid-row: 2; width: 100%; max-width: 1440px; margin: 0; padding: 28px 32px 56px; border-radius: 0; background: none; }
+  body.signed .wrap .form { max-width: 920px; }
+  /* A screen in two columns (the event page): its main panels, and beside them your own booking and payments */
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 0 20px; align-items: start; }
+  .cols > .col-main { grid-column: 1; grid-row: 1; min-width: 0; }
+  .cols > .col-side { grid-column: 2; grid-row: 1; min-width: 0; }
+}
+
+/* The dashboard (#dashboard): figures across the top, then panels side by side that stack on a phone */
+.dash-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 0 0 18px; }
+.dash-h h2 { margin: 0; font-size: 1.65rem; }
+.dash-h p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 0 0 20px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; min-width: 0; }
+a.kpi:hover { border-color: var(--green); }
+.kpi small { font-size: 0.82rem; font-weight: 500; color: var(--muted); }
+.kpi b { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.kpi b span { font-size: 0.95rem; font-weight: 500; color: var(--muted); }
+.kpi b.owing { color: var(--error); }
+.kpi .ksub { font-size: 0.8rem; color: var(--muted); }
+.meter { height: 6px; border-radius: 3px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: 3px; background: var(--green); }
+.meter.lg { height: 10px; border-radius: 5px; }
+.meter.blue > i { background: var(--a); }
+.dgrid { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 0 0 20px; }
+.dgrid > .panel { margin: 0; min-width: 0; }
+.dgrid > .dmain { flex: 2 1 560px; }
+.dgrid > .dside { flex: 1 1 300px; }
+.panel-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin: 0 0 12px; }
+.panel-h h3 { margin: 0; }
+.panel-h p { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
+.panel-h a { font-size: 0.85rem; font-weight: 600; color: var(--green); text-decoration: none; white-space: nowrap; }
+.panel-h a:hover { text-decoration: underline; }
+.dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.88rem; }
+.dt th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--muted); padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.dt td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.dt tbody tr:last-child td { border-bottom: 0; }
+.dt tbody tr:hover td { background: var(--surface-2); }
+.dt .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dt td.nw { white-space: nowrap; }
+.owing a, .feebox a { font-weight: 600; text-decoration: none; }
+.owing a:hover, .feebox a:hover { text-decoration: underline; }
+.dt td small { display: block; color: var(--muted); font-size: 0.78rem; }
+.dt td a { font-weight: 600; text-decoration: none; }
+.dt td a:hover { text-decoration: underline; }
+.dt .btn { min-height: 34px; padding: 4px 12px; font-size: 0.82rem; }
+.booked { display: flex; align-items: center; gap: 8px; min-width: 130px; }
+.booked .meter { flex: 1; }
+.booked span { font-size: 0.8rem; white-space: nowrap; }
+.chip { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; background: var(--surface-2); color: var(--muted); }
+.chip.ok { background: var(--green-soft); color: var(--green); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--b-soft); color: var(--error); }
+.chip.blue { background: var(--a-soft); color: var(--a); }
+.chip.flag { background: var(--flag-soft); color: var(--ink); }
+.bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; border-bottom: 1px solid var(--line); padding: 0 4px; }
+a.bar { color: inherit; text-decoration: none; }
+.bars .bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; min-width: 0; }
+.bars .bar i { display: block; width: 100%; max-width: 44px; min-height: 2px; background: var(--green); border-radius: 4px 4px 0 0; }
+.bars .bar:hover i { opacity: 0.8; }
+.bars .bar b { font-size: 0.75rem; }
+.barx { display: flex; gap: 12px; padding: 6px 4px 0; }
+.barx span { flex: 1; min-width: 0; text-align: center; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) { .bars, .barx { gap: 4px; } .barx span { font-size: 0.66rem; } }
+.kbars { display: grid; gap: 12px; }
+.kbars p, .feebox p { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 5px; font-size: 0.88rem; }
+.feebox + .feebox { margin-top: 18px; }
+.feebox .hint { display: block; margin: 6px 0 0; }
+.owing { list-style: none; margin: 0; padding: 0; }
+.owing li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.owing li:last-child { border-bottom: 0; }
+.owing .who { flex: 1; min-width: 0; }
+.owing small { display: block; color: var(--muted); font-size: 0.78rem; }
+.owing b { color: var(--error); white-space: nowrap; }
+.av { width: 30px; height: 30px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+
+/* The event page's first panel: a green banner with mown stripes, as the dashboard's design */
+.panel.evhead { background-color: var(--banner); color: #FFFFFF; border: 0; background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 60px, rgba(255, 255, 255, 0) 60px 120px); }
+.evhead a { color: #FFFFFF; }
+.evhead .hint { color: rgba(255, 255, 255, 0.88); }
+.evhead .facts div, .evhead .notes { background: rgba(255, 255, 255, 0.13); }
+.evhead .facts small { color: rgba(255, 255, 255, 0.82); }
+.evhead .tag.final { background: #FFFFFF; color: #0C6B43; }
+.evhead .tag.tour { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; box-shadow: none; }
+.evhead .form label { color: rgba(255, 255, 255, 0.88); }
+
+/* The compact back office (v2, December 2026, the owner asked: smaller writing, a professional look). html.bo is set
+   with body.signed; on a computer the rem sizes come down to 14px and buttons and boxes are slimmer. Phones and tablets
+   keep the larger sizes. */
+@media (min-width: 1024px) {
+  html.bo { font-size: 14px; }
+  html.bo body { font-size: 13.5px; }
+  html.bo .btn { min-height: 34px; padding: 5px 12px; border-radius: 8px; font-size: 0.93rem; }
+  html.bo .seg button { min-height: 38px; }
+  html.bo .subtabs a { min-height: 36px; }
+  html.bo .panel { border-radius: 12px; padding: 14px 16px; }
+  html.bo .panel h2 { font-size: 1.3rem; }
+  html.bo .panel h3 { font-size: 1.08rem; }
+  html.bo .section-h { font-size: 1.35rem; }
+  html.bo .big { font-size: 1.1rem; }
+  html.bo input, html.bo select, html.bo textarea { padding: 6px 9px; }
+  html.bo .hcps .hcpin input, html.bo .msf select, html.bo .msf input[type="date"] { font-size: 14px; min-height: 34px; }
+  html.bo label.check { font-size: 0.95rem; }
+  html.bo label.check input { width: 18px; height: 18px; }
+  html.bo .facts b, html.bo .totals b { font-size: 1.1rem; }
+  html.bo .kpi { padding: 12px 14px; gap: 4px; border-radius: 12px; }
+  html.bo .kpi b { font-size: 1.55rem; }
+  html.bo .dash-h h2 { font-size: 1.45rem; }
+  html.bo .dt td { padding: 8px 10px; }
+  html.bo body.signed .top .btn { min-height: 34px; }
+}
+
+/* A position in a short leaderboard: a round badge, gold, silver and bronze for the top three */
+.pos-b { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 700; background: var(--surface-2); color: var(--muted); }
+.pos-b.p1 { background: #F5C518; color: #13261C; }
+.pos-b.p2 { background: #D9DEE3; color: #13261C; }
+.pos-b.p3 { background: #E7C9A6; color: #13261C; }
+.lbtabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: var(--surface-2); }
+.lbtabs button { border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 0.82rem; padding: 4px 10px; border-radius: 6px; min-height: 28px; }
+.lbtabs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(12, 48, 30, 0.15); }
+.dfoot { display: flex; flex-wrap: wrap; gap: 6px 20px; border-top: 1px solid var(--line); margin: 12px -16px -14px; padding: 10px 16px; font-size: 0.85rem; color: var(--muted); }
+.dfoot b { color: var(--ink); }
+.chip.pink { background: #FBE3EF; color: #A0285F; }
+.chrow { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.chrow .chico { flex: none; }
+.chrow > div { flex: 1; min-width: 0; font-size: 0.88rem; }
+.chrow p { margin: 0; display: flex; justify-content: space-between; gap: 6px; }
+.chrow small { display: block; color: var(--muted); font-size: 0.8rem; }
+.hbars { display: grid; gap: 6px; margin-top: 6px; }
+.hbars div { display: grid; grid-template-columns: minmax(0, 130px) 1fr auto; align-items: center; gap: 8px; font-size: 0.85rem; }
+.hbars span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dlabel { margin: 14px 0 4px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
+/* Events on a computer (#games, v2): upcoming events and tours in tables, no answering (members answer in the phone app) */
+.evtable td.d { width: 64px; }
+.dblock { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; padding: 4px 0; border-radius: 8px; background: var(--surface-2); line-height: 1.1; }
+.dblock small { font-size: 0.66rem !important; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.dblock b { font-size: 1.15rem; }
+.evtable tr[data-href] { cursor: pointer; }
+.evtable td.go { width: 28px; color: var(--muted); text-align: right; font-size: 1.1rem; }
+.evtable .tag { font-size: 0.68rem; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+.kpis.mini { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpis.mini .kpi b { font-size: 1.35rem; }
+
+/* The event page on a computer (v2): a banner, the figures, jump links, then the main panels and a column beside them */
+.evtop { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; background-color: var(--banner); color: #FFFFFF; border-radius: 12px; padding: 18px 20px; margin: 0 0 12px;
+  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 60px, rgba(255, 255, 255, 0) 60px 120px); }
+.evtop h2 { margin: 6px 0 4px; font-size: 1.5rem; }
+.evtop p { margin: 0; color: rgba(255, 255, 255, 0.88); font-size: 0.9rem; }
+.evtop .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.evtop .tags .tag, .evtop .tags .chip { margin: 0; }
+.evtop .chip { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; }
+.evtop .tag.tour, .evtop .tag.ko { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; box-shadow: none; }
+.evtop .tag.final { background: #FFFFFF; color: #0C6B43; }
+.evtop .btn { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; border-color: rgba(255, 255, 255, 0.45); }
+.evtop .btn:hover { background: rgba(255, 255, 255, 0.22); }
+.evtop .btn.on { background: #FFFFFF; color: #0C6B43; border-color: #FFFFFF; }
+.evtop :focus-visible { outline-color: #F5C518; }
+.evfigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 12px; overflow: hidden; }
+.evfigs > div { padding: 10px 14px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.evfigs > div:first-child { border-left: 0; }
+.evfigs small { font-size: 0.78rem; color: var(--muted); }
+.evfigs b { font-size: 1.25rem; letter-spacing: -0.02em; }
+.evfigs b span { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.evfigs .ksub { font-size: 0.78rem; color: var(--muted); }
+.evjump { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 14px; }
+.evjump button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 600; font-size: 0.9rem; padding: 8px 12px; display: inline-flex; align-items: center; gap: 6px; }
+.evjump button:hover { color: var(--ink); border-bottom-color: var(--line); }
+.evgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 360px); gap: 0 16px; align-items: start; }
+.evgrid > div, .evgrid > aside { min-width: 0; }
+.evdl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 14px; margin: 0; font-size: 0.88rem; }
+.evdl dt { color: var(--muted); }
+.evdl dd { margin: 0; font-weight: 500; }
+.evnote { font-size: 0.85rem; color: var(--muted); margin: 10px 0 0; }
+[id^="sec-"], #lineup, #waiting { scroll-margin-top: 72px; }
+.dt tr.me td { background: var(--green-soft); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The event form (#newgame, #editgame): numbered cards with the fields that go together side by side, and a preview
+   beside them on a computer */
+.fwrap { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 1024px) { .fwrap { grid-template-columns: minmax(0, 1fr) 300px; } body.signed .wrap .fwrap .form { max-width: none; } }
+@media (max-width: 1023px) { .fpreview { display: none; } }
+fieldset.fcard { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 14px 16px 16px; margin: 0; min-width: 0; }
+fieldset.fcard > legend { display: flex; align-items: center; gap: 8px; padding: 0 6px; margin-left: -6px; font-weight: 700; font-size: 1rem; color: var(--ink); }
+fieldset.fcard > legend .n { width: 22px; height: 22px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 0.78rem; display: inline-flex; align-items: center; justify-content: center; }
+fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size: 0.82rem; }
+.fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 560px) { .fgrid { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1200px) { .fgrid.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fgrid.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fgrid .wide { grid-column: 1 / -1; }
+.fchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fpreview { display: grid; gap: 12px; position: sticky; top: 76px; }
+.fpreview .pv { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+.fpreview .pv-top { background-color: var(--banner); color: #FFFFFF; padding: 14px 16px; }
+.fpreview .pv-top small { display: block; color: rgba(255, 255, 255, 0.8); font-size: 0.78rem; }
+.fpreview .pv-top b { display: block; font-size: 1.1rem; margin: 2px 0; }
+.fpreview .pv-top .tag { background: #F5C518; color: #13261C; }
+.fpreview dl { padding: 12px 16px; }
+.fpreview ol { margin: 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); display: grid; gap: 6px; }
+
 .cfm { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .cfm-box { background: var(--surface); color: var(--ink); border-radius: 16px; padding: 18px; max-width: 420px; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
 .cfm-box p { margin: 0 0 16px; font-size: 1.05rem; }
@@ -705,10 +955,60 @@ fieldset.lock:disabled { opacity: 0.7; }
 </style>
 </head>
 <body>
+<!-- The menu down the left on a computer (the back-office look, December 2026): each link's data-side is the screen it
+     marks (sideKey()); data-role hides it from members (org) or from everyone but the admin (admin) -->
+<aside class="sidenav" id="side" aria-label="Menu">
+  <a class="side-brand" href="#dashboard"><span class="crest" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/></svg></span><span><b>AGA Golf</b><small>Club management</small></span></a>
+  <nav class="side-group" aria-label="Overview">
+    <a class="sl" href="#dashboard" data-side="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</a>
+  </nav>
+  <nav class="side-group" aria-label="Club"><span>Club</span>
+    <a class="sl" href="#games" data-side="games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Events</a>
+    <a class="sl" href="#rounds" data-side="rounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7.5V12l3 2"/></svg>Previous rounds</a>
+    <a class="sl" href="#year" data-side="year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg>Year calendar</a>
+    <a class="sl" href="#tours" data-side="tours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 20l6-14 4 8 3-5 5 11z"/></svg>Golf tour</a>
+    <a class="sl" href="#courses" data-side="courses" data-role="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 21V3l11 4-11 4"/><path d="M3 21h18"/></svg>Courses</a>
+  </nav>
+  <nav class="side-group" aria-label="Competitions"><span>Competitions</span>
+    <a class="sl" href="#leaderboard" data-side="leaderboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>Leaderboard</a>
+    <a class="sl" href="#knockouts" data-side="knockouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM9 7h4v10H9M13 12h7"/></svg>Match play knockout</a>
+    <a class="sl" href="#points" data-side="points"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Points table</a>
+  </nav>
+  <nav class="side-group" aria-label="People" data-role="org"><span>People</span>
+    <a class="sl" href="#members" data-side="members"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 15.3c1.7.7 2.9 2.2 3.5 4.7"/></svg>Members</a>
+    <a class="sl" href="#handicaps" data-side="handicaps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg>Handicaps</a>
+    <a class="sl" href="#memberships" data-side="memberships"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4M14 14h4M6 16h6"/></svg>Memberships</a>
+  </nav>
+  <nav class="side-group" aria-label="Finance" data-role="admin"><span>Finance</span>
+    <a class="sl" href="#finance" data-side="finance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Money in</a>
+    <a class="sl" href="#finout" data-side="finout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>Money out</a>
+    <a class="sl" href="#finevents" data-side="finevents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2zM9 9h6M9 13h6"/></svg>Event payments</a>
+    <a class="sl" href="#fintours" data-side="fintours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2zM9 9h6M9 13h6"/></svg>Tour payments</a>
+    <a class="sl" href="#finfees" data-side="finfees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>AGA Subs</a>
+    <a class="sl" href="#finhcp" data-side="finhcp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>AGC Handicap</a>
+    <a class="sl" href="#finbank" data-side="finbank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/></svg>Bank account</a>
+  </nav>
+  <nav class="side-group" aria-label="Admin" data-role="admin"><span>Admin</span>
+    <a class="sl" href="#admin" data-side="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Fees</a>
+    <a class="sl" href="#vendors" data-side="vendors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l2-5h14l2 5M3 9h18v11H3zM9 20v-6h6v6"/></svg>Vendors</a>
+    <a class="sl" href="#adminpoints" data-side="adminpoints"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Change the points</a>
+    <a class="sl" href="#challenges" data-side="challenges"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Challenges</a>
+    <a class="sl" href="#adminmp" data-side="adminmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 19L19 5M5 5l4 4M15 15l4 4"/></svg>Match play points</a>
+    <a class="sl" href="#passwords" data-side="passwords"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Passwords</a>
+    <a class="sl" href="#banner" data-side="banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>App banner</a>
+  </nav>
+  <nav class="side-group" aria-label="You"><span>You</span>
+    <a class="sl" href="#me" data-side="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>My details</a>
+    <a class="sl" href="scoring.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Play (scoring app)</a>
+    <a class="sl" href="app.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Phone app</a>
+  </nav>
+  <p class="side-me" id="sideMe"></p>
+</aside>
 <header class="top">
   <div class="top-in">
     <div class="top-row">
       <span class="crest" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/></svg></span>
+      <p class="crumb" id="crumb"></p>
       <a class="toapp" id="toApp" href="app.html" hidden>‹ AGA Golf app</a>
       <a class="btn hdr-admin" id="adminBtn" href="#admin" hidden>Admin</a>
       <button type="button" class="btn hdr-btn" id="authBtn" hidden>Sign in</button>
@@ -887,6 +1187,31 @@ fieldset.lock:disabled { opacity: 0.7; }
       if (box && d.open !== null) box.open = d.open;
     }
   }
+  // A computer's screen (the back-office look): the menu down the left, and Home is the dashboard
+  const WIDE = matchMedia("(min-width: 1024px)");
+  // The menu link each screen marks, by the start of its address (#game=12 is "game"); a screen not listed marks the
+  // link of its tab (an event marks Events, Previous rounds or Leaderboard, as its back link does)
+  const SIDE_OF = { "": "", dashboard: "dashboard", games: "games", newgame: "games", editgame: "games", rounds: "rounds", year: "year",
+    leaderboard: "leaderboard", divisions: "leaderboard", pinkboard: "leaderboard", mpboard: "leaderboard", chboard: "leaderboard", adjust: "leaderboard",
+    points: "points", knockouts: "knockouts", knockout: "knockouts", tours: "tours", tour: "tours", newtour: "tours", edittour: "tours",
+    courses: "courses", course: "courses", newcourse: "courses", editcourse: "courses", members: "members", member: "members", handicaps: "handicaps",
+    memberships: "memberships", finance: "finance", finout: "finout", finoutrep: "finout", finevents: "finevents", finevent: "finevents",
+    fintours: "fintours", fintour: "fintours", finbank: "finbank", finfees: "finfees", finhcp: "finhcp", admin: "admin", vendors: "vendors",
+    adminpoints: "adminpoints", challenges: "challenges", adminmp: "adminmp", passwords: "passwords", banner: "banner", me: "me" };
+  function markSide(tab) {
+    const key = location.hash.slice(1).split("=")[0];
+    let k = SIDE_OF[key] ?? tab ?? "";
+    if (key === "") k = WIDE.matches ? "dashboard" : "games";
+    let on = null;
+    document.querySelectorAll("#side a[data-side]").forEach((a) => {
+      const hit = a.dataset.side === k;
+      a.setAttribute("aria-current", hit ? "page" : "false");
+      if (hit) on = a;
+    });
+    // Where you are, in the bar at the top: the menu's group and link
+    const group = on && on.closest(".side-group").querySelector(":scope > span");
+    document.getElementById("crumb").innerHTML = on ? (group ? esc(group.textContent) + " <span aria-hidden=\"true\">›</span> " : "") + `<b>${esc(on.textContent.trim())}</b>` : "<b>AGA Golf</b>";
+  }
   function render(html, tab) {
     const f = document.getElementById("flash");
     f.innerHTML = pendingFlash ? `<p class="flash ${pendingFlash.kind}">${esc(pendingFlash.msg)}</p>` : "";
@@ -898,6 +1223,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     view.innerHTML = html;
     restoreDrafts(drafts);
     ["games", "rounds", "leaderboard", "members", "finance", "me"].forEach((t) => document.getElementById("tab-" + t).setAttribute("aria-current", t === tab ? "page" : "false"));
+    markSide(tab);
     if (!keepScroll) window.scrollTo(0, 0);
     keepScroll = false;
   }
@@ -991,6 +1317,11 @@ fieldset.lock:disabled { opacity: 0.7; }
     document.getElementById("tab-finance").hidden = !me || me.role !== "admin"; // Finance is for the admin only
     document.getElementById("tabs").classList.toggle("many", !!me && me.role === "admin");
     document.getElementById("adminBtn").hidden = !me || me.role !== "admin"; // the Admin screen (#admin)
+    // The menu down the left on a computer: shown once signed in, organisers' and the admin's parts by role
+    document.body.classList.toggle("signed", !!me);
+    document.documentElement.classList.toggle("bo", !!me); // the compact back-office sizes on a computer
+    document.querySelectorAll("#side [data-role]").forEach((el) => { el.hidden = !me || (el.dataset.role === "admin" ? me.role !== "admin" : me.role === "member"); });
+    document.getElementById("sideMe").innerHTML = me ? `<b>${esc(me.name)}</b>${esc(ROLE_NAME[me.role])}` : "";
     document.getElementById("who").textContent = me ? `Signed in as ${me.name}` + (me.role !== "member" ? `, ${ROLE_NAME[me.role].toLowerCase()}` : "") : "Members, events and bookings";
     const auth = document.getElementById("authBtn");
     auth.hidden = !!status.needsSetup;
@@ -1113,6 +1444,8 @@ fieldset.lock:disabled { opacity: 0.7; }
       if (h === "handicaps") return await showHandicaps();
       if (h === "memberships") return await showMemberships();
       if ((m = h.match(/^me(?:=(\d{4}))?$/))) return await showMe(m[1] ? +m[1] : null); // #me=2027: that year's yearly fee
+      // The dashboard, and Home on a computer (phones open on Events, as before)
+      if (h === "dashboard" || (h === "" && WIDE.matches)) return await showDashboard();
       return await showGames();
     } catch (e) {
       if (e.stale) return; // another screen is on its way
@@ -1383,11 +1716,258 @@ fieldset.lock:disabled { opacity: 0.7; }
   // The tours, for the events list and the calendar: none when they can't be read (the events still show)
   const toursOrNone = () => api("GET", "/tours").then((r) => r.tours, (e) => { if (e.stale || e.status === 401) throw e; return []; });
 
+  /* ---------- The dashboard (#dashboard, December 2026, the owner asked) ----------
+     Home on a computer: the events coming up with their bookings, the players at the last rounds, and for the admin
+     the latest payments and the AGA fees. It reads only routes the other screens already use (no new ones); a part
+     that can't be read is left out and the rest still shows. */
+  const DASH_EVENTS = 5, DASH_DETAIL = 3, DASH_ROUNDS = 8, DASH_PAYMENTS = 8, DASH_OWING = 6;
+  const shortDate = (d) => dateOf(d).toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short" });
+  const dayMonth = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short" });
+  const initials = (n) => { const w = String(n || "?").trim().split(/\s+/); return ((w[0] || "?")[0] + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
+  const pct = (a, b) => (b ? Math.max(0, Math.min(100, Math.round((a / b) * 100))) : 0);
+  const meter = (a, b, cls = "") => `<div class="meter ${cls}" aria-hidden="true"><i style="width:${pct(a, b)}%"></i></div>`;
+  // The dashboard's club champs (v2, the owner asked): a short table a board (Overall, each division, Pink Scooter) with
+  // tabs, from /leaderboard, and the leaders at the foot
+  const DASH_LB = 8;
+  const posBadge = (p, list) => `<span class="pos-b${p.place && p.place <= 3 ? " p" + p.place : ""}">${placeText(p, list)}</span>`;
+  function dashBoard(d, y) {
+    const table = (players, overall) => {
+      const q = players.filter((p) => p.qualified), list = q.concat(players.filter((p) => !p.qualified)).slice(0, DASH_LB);
+      if (!list.length) return `<p class="empty">No results in ${y} yet.</p>`;
+      const sub = (p) => [p.wins ? plural(p.wins, "win") : "", overall && p.majors ? plural(p.majors, "Major") : ""].filter(Boolean).join(" · ");
+      return `<div class="scroll"><table class="dt" style="min-width:520px"><thead><tr><th style="width:9%">Pos</th><th>Player</th><th class="n">Games</th><th class="n">Total</th><th class="n">Avg</th></tr></thead><tbody>` +
+        list.map((p) => `<tr${p.me ? ' class="me"' : ""}><td>${p.qualified ? posBadge(p, q) : '<span class="pos-b">–</span>'}</td>
+          <td><b>${esc(p.name)}</b>${p.me ? ' <span class="chip ok">You</span>' : ""}${sub(p) ? `<small>${esc(sub(p))}</small>` : ""}</td>
+          <td class="n">${p.qualified ? p.games + (p.games > d.bestOf ? ` <span class="hint">· best ${d.bestOf}</span>` : "") : `<span class="chip">${p.games} · needs ${d.minGames - p.games} more</span>`}</td>
+          <td class="n"><b>${fmtPts(p.total)}</b></td><td class="n">${fmtPts(p.average)}</td></tr>`).join("") + "</tbody></table></div>";
+    };
+    const pink = d.pink.length ? `<div class="scroll"><table class="dt"><thead><tr><th style="width:9%">Pos</th><th>Player</th><th class="n">Points</th></tr></thead><tbody>` +
+        d.pink.slice(0, DASH_LB).map((p) => `<tr${p.me ? ' class="me"' : ""}><td>${posBadge(p, d.pink)}</td><td><b>${esc(p.name)}</b></td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`).join("") + "</tbody></table></div>"
+      : `<p class="empty">No Pink Scooter awards in ${y} yet.</p>`;
+    const panes = [["overall", "Overall", table(d.players, true)]].concat(d.divisions.map((x, i) => ["div" + i, x.name, table(x.players, false)]), [["pink", "Pink Scooter", pink]]);
+    const counted = d.games.filter((g) => g.roundClosed && !g.tour && g.status !== "cancelled").length;
+    const lead = (players) => players.filter((p) => p.qualified && p.place === 1);
+    const foot = [d.divisions.length ? `<span><b>Division leaders</b> · ${d.divisions.map((x) => `${esc(x.name)}: ${lead(x.players).length ? esc(listText(lead(x.players).map((p) => p.name))) + " " + fmtPts(lead(x.players)[0].total) : "none yet"}`).join(" · ")}</span>` : "",
+      d.pink.length ? `<span><span class="chip pink">Pink Scooter</span> ${esc(listText(d.pink.filter((p) => p.place === 1).map((p) => p.name)))} · ${fmtPts(d.pink[0].points)}</span>` : "",
+      d.final ? `<span>Final game: ${esc(d.final.name || longDate(d.final.playDate))}</span>` : ""].filter(Boolean);
+    return `<section class="panel dmain"><div class="panel-h" style="flex-wrap:wrap"><div><h3>Club champs leaderboard ${y}</h3><p>Best ${d.bestOf} games count · qualify after ${d.minGames} · ${plural(counted, "event")} counted</p></div>
+        <div class="actions"><div class="lbtabs" role="group" aria-label="Leaderboard">${panes.map(([k, l], i) => `<button type="button" data-lbtab="${k}" aria-pressed="${i === 0}">${esc(l)}</button>`).join("")}</div>
+        <a href="#leaderboard=${y}">Leaderboard ›</a></div></div>
+      ${panes.map(([k, , h], i) => `<div data-lbpane="${k}"${i ? " hidden" : ""}>${h}</div>`).join("")}
+      ${foot.length ? `<div class="dfoot">${foot.join("")}</div>` : ""}</section>`;
+  }
+  // The dashboard's challenges: each challenge with its leader this year, and the top challenge winners (/challenge-board)
+  function dashChallenges(d, y) {
+    const wins = d.players.reduce((a, p) => a + p.wins, 0);
+    const rows = d.challenges.map((c, i) => {
+      const best = Math.max(0, ...d.players.map((p) => p.by[i].wins)), n = d.players.reduce((a, p) => a + p.by[i].wins, 0);
+      const leaders = best ? d.players.filter((p) => p.by[i].wins === best).map((p) => p.name) : [];
+      return `<div class="chrow">${chIcon(c.icon, "sm")}<div><p><b>${esc(c.name)}</b><small>${plural(n, "win")}</small></p>
+        <small>${leaders.length ? `${leaders.length > 1 ? "Leaders" : "Leader"} <b style="color:var(--ink)">${esc(leaders.length > 2 ? `${leaders.slice(0, 2).join(", ")} and ${leaders.length - 2} more` : listText(leaders))}</b> · ${plural(best, "win")}` : "No winner yet"}</small></div></div>`;
+    }).join("");
+    const top = d.players.slice().sort((a, b) => b.wins - a.wins || b.total - a.total || a.name.localeCompare(b.name)).slice(0, 3), most = Math.max(1, ...top.map((p) => p.wins));
+    return `<section class="panel dside"><div class="panel-h"><div><h3>Challenges ${y}</h3><p>${wins ? `${plural(wins, "win")} so far · points count on the leaderboard` : "Wins count once an event’s round is closed"}</p></div><a href="#chboard=${y}">Challenges ›</a></div>
+      ${rows || `<p class="empty">No challenge wins in ${y} yet.</p>`}
+      ${top.length ? `<p class="dlabel">Most challenge wins</p><div class="hbars">${top.map((p) => `<div><span>${esc(p.name)}</span>${meter(p.wins, most)}<b>${plural(p.wins, "win")}${p.total ? ` · ${fmtPts(p.total)} pts` : ""}</b></div>`).join("")}</div>` : ""}</section>`;
+  }
+  async function showDashboard() {
+    const today = todayText(), y = +today.slice(0, 4);
+    // A part that can't be read is left out; a newer screen, or a lost sign-in, still stops the screen
+    const opt = (p) => p.catch((e) => { if (e.stale || e.status === 401) throw e; return null; });
+    const none = Promise.resolve(null);
+    const [gl, r1, mem, fin, out, fee, hcp, lb, cb] = await Promise.all([api("GET", "/games"), opt(api("GET", "/rounds?year=" + y)),
+      isOrg() ? opt(api("GET", "/members")) : none,
+      isAdmin() ? opt(api("GET", "/finance")) : none, isAdmin() ? opt(api("GET", "/finance/out")) : none,
+      isAdmin() ? opt(api("GET", "/finance/fees?year=" + y)) : none, isAdmin() ? opt(api("GET", "/finance/handicap?year=" + y)) : none,
+      opt(api("GET", "/leaderboard?year=" + y)), opt(api("GET", "/challenge-board?year=" + y))]);
+    backTo = "dashboard";
+    const coming = gl.games.filter((g) => g.playDate >= gl.today && g.status !== "cancelled" && !g.roundClosed).slice(0, DASH_EVENTS);
+    // Organisers: who has paid for the next few events (from each event's own page). Last year's rounds only when this
+    // year hasn't had enough for the chart yet (each request costs the club's Netlify credits)
+    const detail = {};
+    const [r0, ...ds] = await Promise.all([r1 && r1.rounds.length >= DASH_ROUNDS ? none : opt(api("GET", "/rounds?year=" + (y - 1))),
+      ...(isOrg() ? coming.filter((g) => !g.tour).slice(0, DASH_DETAIL).map((g) => opt(api("GET", "/games/" + g.id))) : [])]);
+    ds.forEach((d) => { if (d && d.totals) detail[d.game.id] = d; });
+    const players = (g) => g.yesCount + g.guestCount;
+    const seats = (g) => (g.maxCarts === null || g.maxCarts === undefined ? null : g.maxCarts * CART_SEATS);
+    const paidOf = (d) => ({ n: d.bookings.filter((b) => b.answer === "yes" && b.paid).length + d.guests.filter((x) => x.paid).length,
+      of: d.totals.yes + d.totals.guests, cents: d.totals.paidCents, owed: d.totals.owedCents });
+
+    // The figures across the top
+    const next = coming[0], kpis = [];
+    kpis.push(next ? `<a class="kpi" href="#game=${next.id}"><small>Next event · ${esc(shortDate(next.playDate))}</small>
+        <b>${players(next)}${next.maxPlayers ? ` <span>of ${next.maxPlayers} players</span>` : ` <span>playing</span>`}</b>${next.maxPlayers ? meter(players(next), next.maxPlayers) : ""}
+        <span class="ksub">${esc(next.name || next.course)}${next.waitCount ? ` · ${next.waitCount} waiting` : ""}${seats(next) !== null ? ` · ${next.cartCount} of ${seats(next)} cart seats` : ""}</span></a>`
+      : '<div class="kpi"><small>Next event</small><b>None yet</b><span class="ksub">No events are coming up.</span></div>');
+    if (mem) {
+      const by = (k) => mem.members.filter((m) => m.membership === k).length;
+      kpis.push(`<a class="kpi" href="#members"><small>Full members</small><b>${by("full")}</b><span class="ksub">${by("waiting")} waiting to join · ${by("guest")} guest members</span></a>`);
+    } else {
+      const playing = coming.filter((g) => g.mine && g.mine.answer === "yes").length;
+      kpis.push(`<a class="kpi" href="#games"><small>You’re playing in</small><b>${playing} <span>of ${coming.length} events coming up</span></b><span class="ksub">Tap an event to answer</span></a>`);
+    }
+    const rounds = [...(r1 ? r1.rounds : []), ...(r0 ? r0.rounds : [])];
+    if (fin) {
+      const net = fin.totalCents - (out ? out.totalCents : 0);
+      kpis.push(`<a class="kpi" href="#finance"><small>Money in · ${fin.year}–${String(fin.year + 1).slice(2)}</small><b>${money(fin.totalCents)}</b>
+        <span class="ksub">${out ? `Money out ${money(out.totalCents)} · ${net < 0 ? "Net −" + money(-net) : "Net " + money(net)}` : "Confirmed payments"}</span></a>`);
+    } else kpis.push(`<a class="kpi" href="#rounds"><small>Rounds played in ${y}</small><b>${r1 ? r1.rounds.length : "–"}</b><span class="ksub">${rounds[0] ? "Last: " + esc(rounds[0].name || rounds[0].course) + ", " + esc(dayMonth(rounds[0].playDate)) : "None yet"}</span></a>`);
+    // The AGA fees still to pay, so far this year (the parts whose day has come)
+    const owing = [...(fee ? fee.rows.map((r) => ({ ...r, what: "AGA Subs", href: "#finfees=" + y })) : []), ...(hcp ? hcp.rows.map((r) => ({ ...r, what: "AGC Handicap", href: "#finhcp=" + y })) : [])]
+      .map((r) => ({ ...r, left: r.dueSoFarCents - r.paidCents })).filter((r) => r.left > 0).sort((a, b) => b.left - a.left || a.name.localeCompare(b.name));
+    if (fin) kpis.push(`<a class="kpi" href="#finfees=${y}"><small>Fees outstanding · ${y}</small><b class="${owing.length ? "owing" : ""}">${money(owing.reduce((a, r) => a + r.left, 0))}</b>
+        <span class="ksub">${fin.toCheck ? `<span class="chip warn">${fin.toCheck} to check</span> · ` : ""}${owing.length} ${owing.length === 1 ? "member" : "members"} still to pay</span></a>`);
+
+    // Event tracking: the events coming up, their bookings, carts and payments
+    const evRow = (g) => {
+      const max = g.maxPlayers, p = players(g), s = seats(g), d = detail[g.id];
+      const booked = g.bookingsOpenOn && g.bookingsOpenOn > gl.today ? `<span class="chip">Opens ${esc(dayMonth(g.bookingsOpenOn))}</span>`
+        : `<div class="booked">${max ? meter(p, max) : ""}<span>${p}${max ? " / " + max : " playing"}</span></div>`;
+      let last;
+      if (isOrg()) {
+        const pd = d && paidOf(d);
+        last = !d ? '<span class="hint">–</span>' : !pd.owed ? '<span class="chip">No charge</span>'
+          : `<span class="chip ${pd.n >= pd.of ? "ok" : "warn"}">${pd.n} of ${pd.of}</span><small>${money(pd.cents)} of ${money(pd.owed)}</small>`;
+      } else {
+        const a = g.mine && g.mine.answer;
+        last = `<span class="chip ${a === "yes" ? "ok" : a === "wait" ? "flag" : a ? "" : "warn"}">${a === "yes" ? "Playing" : a === "wait" ? "Waiting" : a ? "Not playing" : "Not answered"}</span>`;
+      }
+      return `<tr><td><a href="#game=${g.id}">${esc(g.name || g.course)}</a>${kindTag(g)}<small>${esc(g.course)}${g.status === "closed" ? " · Bookings closed" : ""}</small></td>
+        <td class="nw">${esc(shortDate(g.playDate))}${g.teeTime ? `<small>${esc(fmtTime(g.teeTime))}</small>` : ""}</td><td>${booked}</td>
+        <td class="n">${g.waitCount || "–"}</td><td class="n">${s === null ? g.cartCount || "–" : `${g.cartCount} / ${s}`}</td><td>${last}</td></tr>`;
+    };
+    // Players at the last rounds played: one bar a round, the newest on the right (hover or tap for the numbers)
+    const last8 = rounds.slice(0, DASH_ROUNDS).reverse(), top = Math.max(1, ...last8.map((r) => r.members + r.guestCount));
+    const avg = last8.length ? Math.round((last8.reduce((a, r) => a + r.members + r.guestCount, 0) / last8.length) * 10) / 10 : 0;
+    const chart = last8.length ? `<div class="bars">${last8.map((r, i) => {
+        const n = r.members + r.guestCount, lab = `${r.name || r.course}, ${shortDate(r.playDate)}: ${n} players (${r.members} members, ${r.guestCount} guests)`;
+        return `<a class="bar" href="#game=${r.id}" title="${esc(lab)}" aria-label="${esc(lab)}">${i === last8.length - 1 ? `<b>${n}</b>` : ""}<i style="height:${Math.round((n / top) * 120)}px"></i></a>`;
+      }).join("")}</div><div class="barx" aria-hidden="true">${last8.map((r) => `<span>${esc(dayMonth(r.playDate))}</span>`).join("")}</div>`
+      : '<p class="empty">No rounds have been played yet.</p>';
+    const tracking = `<section class="panel dmain"><div class="panel-h"><div><h3>Event tracking</h3><p>Bookings, carts and ${isOrg() ? "payments" : "your answer"} for the events coming up</p></div><a href="#games">All events ›</a></div>
+      ${coming.length ? `<div class="scroll"><table class="dt" style="min-width:640px"><thead><tr><th>Event</th><th>Date</th><th>Booked</th><th class="n">Waiting</th><th class="n">Cart seats</th><th>${isOrg() ? "Paid" : "You"}</th></tr></thead>
+        <tbody>${coming.map(evRow).join("")}</tbody></table></div>` : '<p class="empty">No events are coming up.</p>'}
+      <div class="panel-h" style="margin-top:22px"><div><h3>Players per round</h3><p>The last ${last8.length || ""} rounds played${last8.length ? ` · average ${avg}` : ""}</p></div><a href="#rounds">Previous rounds ›</a></div>${chart}</section>`;
+
+    let side;
+    if (fin) {
+      const feeBox = (d, name, cls, href) => (!d || !d.amountCents
+        ? `<div class="feebox"><p><b>${name}</b></p><span class="hint">Not set for ${y}. <a href="#admin=${y}">Set it under Fees</a>.</span></div>`
+        : `<div class="feebox"><p><b><a href="${href}">${name}</a></b><span><b>${money(d.totals.paidCents)}</b> of ${money(d.totals.dueSoFarCents)}</span></p>${meter(d.totals.paidCents, d.totals.dueSoFarCents, "lg " + cls)}
+          <span class="hint">${d.rows.filter((r) => r.dueSoFarCents > 0 && r.paidCents >= r.dueSoFarCents).length} of ${d.rows.filter((r) => r.dueSoFarCents > 0).length} paid up so far${d.totals.checkingCents ? ` · ${money(d.totals.checkingCents)} to check` : ""}</span></div>`);
+      side = `<section class="panel dside"><div class="panel-h"><div><h3>Fees ${y}</h3><p>Paid against what’s due so far</p></div><a href="#admin=${y}">Fees ›</a></div>
+        ${feeBox(fee, "AGA Subs", "", "#finfees=" + y)}${feeBox(hcp, "AGC Handicap", "blue", "#finhcp=" + y)}
+        <h3 style="margin:20px 0 4px;font-size:0.95rem">Still to pay</h3>${owing.length ? `<ul class="owing">${owing.slice(0, DASH_OWING).map((r) =>
+          `<li><span class="av" aria-hidden="true">${esc(initials(r.name))}</span><span class="who"><a href="#member=${r.memberId}">${esc(r.name)}</a><small>${r.what}</small></span><b>${money(r.left)}</b></li>`).join("")}</ul>
+          ${owing.length > DASH_OWING ? `<p class="hint">And ${owing.length - DASH_OWING} more: see <a href="#finfees=${y}">AGA Subs</a> and <a href="#finhcp=${y}">AGC Handicap</a>.</p>` : ""}`
+          : '<p class="hint">Everyone is paid up so far.</p>'}</section>`;
+    } else {
+      side = `<section class="panel dside"><div class="panel-h"><div><h3>Latest rounds</h3><p>Results and scorecards</p></div><a href="#leaderboard">Leaderboard ›</a></div>
+        ${rounds.length ? `<ul class="owing">${rounds.slice(0, 5).map((r) => `<li><span class="av" aria-hidden="true">${esc(String(dateOf(r.playDate).getDate()))}</span>
+          <span class="who"><a href="#game=${r.id}">${esc(r.name || r.course)}</a><small>${esc(shortDate(r.playDate))} · ${r.members + r.guestCount} players</small></span>
+          ${r.mine && r.mine.place ? `<span class="chip ok">You: ${esc(String(r.mine.place))}</span>` : ""}</li>`).join("")}</ul>` : '<p class="empty">No rounds have been played yet.</p>'}</section>`;
+    }
+    let html = `<div class="dash-h"><div><h2>Dashboard</h2><p>${esc(longDate(today))}${fin ? ` · Financial year ${fin.year}–${String(fin.year + 1).slice(2)}` : ""}</p></div>
+      <div class="actions">${isOrg() ? '<a class="btn btn-primary" href="#newgame">+ New event</a>' : ""}${fin ? '<a class="btn" href="#finance">Money in</a>' : ""}<a class="btn" href="#games">All events</a></div></div>
+      <section class="kpis" aria-label="Key figures">${kpis.join("")}</section><div class="dgrid">${tracking}${side}</div>`;
+    // The club champs and the challenges this year (v2, the owner asked)
+    if (lb || cb) html += `<div class="dgrid">${lb ? dashBoard(lb, y) : ""}${cb ? dashChallenges(cb, y) : ""}</div>`;
+
+    // The admin: the latest payments, and Money in by type
+    if (fin) {
+      const nameOf = (id) => (fin.members.find((m) => m.id === id) || {}).name || "A member";
+      const payRow = (r) => `<tr><td class="nw">${esc(dayMonth(r.paidOn))}</td><td><b>${esc(r.memberId ? nameOf(r.memberId) : r.payerName)}</b>${r.memberId ? "" : "<small>Not a member</small>"}</td>
+        <td>${[...new Set(r.items.map((i) => fin.kinds[i.kind] || i.kind))].map((k) => `<span class="chip blue">${esc(k)}</span>`).join(" ")}</td>
+        <td><small>${esc([r.particulars, r.code, r.reference].filter(Boolean).join(" ") || "–")}</small></td><td class="n"><b>${money(r.amountCents)}</b></td>
+        <td>${r.confirmed ? '<span class="chip ok">Confirmed</span>' : `<button type="button" class="btn" data-fok="${r.id}">Confirm</button>`}</td></tr>`;
+      const kinds = fin.byKind.filter((k) => k.totalCents > 0), most = Math.max(1, ...kinds.map((k) => k.totalCents));
+      html += `<div class="dgrid"><section class="panel dmain"><div class="panel-h"><div><h3>Latest payments</h3><p>Money in, newest first. Payments members added wait for you to confirm them.</p></div><a href="#finance">Money in ›</a></div>
+        ${fin.receipts.length ? `<div class="scroll"><table class="dt" style="min-width:640px"><thead><tr><th>Date</th><th>Payer</th><th>For</th><th>Reference</th><th class="n">Amount</th><th>Status</th></tr></thead>
+          <tbody>${fin.receipts.slice(0, DASH_PAYMENTS).map(payRow).join("")}</tbody></table></div>` : '<p class="empty">No payments this financial year yet.</p>'}</section>
+        <section class="panel dside"><div class="panel-h"><div><h3>Money in by type</h3><p>Confirmed, this financial year</p></div><a href="#finout">Money out ›</a></div>
+        ${kinds.length ? `<div class="kbars">${kinds.map((k) => `<div><p><span>${esc(k.name)}</span><b>${money(k.totalCents)}</b></p>${meter(k.totalCents, most)}</div>`).join("")}</div>` : '<p class="empty">Nothing confirmed yet.</p>'}</section></div>`;
+    }
+    render(html, "");
+    view.onclick = (e) => {
+      // The leaderboard's tabs (Overall, each division, Pink Scooter): one table shows at a time
+      const t = e.target.closest("[data-lbtab]");
+      if (t) {
+        view.querySelectorAll("[data-lbtab]").forEach((x) => x.setAttribute("aria-pressed", String(x === t)));
+        view.querySelectorAll("[data-lbpane]").forEach((x) => { x.hidden = x.dataset.lbpane !== t.dataset.lbtab; });
+        return;
+      }
+      const b = e.target.closest("[data-fok]");
+      if (b) return act(() => api("POST", `/finance/receipts/${b.dataset.fok}/confirm`), "Payment confirmed.");
+    };
+  }
+
+  /* Events on a computer (v2, December 2026, the owner asked): the events and golf tours still to come, in tables, with
+     no Yes or No here (members answer in the phone app; organisers change anyone's answer on the event's page).
+     Organisers also see events already played whose round isn't closed yet, to close them. Phones keep the cards. */
+  function gamesTable(today, live, tours) {
+    const up = live.filter((g) => g.playDate >= today), played = live.filter((g) => g.playDate < today && g.status !== "cancelled").reverse();
+    const tup = tours.filter((t) => t.endDate >= today).sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0));
+    const dblock = (d) => { const x = dateOf(d); return `<span class="dblock"><small>${x.toLocaleDateString("en-NZ", { weekday: "short" })}</small><b>${x.getDate()}</b><small>${x.toLocaleDateString("en-NZ", { month: "short" })}</small></span>`; };
+    const players = (g) => g.yesCount + g.guestCount;
+    const seats = (g) => (g.maxCarts === null || g.maxCarts === undefined ? null : g.maxCarts * CART_SEATS);
+    const booking = (g) => (g.status === "cancelled" ? '<span class="chip bad">Cancelled</span>' : g.playDate === today ? '<span class="chip flag">Today</span>'
+      : g.status === "closed" ? '<span class="chip warn">Closed</span>' : yesWaits(g, today, null) ? `<span class="chip">Opens ${esc(dayMonth(g.bookingsOpenOn))}</span>`
+      : g.maxPlayers && players(g) >= g.maxPlayers ? '<span class="chip warn">Full</span>' : '<span class="chip ok">Open</span>');
+    const bookedCell = (n, max) => `<div class="booked">${max ? meter(n, max) : ""}<span>${n}${max ? " / " + max : ""}</span></div>`;
+    const evRow = (g) => `<tr data-href="#game=${g.id}"><td class="d">${dblock(g.playDate)}</td>
+      <td><a href="#game=${g.id}">${esc(gameTitle(g))}</a>${kindTag(g)}<small>${esc([g.name ? formatName(g) : "", g.teeTime ? "First tee " + fmtTime(g.teeTime) : ""].filter(Boolean).join(" · ") || "–")}</small></td>
+      <td>${esc(g.course)}</td><td>${g.status === "cancelled" ? '<span class="hint">–</span>' : bookedCell(players(g), g.maxPlayers)}</td>
+      <td class="n">${g.waitCount || "–"}</td><td class="n">${seats(g) === null ? g.cartCount || "–" : `${g.cartCount} / ${seats(g)}`}</td>
+      <td class="n">${g.priceGameCents ? money(g.priceGameCents) : "–"}</td><td>${booking(g)}</td><td class="go" aria-hidden="true">›</td></tr>`;
+    const tourRow = (t) => `<tr data-href="#tour=${t.id}"><td class="d">${dblock(t.startDate)}</td>
+      <td><a href="#tour=${t.id}">${esc(t.name)}</a><span class="tag tour">Golf tour</span><small>${esc(tourWhen(t))}</small></td>
+      <td>${esc(plural(t.courseCount, "course"))}</td><td>${bookedCell(t.yesCount, t.maxPlayers)}</td><td class="n">${t.waitCount || "–"}</td><td class="n">${t.maybeCount || "–"}</td>
+      <td class="n">${t.costCents ? money(t.costCents) : "–"}</td><td>${t.startDate <= today ? '<span class="chip flag">On now</span>' : '<span class="chip ok">Open</span>'}</td><td class="go" aria-hidden="true">›</td></tr>`;
+    const playedRow = (g) => `<tr data-href="#game=${g.id}"><td class="d">${dblock(g.playDate)}</td><td><a href="#game=${g.id}">${esc(gameTitle(g))}</a>${kindTag(g)}</td>
+      <td>${esc(g.course)}</td><td class="n">${players(g)}</td><td>Close the round on its page</td><td class="go" aria-hidden="true">›</td></tr>`;
+    const real = up.filter((g) => g.status !== "cancelled"), next = real[0], nextTour = tup[0];
+    const kpi = (label, big, sub) => `<div class="kpi"><small>${label}</small><b>${big}</b><span class="ksub">${sub}</span></div>`;
+    const html = `<div class="dash-h"><div><h2>Events</h2><p>Events and golf tours still to come</p></div>
+        <div class="actions"><a class="btn" href="#year">Year calendar</a><a class="btn" href="#knockouts">Match play knockout</a><a class="btn" href="#tours">Golf tours</a><a class="btn" href="#courses">Courses</a>
+        ${isOrg() ? '<a class="btn" href="#newtour">+ New tour</a><a class="btn btn-primary" href="#newgame">+ New event</a>' : ""}</div></div>
+      <section class="kpis mini" aria-label="Summary">
+        ${kpi("Events coming up", real.length, next ? `Next: ${esc(gameTitle(next))}, ${esc(shortDate(next.playDate))}` : "None yet")}
+        ${kpi("Players booked", real.reduce((a, g) => a + players(g), 0), `Across ${plural(real.length, "event")}`)}
+        ${kpi("Waiting lists", real.reduce((a, g) => a + g.waitCount, 0), "People waiting for a spot")}
+        ${kpi("Golf tours", tup.length, nextTour ? `${esc(nextTour.name)}: ${nextTour.yesCount} joining` : "None coming up")}</section>
+      <div class="filters"><div class="lbtabs" role="group" aria-label="Show">
+          <button type="button" data-evf="all" aria-pressed="true">All · ${up.length + tup.length}</button><button type="button" data-evf="event" aria-pressed="false">Events · ${up.length}</button><button type="button" data-evf="tour" aria-pressed="false">Golf tours · ${tup.length}</button></div>
+        <span class="hint">Members say whether they’re playing in the AGA Golf phone app.</span></div>
+      <section class="panel" data-evsec="event"><div class="panel-h"><div><h3>Events</h3><p>Bookings open 30 days before each event</p></div><a href="#year">Year calendar ›</a></div>
+        ${up.length ? `<div class="scroll"><table class="dt evtable" style="min-width:820px"><thead><tr><th>Date</th><th>Event</th><th>Course</th><th>Booked</th><th class="n">Waiting</th><th class="n">Cart seats</th><th class="n">Price</th><th>Bookings</th><th><span class="sr">Open</span></th></tr></thead>
+          <tbody>${up.map(evRow).join("")}</tbody></table></div>` : `<p class="empty">No events coming up yet.${isOrg() ? " Press New event to add one." : ""}</p>`}</section>
+      <section class="panel" data-evsec="tour"><div class="panel-h"><div><h3>Golf tours</h3><p>Trips of a few days, Blue v Red</p></div><a href="#tours">All tours ›</a></div>
+        ${tup.length ? `<div class="scroll"><table class="dt evtable" style="min-width:820px"><thead><tr><th>Starts</th><th>Tour</th><th>Courses</th><th>Joining</th><th class="n">Waiting</th><th class="n">Maybe</th><th class="n">Cost</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead>
+          <tbody>${tup.map(tourRow).join("")}</tbody></table></div>` : `<p class="empty">No golf tours coming up.${isOrg() ? ' <a href="#newtour">Set one up</a>.' : ""}</p>`}</section>
+      ${isOrg() && played.length ? `<section class="panel" data-evsec="event"><div class="panel-h"><div><h3>Played, round still to close (${played.length})</h3><p>Close each round for everyone on the event’s page, then give the positions</p></div></div>
+        <div class="scroll"><table class="dt evtable" style="min-width:620px"><thead><tr><th>Date</th><th>Event</th><th>Course</th><th class="n">Played</th><th>To do</th><th><span class="sr">Open</span></th></tr></thead>
+          <tbody>${played.map(playedRow).join("")}</tbody></table></div></section>` : ""}
+      <p class="hint">Once an organiser closes an event’s round, it moves to <a href="#rounds">Previous rounds</a>. Every event is in the <a href="#year">year calendar</a>.</p>`;
+    render(html, "games");
+    view.onclick = (e) => {
+      const f = e.target.closest("[data-evf]");
+      if (f) {
+        view.querySelectorAll("[data-evf]").forEach((x) => x.setAttribute("aria-pressed", String(x === f)));
+        view.querySelectorAll("[data-evsec]").forEach((x) => { x.hidden = f.dataset.evf !== "all" && x.dataset.evsec !== f.dataset.evf; });
+        return;
+      }
+      // A row opens its event or tour (its name is the link too)
+      const r = e.target.closest("tr[data-href]");
+      if (r && !e.target.closest("a, button")) location.hash = r.dataset.href;
+    };
+  }
+
   async function showGames() {
     const [{ today, games }, tours] = await Promise.all([api("GET", "/games"), toursOrNone()]);
     backTo = "games";
     // A round an organiser has closed for everyone is a previous round: it's under Previous rounds, not here
     const live = games.filter((g) => !g.roundClosed);
+    if (WIDE.matches) return gamesTable(today, live, tours);
     const up = live.filter((g) => g.playDate >= today), past = live.filter((g) => g.playDate < today).reverse();
     const next = up.find((g) => g.status !== "cancelled");
     // Coming up: the other events and the tours not over yet, by date (a tour by its first day)
@@ -2555,6 +3135,92 @@ fieldset.lock:disabled { opacity: 0.7; }
           <span class="hint">They take ${esc(x.name)}’s place in the knockout${x.opponent ? ` and play ${esc(x.opponent)}` : ""}. Someone who isn’t playing in this event yet also needs to say Yes.</span></label>
         ${errP}<div class="actions"><button class="btn" type="submit">Put them in the match</button></div></form>` : "") + "</div>").join("");
   }
+  /* The event page on a computer (v2, December 2026, the owner asked): a banner with the event and organisers' Share,
+     Email and Edit, the figures in one strip, links to the panels, then the panels the page always has (bookings, the
+     waiting list, the line-up, challenges, results) with the event's details, payments and the organiser's buttons in a
+     column beside them. No Yes or No: members answer in the phone app, and organisers change anyone's answer in Bookings. */
+  function eventWide(d, back, backName, canEnter) {
+    const g = d.game, mine = d.mine, sp = d.spots, org = !!d.bookings, cancelled = g.status === "cancelled", past = g.playDate < d.today;
+    const cs = d.carts || { max: null, taken: 0, seats: 0, left: null }, groups = matchesOf(d.going).length;
+    const state = cancelled ? "Cancelled" : g.roundClosed ? "Round closed" : past ? "Played" : g.status === "closed" ? "Bookings closed"
+      : yesWaits(g, d.today, null) ? `Bookings open ${dayMonth(g.bookingsOpenOn)}` : "Bookings open";
+    const meta = [longDate(g.playDate), g.teeTime ? "First tee " + fmtTime(g.teeTime) : "", g.course, formatName(g),
+      eventTeeName(d) ? "off " + eventTeeName(d) : "", allowOf(g) !== null ? allowOf(g) + "% handicap" : ""].filter(Boolean).join(" · ");
+    const canEmail = status.emailEnabled && !cancelled && g.playDate >= d.today;
+    const top = `<a class="back" href="#${back}">‹ ${backName}</a>
+      <section class="evtop"><div><div class="tags">${kindTag(g)}<span class="chip">${esc(state)}</span>${g.divisions && g.divisions.length ? `<span class="chip">${esc(plural(g.divisions.length, "division"))}</span>` : ""}</div>
+        <h2>${esc(g.name || longDate(g.playDate))}</h2><p>${esc(meta)}</p></div>
+        <div class="actions">${org && !cancelled ? `<a class="btn" href="${esc(waUrl("", shareText(g)))}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ""}
+          ${org && canEmail ? '<button type="button" class="btn" data-act="email">Email all members</button>' : ""}
+          ${org && !g.roundClosed ? `<a class="btn on" href="#editgame=${g.id}">Edit event</a>` : ""}
+          ${!org && g.courseId ? `<a class="btn" href="#course=${g.courseId}">The course card</a>` : ""}</div></section>`;
+
+    // The figures
+    const fig = (label, big, sub, extra = "") => `<div><small>${label}</small><b>${big}</b>${extra}${sub ? `<span class="ksub">${sub}</span>` : ""}</div>`;
+    const figs = [fig("Players", `${sp.taken}${sp.max ? ` <span>of ${sp.max}</span>` : ""}`, sp.max ? `${plural(sp.left, "spot")} left` : "No limit", sp.max ? meter(sp.taken, sp.max) : ""),
+      fig("Waiting list", d.waiting.length, d.waiting.length ? "Nobody moves in automatically" : "Nobody waiting"),
+      fig("Cart seats", `${cs.taken}${cs.max !== null ? ` <span>of ${cs.seats}</span>` : ""}`, cs.max !== null ? `${plural(cs.max, "cart")} · ${plural(cs.left, "seat")} left` : "No limit")];
+    if (org && d.totals && d.totals.owedCents) {
+      const n = d.bookings.filter((b) => b.answer === "yes" && b.paid).length + d.guests.filter((x) => x.paid).length;
+      figs.push(fig("Paid", `${n} <span>of ${d.totals.yes + d.totals.guests}</span>`, `${money(d.totals.paidCents)} of ${money(d.totals.owedCents)}`));
+    } else if (!org) {
+      const a = mine && mine.answer;
+      figs.push(fig("You", a === "yes" ? "Playing" : a === "wait" ? `Waiting <span>#${mine.waitingPlace}</span>` : a ? "Not playing" : "No answer", "Answer in the AGA Golf app"));
+    }
+    figs.push(fig("Groups", groups ? plural(groups, "group") : "Not drawn", g.roundClosed ? "As they played" : canStart(g) ? "The round can start" : `Round starts from ${esc(shortDate(dayBefore(g.playDate)))}`));
+
+    // Links to the panels, and the panels
+    const toCheck = d.payments ? d.payments.list.filter((x) => !x.confirmed).length : 0;
+    const showResults = canEnter || d.results.length;
+    const jumps = [[org ? "sec-bookings" : "sec-players", org ? "Bookings" : "Players", `<span class="chip">${sp.taken}</span>`],
+      [org && !g.roundClosed ? "lineup" : "", "Groups", groups ? `<span class="chip">${groups}</span>` : ""],
+      [org && d.payments && !cancelled ? "sec-pay" : "", "Payments", toCheck ? `<span class="chip warn">${toCheck} to check</span>` : ""],
+      [(d.challenges || []).length ? "sec-ch" : "", "Challenges", `<span class="chip">${(d.challenges || []).length}</span>`],
+      [showResults ? "sec-res" : "", "Results", ""]].filter((x) => x[0]);
+    const nav = `<nav class="evjump" aria-label="On this page">${jumps.map(([k, l, c]) => `<button type="button" data-jump="${k}">${l}${c}</button>`).join("")}</nav>`;
+    const warn = (cancelled ? '<p class="warnbox">This event has been cancelled.</p>' : g.status === "closed" && !past ? '<p class="warnbox">Bookings are closed.</p>' : "") + (g.roundClosed ? "" : koAwayHtml(d));
+    let main = warn;
+    if (showResults) main += `<div id="sec-res">${resultsPanel(d, canEnter)}</div>`;
+    if (g.roundClosed && !cancelled) main += '<section class="panel scards" id="cards"><h3>Scorecards</h3><p class="hint">Loading the cards…</p></section>';
+    const played = () => (groups ? groupsBoard(g, d.going, mine) : `<section class="panel"><h3>Who played (${d.going.length})</h3>${lineupForMembers(d.going)}</section>`);
+    if (org) main += `<div id="sec-bookings">${bookingsPanel(d)}</div>` + waitingPanel(d) + (g.roundClosed ? played() : lineupPanel(d)) + `<div id="sec-ch">${challengesPanel(d)}</div>`;
+    else main += `<div id="sec-players">${!cancelled && groups ? groupsBoard(g, d.going, mine) + (d.waiting.length ? `<section class="panel">${waitingForMembers(d.waiting)}</section>` : "")
+      : `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>`}</div><div id="sec-ch">${challengesPanel(d)}</div>`;
+
+    // The column beside: the event's details, then payments, then the organiser's buttons (members: their booking)
+    const dd = (t, v) => (v ? `<dt>${t}</dt><dd>${v}</dd>` : "");
+    const limits = [sp.max ? plural(sp.max, "player") : "", cs.max !== null ? plural(cs.max, "cart") : ""].filter(Boolean).join(" · ");
+    const chs = (d.challenges || []).map((c) => esc(c.name) + (c.hole ? ` · hole ${c.hole}` : "")).join("<br>");
+    let side = `<section class="panel"><h3>Event details</h3><dl class="evdl">
+      ${dd("Type", g.major ? "Major" : g.tour ? "Golf tour (doesn’t count for the club champs)" : "Normal event")}
+      ${dd("Price per game", g.priceGameCents ? money(g.priceGameCents) : "Free")}${dd("Cost per cart", g.priceCartCents ? money(g.priceCartCents) : "")}
+      ${dd("Limits", limits || "No limits")}
+      ${dd("Divisions", g.divisions && g.divisions.length ? g.divisions.map((x) => `${esc(x.name)}: ${esc(koRange(x).replace(/^Handicap /, ""))}`).join("<br>") : "")}
+      ${dd("Knockout", g.knockoutId ? `<a href="#knockout=${g.knockoutId}">${esc(g.knockoutName || "Match play knockout")}</a>` : "")}
+      ${dd("Final game", g.final ? `Yes · <a href="#adjust=${g.playDate.slice(0, 4)}">adjustments</a>` : "")}
+      ${dd("Bookings open", g.bookingsOpenOn ? esc(longDate(g.bookingsOpenOn)) : "")}
+      ${dd("Challenges", chs)}${dd("Course", g.courseId ? `<a href="#course=${g.courseId}">The course card ›</a>` : "")}</dl>
+      ${g.notes ? `<p class="notes" style="margin-top:10px">${esc(g.notes)}</p>` : ""}</section>`;
+    if (org) {
+      side += cancelled ? "" : `<div id="sec-pay">${eventPayHtml(d)}</div>`;
+      const statusBtns = g.status === "open" ? '<button type="button" class="btn" data-act="close">Close bookings</button><button type="button" class="btn" data-act="cancel">Cancel event</button>'
+        : g.status === "closed" ? '<button type="button" class="btn" data-act="reopen">Reopen bookings</button><button type="button" class="btn" data-act="cancel">Cancel event</button>'
+        : '<button type="button" class="btn" data-act="reopen">Un-cancel and reopen</button>';
+      side += `<section class="panel"><h3>Organiser</h3>
+        ${g.roundClosed ? '<p class="hint" style="margin-top:0">The round is closed for everyone, so only the results can change. Make the round active again under Round and results to change anything else.</p>'
+          : `<div class="actions">${statusBtns}<button type="button" class="btn" data-act="copy">Copy link</button><button type="button" class="btn danger" data-act="delete">Delete</button></div>`}
+        <p class="evnote">Members answer in the AGA Golf phone app. You can change anyone’s answer in Bookings.${status.emailEnabled ? "" : " Email isn’t set up yet, so share the event in the WhatsApp group."}</p></section>`;
+    } else if (!cancelled) {
+      const a = mine && mine.answer;
+      side += `<section class="panel"><h3>Your booking</h3><p style="margin:0">${a === "yes" ? "You’re playing" + (mine.cart ? ", with a cart." : ".") : a === "wait" ? `You’re number ${mine.waitingPlace} on the waiting list.` : a ? "You said you’re not playing." : "You haven’t answered yet."}</p>
+        ${a === "yes" && isPlaced(mine) ? `<p class="owe">You’re in Match ${mine.matchNo} for ${teamSpan(mine.team)}.</p>` : ""}
+        ${a === "yes" && mine.owesCents ? `<p class="owe">${mine.paid ? `Paid ${money(mine.owesCents)}. Thanks!` : `You owe ${money(mine.owesCents)}.`}</p>` : ""}
+        <p class="evnote">Say whether you’re playing, and start your round, in the AGA Golf phone app.</p></section>`;
+      if (d.myPayments) side += payPanelHtml(d, d.myPayments, "GAME", g.playDate, a === "yes");
+    }
+    return top + `<section class="evfigs" aria-label="Figures">${figs.join("")}</section>` + nav + `<div class="evgrid"><div>${main}</div><aside>${side}</aside></div>`;
+  }
+
   async function showGame(id) {
     const d = await api("GET", "/games/" + id);
     if (shownGame !== id) { editGuest = null; guestFormOpen = false; shownGame = id; }
@@ -2572,15 +3238,18 @@ fieldset.lock:disabled { opacity: 0.7; }
     const notYet = yesWaits(g, d.today, mine && mine.answer);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
-      : back.startsWith("rounds") ? "Previous rounds" : "All events";
-    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds" : "games";
+      : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
+    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
+      : back.startsWith("dashboard") ? "dashboard" : "games";
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
-      <section class="panel">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
+      <section class="panel evhead">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
         : `<h2>${esc(longDate(g.playDate))}${kindTag(g)}</h2><p class="big">${esc(where)}</p>`}
         <p>${esc(formatName(g))}${allowOf(g) !== null ? ", " + allowOf(g) + "% handicap" : ""}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
         ${g.status === "cancelled" ? "" : `<div class="facts" style="margin:0 0 12px"><div><small>Playing</small><b>${sp.taken}${sp.max ? ` of ${sp.max}` : ""}</b></div>` +
           (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") +
-          (cs.max !== null ? `<div><small>Cart seats taken</small><b>${cs.taken} of ${cs.seats}</b></div>` : "") + "</div>"}
+          (cs.max !== null ? `<div><small>Cart seats taken</small><b>${cs.taken} of ${cs.seats}</b></div>` : "") +
+          // Organisers: what's been paid of what the players owe (the Payments panel lower down has who)
+          (d.totals && d.totals.owedCents ? `<div><small>Paid</small><b>${money(d.totals.paidCents)} of ${money(d.totals.owedCents)}</b></div>` : "") + "</div>"}
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
         ${g.major ? `<p class="hint">A Major: places earn points from the Major column of the points table.</p>` : ""}
         ${g.tour ? `<p class="hint">Golf tour: this event doesn’t count for the club champs.</p>` : ""}
@@ -2593,6 +3262,8 @@ fieldset.lock:disabled { opacity: 0.7; }
       </section>`;
     // Results (after your own booking): everyone sees them once points are in; organisers enter them once the round is closed for everyone
     const canEnter = !!d.bookings && g.status !== "cancelled" && g.playDate <= d.today;
+    // Your booking and your payments: beside the other panels on a computer (.cols), first under the event on a phone
+    const headEnd = html.length;
     if (g.status !== "cancelled") {
       html += `<section class="panel"><h3>${open ? "Are you playing?" : "Your booking"}</h3>`;
       if (open) {
@@ -2635,6 +3306,8 @@ fieldset.lock:disabled { opacity: 0.7; }
       // Your payments for this event (Money in, migration 0032), with Add a payment you've made
       if (d.myPayments) html += payPanelHtml(d, d.myPayments, "GAME", g.playDate, !!(mine && mine.answer === "yes"));
     }
+    const sideHtml = html.slice(headEnd);
+    html = html.slice(0, headEnd);
     if (canEnter || d.results.length) html += resultsPanel(d, canEnter);
     // A previous round's scorecards, filled in once they're loaded (loadCards)
     if (g.roundClosed && g.status !== "cancelled") html += '<section class="panel scards" id="cards"><h3>Scorecards</h3><p class="hint">Loading the cards…</p></section>';
@@ -2644,6 +3317,9 @@ fieldset.lock:disabled { opacity: 0.7; }
     if (d.bookings) html += organiserPanel(d) + waitingPanel(d) + (g.roundClosed ? played() : lineupPanel(d)) + challengesPanel(d) + bookingsPanel(d) + eventPayHtml(d);
     else if (g.status !== "cancelled" && matchesOf(d.going).length) html += groupsBoard(g, d.going, mine) + (d.waiting.length ? `<section class="panel">${waitingForMembers(d.waiting)}</section>` : "") + challengesPanel(d);
     else html += `<section class="panel"><h3>Who’s playing (${d.going.length}${sp.max ? ` of ${sp.max}` : ""})</h3>${lineupForMembers(d.going)}${waitingForMembers(d.waiting)}</section>` + challengesPanel(d);
+    if (sideHtml) html = html.slice(0, headEnd) + `<div class="cols"><div class="col-side">${sideHtml}</div><div class="col-main">${html.slice(headEnd)}</div></div>`;
+    // On a computer: the v2 layout, with no Yes or No (members answer in the phone app)
+    if (WIDE.matches) html = eventWide(d, back, backName, canEnter);
     render(html, tab);
     wireMyMoney();
     if (document.getElementById("cards")) loadCards(id, d);
@@ -2696,6 +3372,9 @@ fieldset.lock:disabled { opacity: 0.7; }
     }
 
     view.onclick = (e) => {
+      // The computer layout's links to its panels
+      const j = e.target.closest("[data-jump]");
+      if (j) { const el = document.getElementById(j.dataset.jump); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
       const ans = e.target.closest("[data-ans]");
       if (ans) return answerGame({ ...g, mine }, d.today, ans.dataset.ans);
       // Challenges: enter who won one (the last entry wins), or delete an entry made by mistake
@@ -2877,42 +3556,72 @@ fieldset.lock:disabled { opacity: 0.7; }
       ? select("Course", "courseId", (other ? [["", "Other: " + g.course]] : []).concat(courses.map((c) => [String(c.id), c.name])), g.courseId === null ? "" : String(g.courseId),
         "The scoring app uses this course’s card and tees. The admin looks after the list of courses.") + (other ? `<input type="hidden" name="course" value="${esc(g.course)}">` : "")
       : input("Course", "course", g.course, 'required maxlength="60"');
+    // The form in numbered cards, with the fields that go together side by side (v2, the owner asked), and on a computer
+    // a preview of the event beside it, kept up to date as the form changes (updPreview())
+    const card = (n, title, sub, body) => `<fieldset class="fcard"><legend><span class="n">${n}</span>${title}${sub ? ` <small>· ${sub}</small>` : ""}</legend>${body}</fieldset>`;
     render(`<a class="back" href="${id ? "#game=" + id : "#games"}">‹ ${id ? "Back to the event" : "All events"}</a>
-      <section class="panel"><h2>${id ? "Edit event" : "New event"}</h2>
-      <form class="form" id="f">
-        <div class="row2">${input("Event name", "name", g.name, 'maxlength="80" autocomplete="off"', "Optional, for example “Club Champs” or “Christmas Ambrose”. Without a name, the event is shown by its format.")}
+      <div class="dash-h"><div><h2>${id ? "Edit event" : "New event"}</h2><p>${id ? "Changes show to members straight away." : "Members can say they’re playing from 30 days before the event."}</p></div></div>
+      <div class="fwrap"><form class="form" id="f">
+        ${card(1, "The event", "", `<div class="fgrid c3">${input("Event name", "name", g.name, 'maxlength="80" autocomplete="off" placeholder="For example Christmas Stableford"', "Optional. Without a name, the event is shown by its format.")}
           ${select("Type of event", "kind", [["normal", "Normal event"], ["major", "Major"], ["tour", "Golf tour"]], g.tour ? "tour" : g.major ? "major" : "normal",
-            "Majors use the Major column of the points table. Golf tour events don’t count for the club champs.")}</div>
-        <div class="row2">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("Tee time", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}</div>
-        <div class="row2">${courseField}${teeField}</div>
-        <div class="row2">${formatSelect(g.format)}${singlesBox}</div>
-        <div class="row2" id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.allowance), String(g.allowance ?? 100),
-          "The % of their course handicap each player plays off in the scoring app: 100% unless you choose less.")}</div>
-        <div class="row2">${select("Match play knockout", "knockoutId", koChoices(ks, g), String(g.knockoutId || ""),
-          "Part of the knockout: players with a knockout match still to play against each other are drawn in the same group, one on each team. Tick “Also play singles match play” so the scoring app scores their match.")}
-          <p class="hint" id="koNone"${ks.length ? " hidden" : ""}>No knockout in <span id="koYear">${koYear}</span> yet. <a href="#knockouts=${koYear}">Start one</a> to make events part of it.</p></div>
-        <div class="evdivs"><b>Divisions by handicap</b>
-          <span class="hint">Each division has a lowest and highest Handicap Index (leave one empty for no limit), as in the match play knockout. Players go in the first division their index fits, when their round is closed.
-            The results show the overall winner and each player’s place in their division, and each division has its own leaderboard. Remove every division to place everyone together.</span>
-          <div id="evDivRows"></div>
-          <div class="actions"><button type="button" class="btn" data-evdiv="add">Add a division</button><button type="button" class="btn" data-evdiv="remove">Remove the last division</button></div></div>
-        <div class="evdivs"><b>Challenges</b>
-          <span class="hint">Longest drive, Nearest the pin and the like, each on a hole if you choose one. Add the same challenge again for another hole. A member who wins one gets its points for this event on the club champs leaderboard. ${isAdmin() ? 'You keep the list and the points under <a href="#challenges">Admin › Challenges</a>.' : "The admin keeps the list and the points."}</span>
-          <div id="evChRows"></div>
-          <div class="actions"><button type="button" class="btn" data-evch="add">Add a challenge</button></div></div>
-        <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
-          "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}
+            "Majors use the Major column of the points table. Golf tour events don’t count for the club champs.")}
+          <div><label class="check" style="margin-top:22px"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
+            <span class="hint">Ranked members get extra strokes, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>`)}
+        ${card(2, "When and where", "", `<div class="fgrid c4">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("First tee", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}
+          ${courseField}${teeField}</div><div class="fchips"><span class="chip ok" id="pvOpen" hidden></span><span class="chip blue" id="pvStart" hidden></span></div>`)}
+        ${card(3, "Format and handicaps", "", `<div class="fgrid c3">${formatSelect(g.format)}
+          <div id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.allowance), String(g.allowance ?? 100),
+            "The % of their course handicap each player plays off: 100% unless you choose less.")}</div>
+          ${singlesBox}</div>
+          <div class="evdivs"><b>Divisions by handicap</b>
+            <span class="hint">Each division has a lowest and highest Handicap Index (leave one empty for no limit). Players go in the first division their index fits when their round is closed;
+              each division has its own places and leaderboard. Remove every division to place everyone together.</span>
+            <div id="evDivRows"></div>
+            <div class="actions"><button type="button" class="btn" data-evdiv="add">Add a division</button><button type="button" class="btn" data-evdiv="remove">Remove the last division</button></div></div>`)}
+        ${card(4, "Players, carts and prices", "leave empty for no limit or free", `<div class="fgrid c4">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
+            "Then anyone else who says Yes goes on a waiting list. Guests count too.")}
           ${input("Number of carts available", "maxCarts", g.maxCarts === null || g.maxCarts === undefined ? "" : String(g.maxCarts), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
-          "Optional. Each cart has two seats, so 10 carts is 20 seats. Once every seat is taken (guests’ too), members can’t ask for one. Organisers can still give anyone a cart.")}</div>
-        <div class="row2"><div><label class="check"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
-            <span class="hint">Members ranked on the leaderboard before it get extra strokes on their handicap for this game, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>
-        <div class="row2">${input("Price per game (NZ$)", "priceGame", centsText(g.priceGameCents), 'inputmode="decimal" placeholder="0"', "Leave empty if it’s free")}
-          ${input("Price per cart (NZ$)", "priceCart", centsText(g.priceCartCents), 'inputmode="decimal" placeholder="0"', "Leave empty if there are no carts to pay for")}</div>
-        <label>Notes<textarea name="notes" rows="3" maxlength="1000">${esc(g.notes)}</textarea><span class="hint">Optional, for example “Shotgun start” or “Prizegiving after”.</span></label>
-        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">${id ? "Save changes" : "Create event"}</button></div>
-      </form></section>`, "games");
+            "Each cart has two seats. Organisers can still give anyone a cart.")}
+          ${input("Price per game (NZ$)", "priceGame", centsText(g.priceGameCents), 'inputmode="decimal" placeholder="0"', "Leave empty if it’s free.")}
+          ${input("Price per cart (NZ$)", "priceCart", centsText(g.priceCartCents), 'inputmode="decimal" placeholder="0"', "Leave empty if there are no carts to pay for.")}</div>`)}
+        ${card(5, "Competitions and notes", "", `<div class="fgrid"><div>${select("Match play knockout", "knockoutId", koChoices(ks, g), String(g.knockoutId || ""),
+            "Players with a knockout match still to play against each other are drawn in the same group. Tick “Also play singles match play” so the scoring app scores it.")}
+            <p class="hint" id="koNone"${ks.length ? " hidden" : ""}>No knockout in <span id="koYear">${koYear}</span> yet. <a href="#knockouts=${koYear}">Start one</a> to make events part of it.</p></div>
+          <label>Notes<textarea name="notes" rows="3" maxlength="1000" placeholder="For example Shotgun start, or Prizegiving after">${esc(g.notes)}</textarea></label></div>
+          <div class="evdivs"><b>Challenges</b>
+            <span class="hint">Longest drive, Nearest the pin and the like, each on a hole if you choose one. A member who wins one gets its points for this event on the club champs leaderboard. ${isAdmin() ? 'You keep the list and the points under <a href="#challenges">Admin › Challenges</a>.' : "The admin keeps the list and the points."}</span>
+            <div id="evChRows"></div>
+            <div class="actions"><button type="button" class="btn" data-evch="add">Add a challenge</button></div></div>`)}
+        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">${id ? "Save changes" : "Create event"}</button><a class="btn" href="${id ? "#game=" + id : "#games"}">Cancel</a></div>
+      </form>
+      <aside class="fpreview" aria-label="Preview"><div class="pv"><div class="pv-top"><small id="pvWhen"></small><b id="pvName"></b><span id="pvKind"></span></div><dl class="evdl" id="pvList"></dl></div>
+        <section class="panel"><h3>What happens next</h3><ol><li>The event shows under Events and in the phone app.</li><li>Members say whether they’re playing in the AGA Golf app, from 30 days before.</li>
+          <li>You draw the groups on the event’s page, from the day before.</li><li>After the round, close it for everyone and give the positions.</li></ol></section></aside></div>`, "games");
     // A new course has other tees: offer them, starting from its usual tee. Singles match play goes with the individual games.
     const form = document.getElementById("f");
+    // The preview beside the form, and under the date when bookings open and the round can start (the server's
+    // BOOKING_DAYS, 30, and the day before at the first tee)
+    const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+    const updPreview = () => {
+      const v = values(form), date = /^\d{4}-\d\d-\d\d$/.test(v.playDate) ? v.playDate : "", opt = (n) => (form[n] && form[n].selectedOptions[0] ? form[n].selectedOptions[0].text : "");
+      document.getElementById("pvWhen").textContent = [date ? longDate(date) : "Choose a date", v.teeTime ? fmtTime(v.teeTime) : ""].filter(Boolean).join(" · ");
+      document.getElementById("pvName").textContent = v.name || (date ? longDate(date) : "New event");
+      document.getElementById("pvKind").innerHTML = v.kind === "major" ? '<span class="tag" style="margin:0">Major</span>' : v.kind === "tour" ? '<span class="tag" style="margin:0">Golf tour</span>' : "";
+      const row = (t, x) => (x ? `<dt>${t}</dt><dd>${esc(x)}</dd>` : "");
+      const price = (x) => { const n = parseFloat(String(x || "").replace(/[^\d.]/g, "")); return n ? money(Math.round(n * 100)) : ""; };
+      document.getElementById("pvList").innerHTML = row("Course", form.courseId ? opt("courseId") : v.course) + row("Tee", opt("tee")) +
+        row("Format", opt("format") + (v.matchPlay && IND_FORMATS.includes(v.format) ? " + singles" : "")) + row("Handicap", document.getElementById("allowBox").hidden ? "" : opt("allowance")) +
+        row("Players", v.maxPlayers ? `Up to ${v.maxPlayers}` : "No limit") + row("Carts", v.maxCarts ? `${v.maxCarts} (${v.maxCarts * CART_SEATS} seats)` : "No limit") +
+        row("Price", [price(v.priceGame) ? price(v.priceGame) + " a game" : "Free", price(v.priceCart) ? price(v.priceCart) + " a cart" : ""].filter(Boolean).join(" · "));
+      const open = document.getElementById("pvOpen"), start = document.getElementById("pvStart");
+      open.hidden = start.hidden = !date;
+      if (date) {
+        open.textContent = v.kind === "tour" ? "Members can answer any time" : `Bookings open ${longDate(addDays(date, -30))}`;
+        start.textContent = `The round can start from ${longDate(addDays(date, -1))}${v.teeTime ? " at " + fmtTime(v.teeTime) : ""}`;
+      }
+    };
+    form.addEventListener("input", updPreview);
+    form.addEventListener("change", () => setTimeout(updPreview));
     // The divisions: a row each (name, from, to), redrawn when one is added or removed
     const divBox = document.getElementById("evDivRows");
     const readEvDivs = () => [...divBox.querySelectorAll("[data-drow]")].map((r, i) => ({ name: form.elements["dname" + i].value.trim(),
@@ -2939,6 +3648,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       form.querySelector('[data-evch="add"]').disabled = !chList.length || rows.length >= 12;
     };
     drawCh(g.challenges.map((c) => ({ challengeId: c.challengeId, hole: c.hole })));
+    updPreview();
     form.addEventListener("click", (e) => {
       const c = e.target.closest("[data-evch]");
       if (c) {
