@@ -278,6 +278,28 @@ details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 .hsave { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 10px -16px 0; padding: 10px 16px;
   background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
 .hsave span { flex: 1; color: var(--muted); font-size: 0.9rem; }
+/* Members: every member's AGA membership and AGA Handicap on one screen (#memberships); on a phone each member's
+   boxes go two to a line under their name, each with its own label */
+.mshead, .msrow { display: grid; grid-template-columns: minmax(140px, 1.3fr) 170px 160px 110px 160px; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.mshead { padding-top: 0; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
+.msrow[hidden] { display: none; }
+.msrow.changed { background: var(--flag-soft); box-shadow: inset 4px 0 0 var(--flag); }
+.msname small { display: block; color: var(--muted); font-size: 0.82rem; }
+.msf { display: grid; gap: 2px; }
+.msf > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.msf select, .msf input[type="date"] { width: 100%; font-size: 16px; min-height: 40px; }
+.msf.mscheck { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.msf.mscheck input { width: 22px; height: 22px; }
+.msf input:disabled { opacity: 0.45; }
+.msro { grid-column: 2 / -1; color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 760px) {
+  .mshead { display: none; }
+  .msrow { grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 6px; }
+  .msname, .msro { grid-column: 1 / -1; }
+  .msf > span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .msf.mscheck { align-self: end; }
+  .msf.mscheck > span { font-size: 0.95rem; color: var(--ink); }
+}
 .hsave span.bad { color: var(--error); font-weight: 600; }
 @media (max-width: 820px) { .hsave { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
 /* Members: adding members from a spreadsheet */
@@ -1029,6 +1051,8 @@ fieldset.lock:disabled { opacity: 0.7; }
     const h = location.hash.slice(1);
     navSeq++;
     try {
+      // Invite, join and sign-in links open the phone app (December 2026); links sent before then still come here
+      if (/^(invite|link|join)=/.test(h)) { location.replace("app.html" + location.hash); return; }
       if (h.startsWith("invite=")) return await showInvite(h.slice(7));
       if (h.startsWith("link=")) return await useLink(h.slice(5));
       if (h.startsWith("join=")) return await showJoin(h.slice(5));
@@ -1087,6 +1111,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       if (h === "members") return await showMembers();
       if ((m = h.match(/^member=(\d+)$/))) return await showMember(+m[1]);
       if (h === "handicaps") return await showHandicaps();
+      if (h === "memberships") return await showMemberships();
       if ((m = h.match(/^me(?:=(\d{4}))?$/))) return await showMe(m[1] ? +m[1] : null); // #me=2027: that year's yearly fee
       return await showGames();
     } catch (e) {
@@ -1276,7 +1301,9 @@ fieldset.lock:disabled { opacity: 0.7; }
   }
   // Players in a game: "12 of 24" when it has a number of players, otherwise "12"
   // Carts in the events list: ", 2 carts", or ", 2 of 4 carts" when the event has a number of carts (the app's is the same)
-  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts, "cart")}` : g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "");
+  // A cart has two seats (the server's CART_SEATS, kept in step): someone with a cart takes a seat
+  const CART_SEATS = 2;
+  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts * CART_SEATS, "cart seat")}` : g.cartCount ? `, ${plural(g.cartCount, "cart seat")}` : "");
   const playingText = (g) =>String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
   // Would a new Yes go on the waiting list? When the game is full, or others are already waiting
   const joinsWaiting = (g) => !!g.maxPlayers && (g.yesCount + g.guestCount >= g.maxPlayers || g.waitCount > 0);
@@ -1337,7 +1364,7 @@ fieldset.lock:disabled { opacity: 0.7; }
     return `<section class="nextcard" aria-labelledby="next-h">
       <p class="eyebrow">${g.playDate === today ? "Today’s event" : "Next event"}${kindTag(g)}</p>
       <h2 id="next-h"><a href="#game=${g.id}">${esc(title)}</a></h2>
-      <div class="facts">${fact("Date", when)}${fact("First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}${g.maxCarts !== null && g.maxCarts !== undefined ? fact("Carts taken", `${g.cartCount} of ${g.maxCarts}`) : ""}</div>
+      <div class="facts">${fact("Date", when)}${fact("First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}${g.maxCarts !== null && g.maxCarts !== undefined ? fact("Cart seats taken", `${g.cartCount} of ${g.maxCarts * CART_SEATS}`) : ""}</div>
       ${more ? `<p class="small">${esc(more)}</p>` : ""}${answer}
       <a class="more" href="#game=${g.id}">Who’s playing and the event’s details ›</a>
     </section>`;
@@ -2034,7 +2061,7 @@ fieldset.lock:disabled { opacity: 0.7; }
       members.filter((r) => r.answer !== "yes").map(memberRow).join("");
     return `<section class="panel"><h3>Bookings and money</h3>
       <div class="totals"><div><small>Playing${t.guests ? ` (${t.guests} ${t.guests === 1 ? "guest" : "guests"})` : ""}</small><b>${t.yes + t.guests}</b></div><div><small>Not playing</small><b>${t.no}</b></div>
-        ${t.waiting ? `<div><small>Waiting list</small><b>${t.waiting}</b></div>` : ""}<div><small>No answer</small><b>${t.noAnswer}</b></div><div><small>Carts</small><b>${t.carts}${d.game.maxCarts !== null && d.game.maxCarts !== undefined ? ` of ${d.game.maxCarts}` : ""}</b></div>
+        ${t.waiting ? `<div><small>Waiting list</small><b>${t.waiting}</b></div>` : ""}<div><small>No answer</small><b>${t.noAnswer}</b></div><div><small>Cart seats</small><b>${t.carts}${d.game.maxCarts !== null && d.game.maxCarts !== undefined ? ` of ${d.game.maxCarts * CART_SEATS}` : ""}</b></div>
         <div><small>Owed</small><b>${money(t.owedCents)}</b></div><div><small>Still to collect</small><b>${money(t.owedCents - t.paidCents)}</b></div></div>
       <fieldset class="lock"${d.game.roundClosed ? " disabled" : ""}><div class="scroll"><table class="bk"><thead><tr><th>Player</th><th>Playing?</th><th class="c">Cart</th><th>Owes</th><th class="c">Paid</th></tr></thead><tbody>${rows}</tbody></table></div></fieldset>
       <p class="hint">${d.game.roundClosed ? "The round is closed, so answers, carts and payments can’t change until it’s made active again."
@@ -2553,7 +2580,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         <p>${esc(formatName(g))}${allowOf(g) !== null ? ", " + allowOf(g) + "% handicap" : ""}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
         ${g.status === "cancelled" ? "" : `<div class="facts" style="margin:0 0 12px"><div><small>Playing</small><b>${sp.taken}${sp.max ? ` of ${sp.max}` : ""}</b></div>` +
           (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") +
-          (cs.max !== null ? `<div><small>Carts taken</small><b>${cs.taken} of ${cs.max}</b></div>` : "") + "</div>"}
+          (cs.max !== null ? `<div><small>Cart seats taken</small><b>${cs.taken} of ${cs.seats}</b></div>` : "") + "</div>"}
         ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
         ${g.major ? `<p class="hint">A Major: places earn points from the Major column of the points table.</p>` : ""}
         ${g.tour ? `<p class="hint">Golf tour: this event doesn’t count for the club champs.</p>` : ""}
@@ -2573,7 +2600,7 @@ fieldset.lock:disabled { opacity: 0.7; }
           ${yesButton(mine && mine.answer, toWaitingList, notYet)}
           <button type="button" data-ans="no" aria-pressed="${!!(mine && mine.answer === "no")}">No, not this time</button></div>`;
         if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart && !mine.cart ? " disabled" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>` +
-          (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.max} carts are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
+          (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.seats} cart seats are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
         if (mine && mine.answer === "wait") {
           // The first person waiting can take a free spot themselves
           const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
@@ -2876,7 +2903,7 @@ fieldset.lock:disabled { opacity: 0.7; }
         <div class="row2">${input("Number of players", "maxPlayers", g.maxPlayers === null || g.maxPlayers === undefined ? "" : String(g.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
           "Optional. Once this many are playing (guests count too), anyone else who says Yes goes on a waiting list.")}
           ${input("Number of carts available", "maxCarts", g.maxCarts === null || g.maxCarts === undefined ? "" : String(g.maxCarts), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
-          "Optional. Once this many carts are taken (guests’ too), members can’t ask for one. Organisers can still give anyone a cart.")}</div>
+          "Optional. Each cart has two seats, so 10 carts is 20 seats. Once every seat is taken (guests’ too), members can’t ask for one. Organisers can still give anyone a cart.")}</div>
         <div class="row2"><div><label class="check"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
             <span class="hint">Members ranked on the leaderboard before it get extra strokes on their handicap for this game, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>
         <div class="row2">${input("Price per game (NZ$)", "priceGame", centsText(g.priceGameCents), 'inputmode="decimal" placeholder="0"', "Leave empty if it’s free")}
@@ -3339,11 +3366,11 @@ fieldset.lock:disabled { opacity: 0.7; }
   }
   /* ---------- Finance (the admin only): Money in, reports and the club's bank account (migration 0032) ---------- */
   // What a payment is for: the server's PAY_KINDS, kept in step
-  const PAY_KIND_NAME = { game: "Monthly Game", tour: "Tour", fee: "AGA Yearly Fee", shirts: "Shirts", handicap: "AGA Handicap", other: "Other" };
+  const PAY_KIND_NAME = { game: "Monthly Game", tour: "Tour", fee: "AGA Subs", shirts: "Shirts", handicap: "AGC Handicap", other: "Other" };
   const FEE_KINDS = ["fee", "handicap"]; // the parts that say which year they pay for
   // The financial year runs from 1 April: 2026 is 1 April 2026 to 31 March 2027, shown as 2026/27
   const fyName = (y) => `${y}/${String(y + 1).slice(2)}`;
-  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finout", "Money out", "out"], ["finfees", "Yearly fees", "fees"], ["finhcp", "Handicap fees", "hcp"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
+  const finTabs = (cur) => `<div class="fintabs" role="navigation" aria-label="Finance">${[["finance", "Money in", "in"], ["finout", "Money out", "out"], ["finfees", "AGA Subs", "fees"], ["finhcp", "AGC Handicap", "hcp"], ["finevents", "Event payments", "event"], ["fintours", "Tour payments", "tour"], ["finbank", "Bank account", "bank"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
   const finHead = (cur) => `<div class="head-row"><h2 class="section-h">Finance</h2></div>${finTabs(cur)}`;
   // A CSV file to download (opens in Excel), for the treasurer or the club's accountant
@@ -3681,13 +3708,13 @@ fieldset.lock:disabled { opacity: 0.7; }
   // someone who started during it, so a year still to come shows what will be owed; a part not due yet is noted under
   // the name), Amount Paid (confirmed) and Total Outstanding.
   const FEE_SCREENS = {
-    fee: { route: "finfees", api: "fees", tab: "fees", label: "Yearly fee", report: "Outstanding AGA Membership fees", file: "AGA yearly fees", started: "Joined",
+    fee: { route: "finfees", api: "fees", tab: "fees", label: "AGA Subs", report: "Outstanding AGA Subs", file: "AGA Subs", started: "Joined",
       none: "No full members owe a fee for this year.",
       about: "Full members pay it in two halves, due on 1 January and 1 July. Someone who joins during a half pays for the months left in it, the month they join included, to the nearest dollar. Set each member’s joining date on their page under Members.",
 ended: "Full membership ended" },
-    handicap: { route: "finhcp", api: "handicap", tab: "hcp", label: "AGA Handicap fee", report: "Outstanding AGA Handicap fees", file: "AGA Handicap fees", started: "From",
-      none: "No AGA Handicap Members owe a fee for this year.",
-      about: "AGA Handicap Members pay it once a year, due on 1 January. Someone who becomes one during the year pays for the months left, the month they start included, to the nearest dollar. Tick AGA Handicap Member, and the day they started, on each member’s page under Members.",
+    handicap: { route: "finhcp", api: "handicap", tab: "hcp", label: "AGC Handicap", sub: "Golf NZ Affiliation provided by Afrikaans Golf Club", report: "Outstanding AGC Handicap fees", file: "AGC Handicap fees", started: "From",
+      none: "No AGC Handicap Members owe a fee for this year.",
+      about: "Golf NZ Affiliation provided by Afrikaans Golf Club. AGC Handicap Members pay it once a year, due on 1 January. Someone who becomes one during the year pays for the months left, the month they start included, to the nearest dollar. Tick AGC Handicap Member, and the day they started, on each member’s page under Members.",
 ended: "Resigned" }
   };
   // What isn't due yet: "Not due until 1 Jan 2027" when nothing is, else each part still to come
@@ -3715,7 +3742,7 @@ ended: "Resigned" }
     const set = d.years.filter((x) => x.year !== y).map((x) => `<a href="#${k.route}=${x.year}">${x.year}: ${esc(money(x.amountCents))}</a>`).join(" · ");
     render(`${finHead(k.tab)}
       <div class="finyear"><a class="btn small" href="#${k.route}=${y - 1}">‹ ${y - 1}</a><b>${y}</b><a class="btn small" href="#${k.route}=${y + 1}">${y + 1} ›</a></div>
-      <section class="panel"><h3>The ${y} ${kind === "fee" ? "fee" : k.label}: ${d.amountCents === null ? "not set" : esc(money(d.amountCents))}</h3>
+      <section class="panel"><h3>${k.label} ${y}: ${d.amountCents === null ? "not set" : esc(money(d.amountCents))}</h3>
         <p class="hint" style="margin-top:0">${k.about}</p>
         <div class="actions"><a class="btn" href="#admin=${y}">${d.amountCents === null ? "Set" : "Change"} it on Admin › Fees</a></div>
         ${set ? `<p class="hint">Other years: ${set}</p>` : ""}</section>
@@ -3741,7 +3768,7 @@ ended: "Resigned" }
   const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["adminpoints", "Points table", "points"], ["challenges", "Challenges", "challenges"], ["adminmp", "Match play", "mp"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
 
-  // Fees: the AGA Yearly Fee and the AGA Handicap fee for a calendar year (moved here from Finance, December 2026, the
+  // Fees: AGA Subs and the AGC Handicap fee for a calendar year (moved here from Finance, December 2026, the
   // owner asked); Finance's Yearly fees and Handicap fees tabs show who owes them
   async function showAdminFees(y) {
     if (!isAdmin()) return go("games");
@@ -3754,13 +3781,13 @@ ended: "Resigned" }
       <div class="finyear"><a class="btn small" href="#admin=${y - 1}">‹ ${y - 1}</a><b>${y}</b><a class="btn small" href="#admin=${y + 1}">${y + 1} ›</a></div>
       <section class="panel"><h3>The ${y} fees</h3>
         <form class="form" id="adminFeeForm"><div class="row2">
-          ${input(`AGA Yearly Fee for ${y} (NZ$)`, "fee", amt(fee), 'inputmode="decimal" autocomplete="off" placeholder="250"', "Leave it empty for no fee this year.")}
-          ${input(`AGA Handicap fee for ${y} (NZ$)`, "handicap", amt(hcp), 'inputmode="decimal" autocomplete="off" placeholder="120"', "Leave it empty for no fee this year.")}</div>
+          ${input(`AGA Subs for ${y} (NZ$)`, "fee", amt(fee), 'inputmode="decimal" autocomplete="off" placeholder="250"', "Leave it empty for no fee this year.")}
+          ${input(`AGC Handicap for ${y} (NZ$)`, "handicap", amt(hcp), 'inputmode="decimal" autocomplete="off" placeholder="120"', "Leave it empty for no fee this year.")}</div>
           ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button></div></form>
-        <p class="hint"><b>AGA Yearly Fee:</b> ${esc(FEE_SCREENS.fee.about)}</p>
-        <p class="hint"><b>AGA Handicap fee:</b> ${esc(FEE_SCREENS.handicap.about)}</p>
-        <p class="hint">Who owes them: Finance › <a href="#finfees=${y}">Yearly fees</a> and <a href="#finhcp=${y}">Handicap fees</a>.</p></section>
-      ${years.length ? `<section class="panel"><h3>Fees set</h3><div class="scroll"><table class="lb finrep"><thead><tr><th>Year</th><th class="n">AGA Yearly Fee</th><th class="n">AGA Handicap fee</th></tr></thead><tbody>` +
+        <p class="hint"><b>AGA Subs:</b> ${esc(FEE_SCREENS.fee.about)}</p>
+        <p class="hint"><b>AGC Handicap:</b> ${esc(FEE_SCREENS.handicap.about)}</p>
+        <p class="hint">Who owes them: Finance › <a href="#finfees=${y}">AGA Subs</a> and <a href="#finhcp=${y}">AGC Handicap</a>.</p></section>
+      ${years.length ? `<section class="panel"><h3>Fees set</h3><div class="scroll"><table class="lb finrep"><thead><tr><th>Year</th><th class="n">AGA Subs</th><th class="n">AGC Handicap</th></tr></thead><tbody>` +
         years.map((yr) => `<tr><td><a href="#admin=${yr}"><b>${yr}</b></a></td><td class="n">${of(fee, yr)}</td><td class="n">${of(hcp, yr)}</td></tr>`).join("") + "</tbody></table></div></section>" : ""}`, null);
     wire("adminFeeForm", async (v) => {
       const was = { fee: amt(fee), handicap: amt(hcp) };
@@ -4508,7 +4535,7 @@ ended: "Resigned" }
     const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
     render(`<div class="head-row"><h2 class="section-h">Members</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}, ${setUp} set up</span></div>
       ${members.length ? `<p class="hint" style="margin-top:0">${esc(kinds.join(" · "))}</p>
-        <div class="actions" style="margin-bottom:14px"><a class="btn btn-primary" href="#handicaps">Update handicaps</a></div>` : ""}
+        <div class="actions" style="margin-bottom:14px"><a class="btn btn-primary" href="#handicaps">Update handicaps</a><a class="btn btn-primary" href="#memberships">Update memberships</a></div>` : ""}
       ${takeLinkBox()}
       ${joinLinkPanel(join.link)}
       <details class="panel addbox"><summary>Add a member yourself</summary>
@@ -4569,14 +4596,14 @@ ended: "Resigned" }
         <form class="form" id="f">${memberFieldsHtml(m, !self)}
           <div class="row2">${membershipSelect(m.membership)}${isAdmin() ? select("Role", "role", [["member", "Member"], ["organiser", "Organiser"], ["admin", "Admin"]], m.role, "Organisers can add members and run events") : ""}</div>
           <div class="row2">${input("Joined the club", "joinedOn", m.joinedOn, 'type="date"',
-            `For the AGA yearly fee: someone who joins during the year pays for the months from then. Empty: the day they were added to the app${m.addedOn ? ` (${longDate(m.addedOn)})` : ""}.`)}
+            `For AGA Subs: someone who joins during the year pays for the months from then. Empty: the day they were added to the app${m.addedOn ? ` (${longDate(m.addedOn)})` : ""}.`)}
             <div data-fulluntil${m.membership !== "full" && (wasFull || m.fullUntil) ? "" : " hidden"}>${input("Full membership ended", "fullUntil", m.fullUntil, 'type="date"',
-              "They pay the AGA yearly fee for the year it ends in, and nothing after it. Making them a full member again clears it.")}</div></div>
-          <label class="check"><input type="checkbox" name="handicapMember"${m.handicapMember ? " checked" : ""}> AGA Handicap Member</label>
+              "They pay AGA Subs for the year it ends in, and nothing after it. Making them a full member again clears it.")}</div></div>
+          <label class="check"><input type="checkbox" name="handicapMember"${m.handicapMember ? " checked" : ""}> AGC Handicap Member <small>(Golf NZ Affiliation provided by Afrikaans Golf Club)</small></label>
           <div class="row2" data-hcpfrom${m.handicapMember || m.handicapUntil ? "" : " hidden"}>${input("Handicap member from", "handicapFrom", m.handicapFrom, 'type="date"',
-            "They pay the AGA Handicap fee for the months from then, if they started during the year. Empty: the day they joined the club.")}
-            <div data-hcpuntil${m.handicapMember ? " hidden" : ""}>${input("Resigned as AGA Handicap Member", "handicapUntil", m.handicapUntil, 'type="date"',
-              "They pay the AGA Handicap fee for the year they resign in, and nothing after it. Ticking them again clears it.")}</div></div>
+            "They pay the AGC Handicap for the months from then, if they started during the year. Empty: the day they joined the club.")}
+            <div data-hcpuntil${m.handicapMember ? " hidden" : ""}>${input("Resigned as AGC Handicap Member", "handicapUntil", m.handicapUntil, 'type="date"',
+              "They pay the AGC Handicap for the year they resign in, and nothing after it. Ticking them again clears it.")}</div></div>
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save changes</button></div></form></section>
       ${takeLinkBox()}
       <section class="panel"><h3>${m.status === "invited" ? "Invite link" : "Sign-in link"}</h3>
@@ -4704,6 +4731,102 @@ ended: "Resigned" }
     };
   }
 
+  /* ---------- Memberships: every member's AGA membership and AGA Handicap on one screen ---------- */
+  // Organisers mark each member as a full (AGA) member, waiting to join or a guest, the day they joined the club, and
+  // whether they're an AGA Handicap Member and from when, then save the changed members together, each with
+  // PATCH /members/:id sending only what changed (no new route: the server sets Full membership ended and Resigned to
+  // today, as on the member page). The handicaps screen's way of working (.hcps, .hsave); data-keep keeps what was
+  // typed after a failed save. Organisers' and the admin's rows are read-only for organisers (canManage()).
+  async function showMemberships() {
+    if (!isOrg()) return go("games");
+    const { members } = await api("GET", "/members");
+    const row = (m) => {
+      const top = `<div class="msrow" data-row="${m.id}" data-name="${esc(m.name.toLowerCase())}"><div class="msname"><b>${esc(m.name)}</b>${m.status === "invited" ? "<small>Not set up yet</small>" : ""}</div>`;
+      if (!canManage(m)) return top + `<div class="msro" title="Only the admin can change organisers’ details">${esc(MEMBERSHIP_NAME[m.membership])} · joined ${m.joinedOn ? esc(longDate(m.joinedOn)) : "–"} · ${m.handicapMember ? "AGC Handicap Member" + (m.handicapFrom ? " from " + esc(longDate(m.handicapFrom)) : "") : "Not an AGC Handicap Member"}</div></div>`;
+      return top + `<label class="msf"><span>AGA membership</span><select name="ms${m.id}" aria-label="${esc(m.name)}’s AGA membership">${MEMBERSHIPS.map(([k, l]) => `<option value="${k}"${k === m.membership ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="msf"><span>Joined the club</span><input type="date" name="mj${m.id}" value="${esc(m.joinedOn || "")}" aria-label="The day ${esc(m.name)} joined the club"></label>
+        <label class="msf mscheck"><input type="checkbox" name="mh${m.id}"${m.handicapMember ? " checked" : ""} aria-label="${esc(m.name)} is an AGC Handicap Member"><span>AGC Handicap</span></label>
+        <label class="msf"><span>Handicap member from</span><input type="date" name="mf${m.id}" value="${esc(m.handicapFrom || "")}"${m.handicapMember ? "" : " disabled"} aria-label="The day ${esc(m.name)} became an AGC Handicap Member"></label></div>`;
+    };
+    render(`<a class="back" href="#members" data-mback>‹ All members</a>
+      <div class="head-row"><h2 class="section-h">Memberships</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}</span></div>
+      <p class="hint" style="margin-top:0">Change anyone’s AGA membership, the day they joined the club, and whether they’re an AGC Handicap Member (Golf NZ Affiliation provided by Afrikaans Golf Club) and from when, then Save. An empty Joined is the day they were added to the app; an empty Handicap member from is the day they joined. Changing a full member to another membership ends it today, and unticking AGC Handicap resigns them today: open their page to choose another day.</p>
+      <form id="msf" data-keep class="panel hcps" novalidate>
+        <label class="hfind">Find a member<input type="search" id="mfind" autocomplete="off" placeholder="Type a name"></label>
+        <div class="mshead" aria-hidden="true"><span>Member</span><span>AGA membership</span><span>Joined the club</span><span>AGC Handicap</span><span>Handicap member from</span></div>
+        <div class="mslist">${members.map(row).join("")}</div>
+        <p class="empty" id="mnone" hidden>Nobody by that name.</p>
+        <div class="hsave"><span id="mcount">No changes</span><button type="button" class="btn" id="mundo" hidden>Undo</button><button type="submit" class="btn btn-primary" id="mgo" disabled>Save</button></div>
+      </form>`, "members");
+    const form = document.getElementById("msf");
+    const el = (k, id) => form.elements[k + id];
+    const was = (x) => (x.tagName === "SELECT" ? ([...x.options].find((o) => o.defaultSelected) || x.options[0]).value : x.type === "checkbox" ? x.defaultChecked : x.defaultValue);
+    const now = (x) => (x.type === "checkbox" ? x.checked : x.value);
+    const ids = members.filter(canManage).map((m) => m.id);
+    // What changed for a member, as PATCH /members/:id takes it (only the boxes that changed)
+    const changesOf = (id) => {
+      const v = {}, ms = el("ms", id), mj = el("mj", id), mh = el("mh", id), mf = el("mf", id);
+      if (now(ms) !== was(ms)) v.membership = ms.value;
+      if (now(mj) !== was(mj)) v.joinedOn = mj.value;
+      if (now(mh) !== was(mh)) v.handicapMember = mh.checked;
+      if (mh.checked && now(mf) !== was(mf)) v.handicapFrom = mf.value;
+      return v;
+    };
+    const changed = () => ids.filter((id) => Object.keys(changesOf(id)).length);
+    const update = () => {
+      for (const id of ids) {
+        el("mf", id).disabled = !el("mh", id).checked;
+        form.querySelector(`[data-row="${id}"]`).classList.toggle("changed", !!Object.keys(changesOf(id)).length);
+      }
+      const n = changed().length;
+      document.getElementById("mcount").textContent = n ? `${n} ${n === 1 ? "member" : "members"} changed, not saved yet` : "No changes";
+      document.getElementById("mgo").disabled = !n;
+      document.getElementById("mundo").hidden = !n;
+    };
+    update();
+    form.oninput = form.onchange = (e) => {
+      if (e.target.id !== "mfind") return update();
+      const q = e.target.value.trim().toLowerCase();
+      let shown = 0;
+      for (const r of form.querySelectorAll("[data-row]")) { const on = !q || r.dataset.name.includes(q); r.hidden = !on; if (on) shown++; }
+      document.getElementById("mnone").hidden = !!shown;
+    };
+    form.onkeydown = (e) => { if (e.key === "Enter" && e.target.id === "mfind") e.preventDefault(); };
+    document.getElementById("mundo").onclick = () => {
+      for (const x of form.elements) if (x.name && /^m[sjhf]\d/.test(x.name)) { if (x.type === "checkbox") x.checked = x.defaultChecked; else if (x.tagName === "SELECT") x.value = was(x); else x.value = x.defaultValue; }
+      update();
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const todo = changed();
+      if (!todo.length) return;
+      const btn = document.getElementById("mgo");
+      btn.disabled = true;
+      let saved = 0;
+      try {
+        for (const id of todo) {
+          btn.textContent = `Saving ${saved + 1} of ${todo.length}…`;
+          await api("PATCH", "/members/" + id, changesOf(id));
+          saved++;
+        }
+      } catch (x) {
+        if (x.status === 401) { status = null; flash("Please sign in again.", "err"); return refresh(); }
+        const who = members.find((m) => m.id === todo[saved]);
+        flash(`${saved ? `${saved} saved. ` : ""}${who ? who.name + ": " : ""}${x.message}`, "err");
+        return refresh(); // the screen keeps what was typed for the ones not saved
+      }
+      if (todo.includes(status.me.id)) await loadStatus();
+      form.dataset.sent = "1";
+      flash(`${saved === 1 ? "One member" : saved + " members"} saved.`);
+      refresh();
+    };
+    view.onclick = (e) => {
+      if (!e.target.closest("[data-mback]") || !changed().length) return;
+      e.preventDefault();
+      ask(`Leave without saving the changes to ${plural(changed().length, "member")}?`, "Leave without saving", () => go("members"));
+    };
+  }
+
   /* ---------- My details ---------- */
   // Your AGA yearly fee (migration 0033) and your AGA Handicap fee (migration 0034), on My details: the year's fee and
   // its parts (the yearly fee's two halves, the handicap fee's one; pro rata for someone who started during the year),
@@ -4711,10 +4834,10 @@ ended: "Resigned" }
   // Add a payment you've made, which waits for the admin to check it. For those who pay it, or anyone with a payment for
   // the year; ‹ › for the years before and after that have a fee. The app's feePanel(), kept in step.
   const FEE_PANEL = {
-    fee: { title: "Your AGA yearly fee", code: "FEE", how: "paid in two halves", notYours: "Only full members pay the yearly fee.",
+    fee: { title: "Your AGA Subs", code: "FEE", how: "paid in two halves", notYours: "Only full members pay AGA Subs.",
       started: "You joined on", after: "You joined after it", ended: "Your full membership ended on", path: "fee", id: "" },
-    handicap: { title: "Your AGA Handicap fee", code: "HCP", how: "one payment for the year", notYours: "Only AGA Handicap Members pay the handicap fee.",
-      started: "You became an AGA Handicap Member on", after: "You started after it", ended: "You resigned as an AGA Handicap Member on", path: "handicap", id: "Hcp" }
+    handicap: { title: "Your AGC Handicap", sub: "Golf NZ Affiliation provided by Afrikaans Golf Club", code: "HCP", how: "one payment for the year", notYours: "Only AGC Handicap Members pay the AGC Handicap.",
+      started: "You became an AGC Handicap Member on", after: "You started after it", ended: "You resigned as an AGC Handicap Member on", path: "handicap", id: "Hcp" }
   };
   function feePanelHtml(f) {
     if (!f) return "";
@@ -4728,7 +4851,7 @@ ended: "Resigned" }
         `<li><span>${esc(h.name)}${h.months && h.months < h.of ? ` <small>${h.months} of ${h.of} months</small>` : ""}</span><b>${h.months ? esc(money(h.cents)) : "Nothing to pay"}</b>` +
         `<small>${h.months ? (h.due ? "Due since " : "Due ") + esc(longDate(h.dueOn)) : k.after}</small></li>`).join("")}</ul>`;
     return payPanelHtml(f, a, k.code, null, f.applies && f.amountCents !== null, { title: `${k.title} ${y}`, totalLabel: "For the year", who: "the admin", id: k.id,
-      reference: String(y), intro: intro + (nav.length ? `<p class="feenav">${nav.join(" ")}</p>` : ""), hidden: `<input type="hidden" name="year" value="${y}">` });
+      reference: String(y), intro: (k.sub ? `<p class="hint" style="margin:0 0 10px"><i>${esc(k.sub)}</i></p>` : "") + intro + (nav.length ? `<p class="feenav">${nav.join(" ")}</p>` : ""), hidden: `<input type="hidden" name="year" value="${y}">` });
   }
   async function showMe(year) {
     const me = status.me;

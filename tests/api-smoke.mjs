@@ -114,7 +114,7 @@ console.log("\nAdding and inviting members");
 await step("The admin adds an organiser and gets an invite link", async () => {
   const d = expect(await admin.post("/members", { name: "Olivia", email: "olivia@example.com", role: "organiser", phone: "021 555 0101" }), 200);
   assert.equal(d.member.role, "organiser"); assert.equal(d.member.status, "invited"); assert.equal(d.emailed, false);
-  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/#invite=[A-Za-z0-9_-]{43}$/);
+  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/app\.html#invite=[A-Za-z0-9_-]{43}$/);
   orgId = d.member.id; orgInvite = tokenOf(d.link, "invite");
 });
 await step("The admin adds a member, with their suburb, company and title", async () => {
@@ -183,7 +183,7 @@ await step("A member can't see or make the join link", async () => {
 await step("There's no join link until an organiser makes one, and then they can copy the same link again", async () => {
   assert.equal(expect(await org.get("/join-link"), 200).link, null);
   const d = expect(await org.post("/join-link"), 200);
-  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/#join=[A-Za-z0-9_-]{32}$/);
+  assert.match(d.link, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/app\.html#join=[A-Za-z0-9_-]{32}$/);
   joinToken = tokenOf(d.link, "join");
   assert.equal(expect(await org.get("/join-link"), 200).link, d.link);
 });
@@ -704,31 +704,31 @@ await step("Two members saying Yes at the same moment for the last spot: one get
   assert.equal(expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes" }), 200).answer, "wait");
   expect(await delGame(g.id), 200);
 });
-await step("An event can have a number of carts: once they're taken, members can't ask for one, but organisers can give one", async () => {
+await step("An event can have a number of carts, two seats each: once the seats are taken, members can't ask for one, but organisers can give one", async () => {
   for (const bad of ["-1", "201", "abc", "1.5"]) expect(await org.post("/games", { playDate: nzDate(12), format: "stableford", maxCarts: bad }), 400);
-  const g = expect(await org.post("/games", { name: "Carts", playDate: nzDate(12), format: "stableford", maxCarts: "2" }), 200).game;
-  assert.equal(g.maxCarts, 2);
-  // A guest's cart counts; one member gets the last cart, the next can't, but can still play without one
+  const g = expect(await org.post("/games", { name: "Carts", playDate: nzDate(12), format: "stableford", maxCarts: "1" }), 200).game;
+  assert.equal(g.maxCarts, 1);
+  // One cart is two seats. A guest's seat counts; one member gets the last seat, the next can't, but can still play without one
   expect(await org.post(`/games/${g.id}/guests`, { name: "Cart guest", cart: true }), 200);
   expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 200);
   let d = expect(await mem.get("/games/" + g.id), 200);
-  assert.deepEqual(d.carts, { max: 2, taken: 2, left: 0 });
-  assert.match(expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 400).error, /All 2 carts/);
+  assert.deepEqual(d.carts, { max: 1, seats: 2, taken: 2, left: 0 });
+  assert.match(expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 400).error, /All 2 cart seats/);
   expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes" }), 200);
   // Someone who already has a cart keeps it when they change their booking
   expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 200);
   // Organisers can give a cart over the number
   expect(await org.put(`/games/${g.id}/bookings/${memId}`, { cart: true }), 200);
   d = expect(await mem.get("/games/" + g.id), 200);
-  assert.deepEqual([d.carts, d.mine.cart], [{ max: 2, taken: 3, left: 0 }, true]);
-  assert.deepEqual(expect(await mem.get("/games"), 200).games.find((x) => x.id === g.id).maxCarts, 2);
+  assert.deepEqual([d.carts, d.mine.cart], [{ max: 1, seats: 2, taken: 3, left: 0 }, true]);
+  assert.deepEqual(expect(await mem.get("/games"), 200).games.find((x) => x.id === g.id).maxCarts, 1);
   // A cart given back frees it; empty means no limit; left out keeps it
   expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes", cart: false }), 200);
   expect(await org.put(`/games/${g.id}/bookings/${memId}`, { cart: false }), 200);
   expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes", cart: true }), 200);
-  assert.equal(expect(await org.patch("/games/" + g.id, { notes: "Carts at the shop" }), 200).game.maxCarts, 2, "left out keeps it");
+  assert.equal(expect(await org.patch("/games/" + g.id, { notes: "Carts at the shop" }), 200).game.maxCarts, 1, "left out keeps it");
   assert.equal(expect(await org.patch("/games/" + g.id, { maxCarts: "" }), 200).game.maxCarts, null);
-  assert.deepEqual(expect(await mem.get("/games/" + g.id), 200).carts, { max: null, taken: 2, left: null });
+  assert.deepEqual(expect(await mem.get("/games/" + g.id), 200).carts, { max: null, seats: null, taken: 2, left: null });
   expect(await delGame(g.id), 200);
 });
 // Everyone's place after a draw: members playing and guests, with their cart

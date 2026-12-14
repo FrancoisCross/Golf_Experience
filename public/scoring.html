@@ -212,6 +212,40 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .chi .chf .row { display: flex; gap: 8px; }
 .chi .chf .row .btn { flex: 1; }
 .chi .err { color: var(--error, #B3261E); margin: 0; font-size: 0.88rem; }
+/* Scores: a challenge hole has a slim line under the hole bar, which opens its notice again */
+.chchip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 10px; background: #FFF8DB; border: 1px solid #F5C518; border-radius: 12px;
+  font: inherit; font-size: 0.92rem; color: var(--ink); text-align: left; cursor: pointer; touch-action: manipulation; }
+.chchip > span:not(.chico) { flex: 1; min-width: 0; }
+.chchip .go { flex: none; font-size: 1.3rem; color: var(--green); }
+.chchip .chico, .chpc .chico { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #FFFFFF; color: var(--green); box-shadow: inset 0 0 0 1px #F0DC8A; }
+.chchip .chico svg { width: 17px; height: 17px; }
+.chchip .chico.pic, .chpc .chico.pic { background: none; box-shadow: none; }
+.chchip .chico.pic img, .chpc .chico.pic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+/* The challenge-hole notice across the screen (chPop), and each scorecard to accept at the end of a round (cardPop) */
+.chpop .cfm-box, .cardpop .cfm-box { max-width: 560px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.chpop .cfm-box { border-top: 8px solid #F5C518; }
+.chpop .kick { display: inline-block; margin: 0 0 6px; padding: 2px 10px; border-radius: 999px; background: #F5C518; color: #1B1B1B; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.chpop h2, .cardpop h2 { margin: 0 0 2px; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.8rem; line-height: 1.1; }
+.chpop .cfm-box p.lead, .cardpop .cfm-box p.lead { margin: 0 0 12px; color: var(--muted); font-size: 1rem; }
+.chpc { background: #FFF8DB; border: 1px solid #F5C518; border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
+.chpc .chl { display: flex; align-items: center; gap: 12px; }
+.chpc .chico { width: 52px; height: 52px; }
+.chpc .chico svg { width: 30px; height: 30px; }
+.chpc .nm { display: block; font-weight: 700; font-size: 1.2rem; }
+.chpc small { display: block; color: var(--muted); font-size: 0.9rem; }
+.chpc .best { display: block; font-size: 0.95rem; margin-top: 2px; }
+.chpc .chf { display: grid; gap: 8px; margin-top: 10px; }
+.chpc .chf select, .chpc .chf input { width: 100%; min-height: 46px; font: inherit; font-size: 16px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #FFFFFF; color: var(--ink); }
+.chpc .chf .btn { min-height: 46px; }
+.chpc .done { color: var(--green); font-weight: 700; }
+.chpop .cfm-box p.err, .cardpop .cfm-box p.err { color: var(--error, #B3261E); margin: 0 0 10px; font-size: 0.95rem; }
+.chpop .cfm-box p.hint, .cardpop .cfm-box p.hint { margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
+.chpop .cfm-btns .btn, .cardpop .cfm-btns .btn { min-height: 48px; font-size: 1.05rem; padding-left: 18px; padding-right: 18px; }
+.chpop #chNobody { flex: 1; }
+.cardpop .cfm-box { padding: 16px 10px 14px; }
+.cardpop h2, .cardpop .cfm-box p { padding: 0 6px; }
+.cardpop .sfcard { margin: 6px 0 10px; padding: 8px 4px 4px; }
+.cardpop .cfm-btns .btn-primary { flex: 1; }
 .syncline { margin: 8px 0 0; text-align: center; font-size: 0.85rem; color: var(--muted); }
 .syncline.off { color: var(--warn); font-weight: 600; }
 .syncline a, .syncfoot a { color: inherit; }
@@ -718,6 +752,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     <div class="cfm-btns"><button type="button" class="btn" id="cfmNo">Cancel</button><button type="button" class="btn btn-primary" id="cfmYes">Yes</button></div>
   </div>
 </div>
+<!-- A challenge hole's notice across the screen (openChPop()) and the scorecards to accept at the end of a round (openCards()) -->
+<div class="cfm chpop" id="chPop" hidden role="dialog" aria-modal="true" aria-labelledby="chPopT"><div class="cfm-box" id="chPopBox"></div></div>
+<div class="cfm cardpop" id="cardPop" hidden role="dialog" aria-modal="true" aria-labelledby="cardPopT"><div class="cfm-box" id="cardPopBox"></div></div>
 <script>
 (function () {
   var KEY = "wainui-match-v3";
@@ -847,6 +884,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   if (!(state.cur >= 1)) state.cur = 1;
   if (!GAME_BY[state.game]) state.game = "two_stc";
   if (!state.gs || typeof state.gs !== "object") state.gs = {};
+  // The challenges this phone has answered (a winner entered, or Nobody), so their notice doesn't show again: { gameChallengeId: 1 }
+  if (!state.chSeen || typeof state.chSeen !== "object") state.chSeen = {};
   // One-time clear of all scores (players, course card and game stay)
   if (state.scoresCleared !== 2) { state.scores = {}; state.hole = {}; state.scoresCleared = 2; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
@@ -1839,6 +1878,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (APP) Array.prototype.forEach.call(entry.querySelectorAll(".prow"), function (r, i) { if (i % 2) r.classList.add("alt"); });
     renderPad(m, h);
     refreshScores();
+    maybeChallengePop(h);
   }
   // The number pad: 1 to 9 for the chosen line (a computer's keyboard also has 0 for 10 and Backspace to clear)
   function renderPad(m, h) {
@@ -1867,16 +1907,40 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     }
     return out;
   }
-  // A number on the pad (or typed on a keyboard): the chosen line's score, then on to the next line
+  // Every line this phone scores on the hole has a score
+  function holeDone(m, h) { var ks = entryKeys(m); return ks.length > 0 && ks.every(function (k) { return scoreArr(k)[h] !== ""; }); }
+  // The first hole where a line this phone scores has no score yet (-1: none)
+  function firstGap(m) {
+    var ks = entryKeys(m);
+    for (var h = 0; h < 18; h++) if (ks.some(function (k) { return scoreArr(k)[h] === ""; })) return h;
+    return -1;
+  }
+  var advTimer = null;
+  // A number on the pad (or typed on a keyboard): the chosen line's score, then on to the next line. The score that
+  // completes the hole (every line has one, and didn't before) moves on to the next hole after a moment, so it shows
+  // first (December 2026, the owner asked); after the last hole, to the first one still without a score. Once a round
+  // has all 18 holes, its scorecard comes up to check and accept instead (openCards()). Correcting a score on a hole
+  // that was already complete stays on it.
   function padPress(v) {
     var m = curMatch(), h = holeOf(m), ks = entryKeys(m);
     if (!selKey || ks.indexOf(selKey) < 0) return;
     if (v === "clear") { setScore(selKey, ""); return renderScores(); }
     var n = +v; if (!(n >= 1 && n <= 15)) return;
+    var was = holeDone(m, h);
     setScore(selKey, String(n));
     selKey = nextEntry(m, h, selKey);
     renderScores();
     showChosen();
+    if (was || !holeDone(m, h)) return;
+    clearTimeout(advTimer);
+    advTimer = setTimeout(function () {
+      advTimer = null;
+      if (document.getElementById("view-scores").hidden || curMatch() !== m || holeOf(m) !== h || !holeDone(m, h) || popOpen()) return;
+      var done = finishedUnits(m);
+      if (done.length) return openCards(done);
+      var to = h < 17 ? h + 1 : firstGap(m);
+      if (to >= 0 && to !== h) goHole(to);
+    }, 700);
   }
   // A phone-sized screen: the tabs and the number pad are pinned at the bottom (the same width as the CSS)
   function isPhone() { return !!(window.matchMedia && matchMedia("(max-width: 820px)").matches); }
@@ -1922,15 +1986,25 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function clubPost(path, body) {
     return clubApi("POST", path, body).catch(function (e) { if (e.status === 401) throw new Error("Sign in on the club page first, then try again."); throw e; });
   }
+  // A match's rounds: each player, or each team ball in a shared-ball game (its card is closed for each of its players)
+  function matchRounds(m) {
+    var units = [];
+    if (G().ball === "shared") TEAMS.forEach(function (t) { var ks = keysOf(t, m); if (ks.length) units.push({ key: tKey(t, m), name: TEAM_NAMES[t] + " team: " + plain(teamNames(t, m)), title: TEAM_NAMES[t] + " team", members: ks }); });
+    else allKeys(m).forEach(function (k) { units.push({ key: k, name: displayName(k), title: displayName(k), members: [k] }); });
+    return units;
+  }
+  // The rounds in the match this phone can close that have all 18 holes and aren't closed yet
+  function finishedUnits(m) {
+    if (!state.club || state.club.roundClosed || testing) return [];
+    return matchRounds(m).filter(function (u) { return canScoreKey(u.key) && !allClosedKey(u.key) && roundCard(u.key).ready; }).map(function (u) { return u.key; });
+  }
   function renderCloseBox() {
     var el = document.getElementById("closeBox");
     if (!state.club) { el.hidden = true; el.innerHTML = ""; return; }
-    var g = G(), m = curMatch(), units = [];
-    if (g.ball === "shared") TEAMS.forEach(function (t) { var ks = keysOf(t, m); if (ks.length) units.push({ key: tKey(t, m), name: TEAM_NAMES[t] + " team: " + plain(teamNames(t, m)), members: ks }); });
-    else allKeys(m).forEach(function (k) { units.push({ key: k, name: displayName(k), members: [k] }); });
+    var m = curMatch(), units = matchRounds(m);
     var cards = units.map(function (u) { return roundCard(u.key); });
     if (!units.some(function (u, i) { return isClosedKey(u.key) || cards[i].ready; })) { el.hidden = true; el.innerHTML = ""; return; }
-    var html = "<h3>Close the round</h3><p class=\"gdesc\">Once all 18 holes have a score, close the round: the scores lock on this phone and the Stableford points go to the club page. Only an organiser or the admin can reopen it.</p>";
+    var html = "<h3>Accept the scorecards</h3><p class=\"gdesc\">Once all 18 holes have a score, check each scorecard and accept it: the scores lock on this phone and the Stableford points go to the club page. Only an organiser or the admin can reopen it.</p>";
     if (closeMsg) html += '<p class="cmsg' + (closeMsg.err ? " err" : "") + '" role="status">' + esc(closeMsg.text) + "</p>";
     // Closed for everyone on the club page: nothing changes until an organiser makes the round active again there
     var allShut = !!state.club.roundClosed;
@@ -1945,7 +2019,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       if (closed) { /* nothing more to send */ }
       else if (c.ready && !u.members.every(clubKey)) state1 += "<small>Not on the club’s line-up, so this round can’t be sent. Add them on the club page.</small>";
       else if (c.ready && c.points === null) state1 += "<small>The points need a par on every hole of the course card.</small>";
-      else if (c.ready && canScoreMatch(m)) act += '<button type="button" class="btn btn-primary" data-close="' + esc(u.key) + '">' + (some.length ? "Close for the others" : "Close round") + "</button>";
+      else if (c.ready && canScoreMatch(m)) act += '<button type="button" class="btn btn-primary" data-close="' + esc(u.key) + '">' + (some.length ? "Close for the others" : "Check and accept") + "</button>";
       html += '<div class="crow"><div><b>' + esc(u.name) + "</b><small>" + state1 + "</small></div>" + act + "</div>";
     });
     el.innerHTML = html; el.hidden = false;
@@ -1958,6 +2032,78 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       renderScores();
     });
   });
+  // Close a round (a player's, or a team ball's for each of its players): its card and points go to the club, then any
+  // knockout result it decides. done(message, failed)
+  function closeRound(key, done) {
+    var members = teamOfKey(key) || [key], gid = +state.club.id, c = roundCard(key);
+    var name = /^T/.test(key) ? TEAM_NAMES[key.slice(-1)] + " team" : displayName(key);
+    var todo = members.filter(function (k) { return !closedOf(k); }), i = 0;
+    var next = function () {
+      if (i >= todo.length) {
+        save();
+        var msg = name + "’s scorecard is accepted: " + pointsText(c.points) + " sent to the club.";
+        return sendKoResults(true).then(function (ms) {
+          done([msg].concat(ms.map(function (x) { return x.text; })).join(" "), ms.some(function (x) { return x.err; }));
+        });
+      }
+      var k = todo[i++];
+      var closedHere = function (pts) { if (!state.closed) state.closed = {}; state.closed[k] = { points: pts }; next(); };
+      clubPost("/games/" + gid + "/rounds/" + k + "/close", { holes: c.holes, points: c.points, holePoints: c.holePoints }).then(function () { closedHere(c.points); }, function (x) {
+        // Already closed at the club (from another phone): it's closed here too
+        if (/already closed/.test(x.message)) return closedHere(null);
+        save(); done(x.message, true);
+      });
+    };
+    next();
+  }
+  // The scorecards to check and accept at the end of a round (December 2026, the owner asked): one at a time, each
+  // player's card hole by hole (the Board's, sfCardHtml()) with Accept scorecard, which closes their round, and Back
+  // to scores to correct something first. It comes up when the score that completes a hole gives a round all 18 holes
+  // (padPress()), or from Check and accept in the box under the scores.
+  var cardQueue = [], cardAt = 0, cardOf = 0, cardErr = null, cardDone = [];
+  function openCards(keys) {
+    cardQueue = keys.slice(); cardAt = 1; cardOf = keys.length; cardErr = null; cardDone = [];
+    drawCardPop();
+    document.getElementById("cardPop").hidden = false;
+    var b = document.querySelector("#cardPopBox [data-card]");
+    if (b) try { b.focus(); document.getElementById("cardPopBox").scrollTop = 0; } catch (e) {}
+  }
+  function closeCards() {
+    document.getElementById("cardPop").hidden = true; cardQueue = [];
+    if (cardDone.length) closeMsg = { text: cardDone.join(" "), err: false };
+    renderScores();
+  }
+  function drawCardPop() {
+    var key = cardQueue[0]; if (!key) return closeCards();
+    var u = matchRounds(curMatch()).filter(function (x) { return x.key === key; })[0] || { name: displayName(key), title: displayName(key), members: [key] };
+    var c = roundCard(key), e = { key: key, t: sfTotals(cardUnits(key, "stableford")) };
+    var why = !c.ready ? "This card doesn’t have a score on every hole yet." : !u.members.every(clubKey) ? "Not on the club’s line-up, so this round can’t be sent. Add them on the club page."
+      : c.points === null ? "The points need a par on every hole of the course card." : !canScoreKey(key) ? "Only someone in this group, an organiser or the admin can accept it." : "";
+    document.getElementById("cardPopBox").innerHTML = '<h2 id="cardPopT">' + esc(u.title) + "’s scorecard</h2>" +
+      '<p class="lead">' + (cardOf > 1 ? "Scorecard " + cardAt + " of " + cardOf + " · " : "") + (u.title !== u.name ? esc(u.name) + " · " : "") +
+        (c.points === null ? "All 18 holes" : pointsText(c.points, "Stableford ")) + "</p>" +
+      '<div class="sfcard">' + sfCardHtml(e, null) + "</div>" +
+      (why ? '<p class="err">' + esc(why) + "</p>" : '<p class="hint">Check every hole. Accept the scorecard to lock these scores and send them to the club. Only an organiser or the admin can reopen it.</p>') +
+      (cardErr ? '<p class="err" role="alert">' + esc(cardErr) + "</p>" : "") +
+      '<div class="cfm-btns"><button type="button" class="btn" data-card="back">Back to scores</button>' +
+        (why ? (cardQueue.length > 1 ? '<button type="button" class="btn btn-primary" data-card="skip">Next scorecard</button>' : "")
+          : '<button type="button" class="btn btn-primary" data-card="accept">Accept scorecard</button>') + "</div>";
+  }
+  document.getElementById("cardPop").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-card]"); if (!b || !state.club) return;
+    var what = b.getAttribute("data-card");
+    if (what === "back") return closeCards();
+    var on = function () { cardQueue.shift(); cardAt++; cardErr = null; drawCardPop(); try { document.getElementById("cardPopBox").scrollTop = 0; } catch (x) {} };
+    if (what === "skip") return on();
+    var key = cardQueue[0], c = roundCard(key);
+    if (!c.ready || c.points === null || !canScoreKey(key)) return;
+    b.disabled = true; b.textContent = "Sending…";
+    closeRound(key, function (msg, err) {
+      if (err) { cardErr = msg; return drawCardPop(); }
+      cardDone.push(msg); on();
+    });
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !document.getElementById("cardPop").hidden) closeCards(); });
   document.getElementById("closeBox").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b || !state.club) return;
     var key = b.getAttribute("data-close") || b.getAttribute("data-reopen"), members = teamOfKey(key) || [key], gid = +state.club.id;
@@ -1967,26 +2113,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       if (!canScoreKey(key)) return;
       var c = roundCard(key);
       if (!c.ready || c.points === null) return;
-      ask("Close " + name + "’s round with " + pointsText(c.points, "Stableford ") + "? The scores lock on this phone and the points go to the club. Only an organiser or the admin can reopen it.", "Close round", function () {
-        var todo = members.filter(function (k) { return !closedOf(k); }), i = 0;
-        var next = function () {
-          if (i >= todo.length) {
-            save();
-            var msg = name + "’s round is closed: " + pointsText(c.points) + " sent to the club.";
-            return sendKoResults(true).then(function (ms) {
-              done([msg].concat(ms.map(function (x) { return x.text; })).join(" "), ms.some(function (x) { return x.err; }));
-            });
-          }
-          var k = todo[i++];
-          var closedHere = function (pts) { if (!state.closed) state.closed = {}; state.closed[k] = { points: pts }; next(); };
-          clubPost("/games/" + gid + "/rounds/" + k + "/close", { holes: c.holes, points: c.points, holePoints: c.holePoints }).then(function () { closedHere(c.points); }, function (x) {
-            // Already closed at the club (from another phone): it's closed here too
-            if (/already closed/.test(x.message)) return closedHere(null);
-            save(); done(x.message, true);
-          });
-        };
-        b.disabled = true; next();
-      });
+      openCards([key]);
     } else {
       ask("Reopen " + name + "’s round? Their scores can be changed again, then the round closed again.", "Reopen round", function () {
         var todo = members.filter(function (k) { return closedOf(k); }), i = 0;
@@ -2244,7 +2371,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (chOpen !== null && !list.some(function (c) { return c.id === chOpen && c.canEnter; })) chOpen = null;
     // the form opens only on the screen in view (both screens are in the page)
     var onSf = location.hash === "#stableford", here = list.filter(function (c) { return c.hole === h; }), bar = document.getElementById("chBar"), all = document.getElementById("sfCh");
-    bar.hidden = !here.length; bar.innerHTML = here.map(function (c) { return chItem(c, !onSf); }).join("");
+    // On Scores a challenge hole has a slim line under the hole bar (its notice comes up across the screen, openChPop()):
+    // tapping it opens the notice again
+    bar.hidden = !here.length;
+    bar.innerHTML = here.map(function (c) {
+      var w = c.winner;
+      return '<button type="button" class="chchip" data-chpop="1">' + chIcon(c.icon) + "<span><b>Challenge hole:</b> " + esc(c.name) +
+        (w ? " · " + esc(w.name) + (w.detail ? ", " + esc(w.detail) : "") : "") + '</span><span class="go" aria-hidden="true">›</span></button>';
+    }).join("");
     all.hidden = !list.length;
     all.innerHTML = list.length ? "<h3>Challenges</h3>" + list.map(function (c) { return chItem(c, onSf); }).join("") : "";
     who = document.getElementById("chWho");
@@ -2265,6 +2399,76 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       state.club.challenges = d.challenges || []; chOpen = null; save(); renderChallenges();
     }, function (x) { b.disabled = false; fail(x.status === 401 ? "Sign in on the club page to enter a challenge’s winner." : x.message || "That didn’t work. Check your connection and try again."); });
   });
+  // A challenge hole's notice across the screen (December 2026, the owner asked, instead of the box under the hole bar):
+  // it comes up when the Scores screen shows a hole with a challenge this phone hasn't answered yet (state.chSeen), for
+  // anyone who can enter its winner. Each challenge has who's winning so far and a form: who won it and what they did,
+  // then Enter the winner. Nobody closes it when nobody won. Either answers it on this phone, so it doesn't come up
+  // again; the line under the hole bar opens it again (a better shot from a later group is simply entered again).
+  var chPopHole = null, chPopErr = {};
+  function popOpen() { return ["cfm", "chPop", "cardPop"].some(function (id) { var el = document.getElementById(id); return el && !el.hidden; }); }
+  function chHere(h) { return ((state.club && state.club.challenges) || []).filter(function (c) { return c.hole === h + 1; }); }
+  function chSeen(id) { return !!(state.chSeen && state.chSeen[id]); }
+  function markChSeen(id) { if (!state.chSeen) state.chSeen = {}; state.chSeen[id] = 1; save(); }
+  function maybeChallengePop(h) {
+    if (!state.club || testing || document.getElementById("view-scores").hidden || popOpen()) return;
+    if (chHere(h).some(function (c) { return c.canEnter && !chSeen(c.id); })) openChPop(h);
+  }
+  function openChPop(h) {
+    if (!chHere(h).length) return;
+    chPopHole = h; chPopErr = {};
+    drawChPop();
+    document.getElementById("chPop").hidden = false;
+    var f = document.querySelector("#chPopBox select") || document.getElementById("chNobody");
+    if (f) try { f.focus(); } catch (e) {}
+  }
+  function closeChPop() { document.getElementById("chPop").hidden = true; chPopHole = null; renderScores(); }
+  function drawChPop() {
+    var h = chPopHole, here = chHere(h), any = here.some(function (c) { return c.canEnter; }), par = parOf(h);
+    var start = ""; // nobody chosen to start with, so a winner is never entered by mistake
+    var players = state.roster.filter(function (p) { return /^[mg]\d+$/.test(p.id); });
+    var html = '<p class="kick">Challenge hole</p><h2 id="chPopT">Hole ' + (h + 1) + (here.length === 1 ? ": " + esc(here[0].name) : "") + "</h2>" +
+      '<p class="lead">' + (par === null ? "" : "Par " + par + " · ") + (here.length === 1 ? "There’s a challenge on this hole." : "There are " + here.length + " challenges on this hole.") + "</p>";
+    here.forEach(function (c) {
+      var w = c.winner;
+      html += '<div class="chpc"><div class="chl">' + chIcon(c.icon) + '<span><span class="nm">' + esc(c.name) + "</span>" +
+        (c.points ? "<small>Worth " + esc(String(c.points)) + (c.points === 1 ? " point" : " points") + "</small>" : "") +
+        '<span class="best">' + (w ? "Best so far: <b>" + esc(w.name) + "</b>" + (w.guest ? " (guest)" : "") + (w.detail ? ", " + esc(w.detail) : "") : "No winner yet") + "</span></span></div>";
+      if (c.canEnter) html += '<div class="chf"><select data-chpwho="' + c.id + '" aria-label="Who won ' + esc(c.name) + '"><option value="">' + (w ? "Who did better?" : "Who won it?") + "</option>" +
+        players.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === start ? " selected" : "") + ">" + esc(displayName(p.id)) + "</option>"; }).join("") +
+        '</select><input data-chpwhat="' + c.id + '" maxlength="60" placeholder="What they did, e.g. 1.2 m from the pin" aria-label="What they did">' +
+        (chPopErr[c.id] ? '<p class="err" role="alert">' + esc(chPopErr[c.id]) + "</p>" : "") +
+        '<button type="button" class="btn btn-primary" data-chpsave="' + c.id + '">Enter the winner</button></div>';
+      html += "</div>";
+    });
+    if (!any) html += '<p class="hint">Sign in on the club page to enter the winner.</p>';
+    html += '<div class="cfm-btns"><button type="button" class="btn" id="chNobody">' + (any ? "Nobody" : "Close") + "</button></div>" +
+      (any ? '<p class="hint" style="margin:10px 0 0">Nobody closes this. Tap the challenge line under the hole to open it again.</p>' : "");
+    document.getElementById("chPopBox").innerHTML = html;
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-chpop]");
+    if (b && state.club) openChPop(holeOf(curMatch()));
+  });
+  document.getElementById("chPop").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b || chPopHole === null || !state.club) return;
+    var here = chHere(chPopHole);
+    if (b.id === "chNobody") { here.forEach(function (c) { if (c.canEnter) markChSeen(c.id); }); return closeChPop(); }
+    var id = b.getAttribute("data-chpsave"); if (!id) return;
+    var who = document.querySelector('#chPopBox [data-chpwho="' + id + '"]'), what = document.querySelector('#chPopBox [data-chpwhat="' + id + '"]');
+    var fail = function (m) { chPopErr[id] = m; var kept = { who: who.value, what: what.value }; drawChPop();
+      document.querySelector('#chPopBox [data-chpwho="' + id + '"]').value = kept.who; document.querySelector('#chPopBox [data-chpwhat="' + id + '"]').value = kept.what; };
+    if (!who.value) return fail("Choose who won it.");
+    var gameId = state.club.id, hole = chPopHole;
+    b.disabled = true;
+    clubApi("POST", "/games/" + gameId + "/challenges/" + id + "/entries", { winner: who.value, detail: what.value }).then(function (d) {
+      if (!state.club || state.club.id !== gameId) return;
+      state.club.challenges = d.challenges || []; markChSeen(+id); delete chPopErr[id];
+      // Every challenge on the hole answered: the notice closes; otherwise it shows the ones left
+      if (chHere(hole).every(function (c) { return !c.canEnter || chSeen(c.id); })) return closeChPop();
+      drawChPop();
+    }, function (x) { b.disabled = false; fail(x.status === 401 ? "Sign in on the club page to enter a challenge’s winner." : x.message || "That didn’t work. Check your connection and try again."); });
+  });
+
   // Under the hole bar only when the scores can't be shared (so the players still fit above the number pad on a phone);
   // at the foot of the Scores screen always, for a club game
   function renderSyncLine() {
@@ -2542,7 +2746,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     ];
     var item = function (l, v) { return "<span>" + l + " <b>" + v + "</b></span>"; };
     return cardTables(rows) + '<div class="cfoot">' + item("Par", nineSum(parOf, 0, 17)) + item("Strokes", strokesText(sfStrokes(k, 0, 17), true)) +
-      item("Points", ptsText(e.t)) + item("Position", pos) + "</div>" + MARK_KEY;
+      item("Points", ptsText(e.t)) + (pos === null ? "" : item("Position", pos)) + "</div>" + MARK_KEY;
   }
   // Tapping a name opens their card under it; tapping it again (or another name) closes it
   document.getElementById("sfTable").addEventListener("click", function (e) {
@@ -3635,7 +3839,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   document.addEventListener("keydown", function (e) {
     if (document.getElementById("view-scores").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
-    if (!document.getElementById("cfm") || !document.getElementById("cfm").hidden) return;
+    if (popOpen()) return;
     var m = curMatch(), ks = entryKeys(m), i = ks.indexOf(selKey);
     if (/^[1-9]$/.test(e.key)) padPress(e.key);
     else if (e.key === "0") padPress("10");
@@ -3648,7 +3852,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     e.preventDefault();
   });
 
-  function goHole(h) { state.hole[curMatch()] = Math.max(0, Math.min(17, h)); closeMsg = null; save(); renderScores(); }
+  function goHole(h) { clearTimeout(advTimer); state.hole[curMatch()] = Math.max(0, Math.min(17, h)); closeMsg = null; save(); renderScores(); }
   document.getElementById("prevHole").addEventListener("click", function () { goHole(holeOf(curMatch()) - 1); });
   document.getElementById("nextHole").addEventListener("click", function () { goHole(holeOf(curMatch()) + 1); });
   document.getElementById("strip").addEventListener("click", function (e) {

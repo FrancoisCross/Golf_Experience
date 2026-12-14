@@ -641,6 +641,25 @@ nav.tabs a { flex: 1 1 0; max-width: 140px; display: flex; flex-direction: colum
   border-radius: 12px; color: var(--muted); text-decoration: none; font-size: 0.75rem; font-weight: 600; }
 nav.tabs a[aria-current="page"] { background: var(--green-soft); color: var(--green); font-weight: 700; }
 nav.tabs svg { width: 28px; height: 28px; }
+/* Sign in, join, invite and the welcome after them (December 2026) */
+.acct h2 { margin: 0 0 4px; }
+.acct .aform { margin-top: 10px; }
+.steps { margin: 6px 0 0; padding-left: 22px; }
+.steps li { margin: 4px 0; }
+.ok { background: var(--green-soft); color: var(--green); border-radius: 10px; padding: 12px; font-weight: 600; margin: 0; }
+.linkline { text-align: center; margin: 16px 0 0; }
+.linkline a { color: var(--green); font-weight: 600; }
+/* Add to Home Screen help (December 2026: iPhone users didn't know to push the share panel up) */
+.ihelp { list-style: none; margin: 10px 0 0; padding: 0; counter-reset: st; }
+.ihelp > li { counter-increment: st; position: relative; padding: 0 0 16px 40px; }
+.ihelp > li::before { content: counter(st); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.95rem; }
+.ihelp > li:last-child { padding-bottom: 0; }
+.ihelp .fig { display: block; width: 100%; max-width: 230px; height: auto; margin-top: 8px; }
+.ihelp small { display: block; color: var(--muted); margin-top: 4px; }
+.ihelp .key { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); font-weight: 700; }
+.installbtn { margin-bottom: 4px; }
+.installbtn > svg { background: #FFF4CC; color: #7A5A1E; }
 </style>
 </head>
 <body>
@@ -745,7 +764,9 @@ nav.tabs svg { width: 28px; height: 28px; }
   const upcomingOf = (games, today) => games.filter((g) => !g.roundClosed && g.playDate >= today);
 
   // Carts in the Coming Up list: ", 2 carts", or ", 2 of 4 carts" when the event has a number of carts (the club page's is the same)
-  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts, "cart")}` : g.cartCount ? `, ${plural(g.cartCount, "cart")}` : "");
+  // A cart has two seats (the server's CART_SEATS, kept in step): someone with a cart takes a seat
+  const CART_SEATS = 2;
+  const cartsText = (g) => (g.maxCarts === 0 && !g.cartCount ? ", no carts" : g.maxCarts !== null && g.maxCarts !== undefined ? `, ${g.cartCount} of ${plural(g.maxCarts * CART_SEATS, "cart seat")}` : g.cartCount ? `, ${plural(g.cartCount, "cart seat")}` : "");
   // An event in the Coming Up list, as the club page's gameCard(): the day, the event's name and tags, then its
   // format, tee time, course and price, then who's playing, and your answer
   function gameCard(g, today) {
@@ -772,25 +793,24 @@ nav.tabs svg { width: 28px; height: 28px; }
     s.textContent = sub || "";
     s.hidden = !sub;
     const back = document.getElementById("back");
+    back.hidden = !meNow; // signing in or joining: nowhere to go back to
     back.href = "#" + backTo;
     back.textContent = backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
       : backTo === "tours" ? "‹ All tours" : backTo.startsWith("tour") ? "‹ Tour" : "‹ Home";
     document.title = title ? `${title} · AGA Golf` : "AGA Golf";
   }
-  // Signed in? Without it, every screen asks the person to sign in on the club page.
+  // Signed in? Without it, every screen shows the app's own Sign in (showSignIn()).
   async function signedIn() {
     const status = await api("/status");
     setBanner(status.banner);
-    if (!status.me) {
-      setHead("");
-      view.innerHTML = `<section class="panel"><p>Sign in to see your events, previous rounds and the leaderboard.</p>
-        <a class="btn" href="./">Sign in</a></section>`;
-      return null;
-    }
+    setTabs(!!status.me);
+    if (!status.me) { meNow = null; showSignIn(status); return null; }
     showMe(status.me);
     meNow = status.me;
     return status.me;
   }
+  // The tab bar, hidden while someone isn't signed in
+  const setTabs = (on) => { document.querySelector("nav.tabs").style.display = on ? "" : "none"; };
 
   // The banner picture the admin chose on the club page ({ id, pos } from /status), or null for the app's own. The phone
   // remembers it, so the next visit shows it straight away.
@@ -842,7 +862,10 @@ nav.tabs svg { width: 28px; height: 28px; }
     }
     // The next golf tour (or the one on now): its name, who's joining, its dates and your answer
     const tour = tours.filter((t) => t.endDate >= today).pop() || null;
-    draw("",
+    // Not on the home screen yet (a phone, in the browser): a card that opens the help, until it's hidden on #install
+    const installCard = (isIos() || isAndroid()) && !installed() && !installHidden()
+      ? `<a class="hbox paybtn installbtn" href="#install">${PHONE_ICON}<div class="l"><b>Add AGA Golf to your home screen</b><small>Show me how</small></div><span class="chev" aria-hidden="true">›</span></a>` : "";
+    draw("", installCard +
       section("Next Event", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => homeEvent(g, today)).join("")}</div>`
         : '<p class="empty">No events coming up yet.</p>') +
       section("Previous Rounds", "#rounds", rounds.length ? `<div class="list">${rounds.slice(0, HOME_ROUNDS).map(homeRound).join("")}</div>`
@@ -856,6 +879,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       // Payments (December 2026, the owner asked): your AGA yearly fee, and the handicap fee for an AGA Handicap Member
       `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>`);
   }
+  const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/><path d="M10.5 18.5h3"/></svg>';
   // Home's cards (the owner's design, December 2026): the next event with your answer and a picture of a hole, the last
   // previous round with its winners, and the tournaments
   const HOLE_PIC = '<svg class="holepic" viewBox="0 0 76 56" aria-hidden="true"><path d="M9 49C1 42 7 31 18 27c10-4 15-14 25-19 11-6 24-3 27 6 3 10-6 16-15 20-9 4-13 10-20 16-8 6-19 6-26-1z" fill="#2F7D3B"/>' +
@@ -868,8 +892,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   const TOUR_ICON = '<svg class="tico" viewBox="0 0 28 28" aria-hidden="true"><ellipse cx="14" cy="23" rx="11" ry="3.6" fill="#5DB04A"/><path d="M11 23V4" stroke="#2F7D3B" stroke-width="2" stroke-linecap="round"/><path d="M11.8 4h10l-3 3.4 3 3.4h-10z" fill="#0C6B43"/></svg>';
   // What the Payments button says you pay: the yearly fee for a full member, the handicap fee for a handicap member
   const payWhat = (me) => {
-    const l = [me && me.membership === "full" ? "AGA yearly fee" : "", me && me.handicapMember ? "AGA Handicap fee" : ""].filter(Boolean);
-    return l.length ? "Your " + l.join(" and ") : "Your AGA fees";
+    const l = [me && me.membership === "full" ? "AGA Subs" : "", me && me.handicapMember ? "AGC Handicap" : ""].filter(Boolean);
+    return l.length ? "Your " + l.join(" and ") : "Your fees";
   };
   const tourDays = (t) => { const f = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short" }); return t.startDate === t.endDate ? f(t.startDate) : `${f(t.startDate)} – ${f(t.endDate)}`; };
   function homeEvent(g, today) {
@@ -977,7 +1001,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       // Once every cart is taken (the event's number of carts), you can't ask for one; a cart you have stays yours
       const cs = d.carts || { max: null, left: null }, noCart = cs.max !== null && cs.left === 0 && !mine.cart;
       more = `<label class="cartq${noCart ? " off" : ""}"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart ? " disabled" : ""}><span>I need a cart${g.priceCartCents ? ` <small>(${esc(money(g.priceCartCents))})</small>` : ""}</span>${CART_ICON}</label>` +
-        (noCart ? `<p class="hint">${cs.max ? `All ${cs.max} carts are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
+        (noCart ? `<p class="hint">${cs.max ? `All ${cs.seats} cart seats are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
     } else if (a === "wait") {
       // The first person waiting can take a free spot themselves
       const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
@@ -1038,11 +1062,11 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
 
   // What the event costs: the price per game and per cart, each shown when the organiser has set one (as the club page),
-  // and the carts taken when the event has a number of carts
+  // and the cart seats taken when the event has a number of carts (two seats a cart)
   function priceFacts(g, carts) {
     if (g.status === "cancelled") return "";
     const facts = [g.priceGameCents ? ["Price per game", money(g.priceGameCents)] : null, g.priceCartCents ? ["Cost per cart", money(g.priceCartCents)] : null,
-      carts && carts.max !== null ? ["Carts taken", `${carts.taken} of ${carts.max}`] : null].filter(Boolean);
+      carts && carts.max !== null ? ["Cart seats taken", `${carts.taken} of ${carts.seats}`] : null].filter(Boolean);
     return facts.length ? `<div class="facts">${facts.map(([label, value]) => `<div><small>${label}</small><b>${esc(value)}</b></div>`).join("")}</div>` : "";
   }
 
@@ -1831,8 +1855,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   // FEE or HCP, Reference the year) and Add a payment you've made, which waits for the admin to check it. The club
   // page's feePanelHtml() on My details, kept in step.
   const FEE_PANEL = {
-    fee: { title: "AGA yearly fee", code: "FEE", how: "paid in two halves", started: "You joined on", after: "You joined after it", ended: "Your full membership ended on", path: "fee", id: "Fee" },
-    handicap: { title: "AGA Handicap fee", code: "HCP", how: "one payment for the year", started: "You became an AGA Handicap Member on", after: "You started after it", ended: "You resigned as an AGA Handicap Member on", path: "handicap", id: "Hcp" }
+    fee: { title: "AGA Subs", code: "FEE", how: "paid in two halves", started: "You joined on", after: "You joined after it", ended: "Your full membership ended on", path: "fee", id: "Fee" },
+    handicap: { title: "AGC Handicap", sub: "Golf NZ Affiliation provided by Afrikaans Golf Club", code: "HCP", how: "one payment for the year", started: "You became an AGC Handicap Member on", after: "You started after it", ended: "You resigned as an AGC Handicap Member on", path: "handicap", id: "Hcp" }
   };
   const feeShown = (f) => f.myPayments.payments.length || (f.applies && f.amountCents !== null);
   function feePanel(f) {
@@ -1843,7 +1867,7 @@ nav.tabs svg { width: 28px; height: 28px; }
         `<li><span>${esc(h.name)}${h.months && h.months < h.of ? ` <small>${h.months} of ${h.of} months</small>` : ""}</span><b>${h.months ? esc(money(h.cents)) : "Nothing to pay"}</b>` +
         `<small>${h.months ? (h.due ? "Due since " : "Due ") + esc(shortDate(h.dueOn)) : k.after}</small></li>`).join("")}</ul>`;
     return payPanel(f, a, k.code, null, f.applies && f.amountCents !== null, { id: k.id, plain: true, title: `${k.title} ${y}`, totalLabel: "For the year",
-      who: "the admin", reference: String(y), intro });
+      who: "the admin", reference: String(y), intro: (k.sub ? `<p class="hint" style="margin:0 0 10px"><i>${esc(k.sub)}</i></p>` : "") + intro });
   }
   async function showPayments(draw, y) {
     const q = /^\d{4}$/.test(y || "") ? "?year=" + y : "";
@@ -1852,7 +1876,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const nav = years.has(year - 1) || years.has(year + 1) ? `<div class="yearnav">${years.has(year - 1) ? `<a class="btn ghost" href="#payments=${year - 1}">‹ ${year - 1}</a>` : "<span></span>"}` +
       (years.has(year + 1) ? `<a class="btn ghost" href="#payments=${year + 1}">${year + 1} ›</a>` : "") + "</div>" : "";
     if (!draw("Payments", (shown.length ? shown.map(feePanel).join('<div class="tgap"></div>')
-      : `<section class="panel"><p style="margin:0">You have no AGA fees to pay for ${year}.</p><p class="hint">Full members pay the AGA yearly fee, and AGA Handicap Members the handicap fee, once the admin has set them for the year. Pay for an event or a tour on its own screen.</p></section>`) + nav, String(year))) return;
+      : `<section class="panel"><p style="margin:0">You have no fees to pay for ${year}.</p><p class="hint">Full members pay AGA Subs, and AGC Handicap Members the AGC Handicap (Golf NZ Affiliation provided by Afrikaans Golf Club), once the admin has set them for the year. Pay for an event or a tour on its own screen.</p></section>`) + nav, String(year))) return;
     for (const f of shown) {
       const k = FEE_PANEL[f.kind];
       wireMyPay("", f, { id: k.id, post: `/me/${k.path}/payments`, del: `/me/${k.path}/payments/`, extra: { year }, who: "The admin" });
@@ -2431,15 +2455,208 @@ nav.tabs svg { width: 28px; height: 28px; }
     view.onpointercancel = endDrag;
   }
 
+  /* ---------- Signing in, joining and invites (December 2026, the owner asked) ----------
+     Invite, join and sign-in links open the app (the server's link()), so new members start here, not on the club page.
+     The club page keeps the admin's recovery key and first-time setup. */
+  const PRIVACY = "Your phone and email are only seen by the club’s organisers. Your Handicap Index and tee are shared with the other players in events you play, because the scoring needs them.";
+  const afld = (label, name, value, attrs, hint) => `<label class="af">${esc(label)}<input name="${name}" value="${esc(value || "")}" ${attrs || ""}>${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
+  // A form's boxes as { name: value }, trimmed (not passwords)
+  const formValues = (form) => Object.fromEntries([...form.elements].filter((el) => el.name).map((el) => [el.name, el.type === "password" ? el.value : el.value.trim()]));
+  // Sends a form: the button waits, and the server's message shows above it if something's wrong
+  function wireForm(form, fn) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = form.querySelector(".err"), btn = form.querySelector('button[type="submit"]');
+      err.hidden = true; btn.disabled = true;
+      try { await fn(formValues(form)); }
+      catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; }
+    };
+  }
+  // After signing in or joining: who it is, or why the browser didn't keep the sign-in
+  async function nowSignedIn() {
+    const status = await api("/status");
+    if (!status.me) throw new Error("Your details were right, but this browser didn’t keep the sign-in. Check that cookies aren’t blocked for this site, then try again.");
+    meNow = status.me; showMe(status.me); setTabs(true);
+    return status.me;
+  }
+  // Kept for this tab like the club page's keepReset(), so its My details can set a new password too
+  function keepReset(token) {
+    try { if (token) sessionStorage.setItem("aga-reset", JSON.stringify({ token, until: Date.now() + 29 * 60000 })); else sessionStorage.removeItem("aga-reset"); }
+    catch (e) { /* not available */ }
+  }
+  const firstName = (me) => String(me.name || "").trim().split(/\s+/)[0];
+  const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const isAndroid = () => /Android/.test(navigator.userAgent);
+  const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+  function showSignIn(status) {
+    setHead("");
+    if (status.needsSetup) {
+      view.innerHTML = '<section class="panel"><p>This site is new. Set it up on the club website first.</p><a class="btn" href="./">Open the club website</a></section>';
+      return;
+    }
+    view.innerHTML = `<section class="panel acct"><h2>Sign in</h2>
+        <form class="aform" id="siForm" novalidate>
+          ${afld("Username or email", "login", "", 'required autocomplete="username" autocapitalize="none" spellcheck="false"')}
+          ${afld("Password", "password", "", 'type="password" required autocomplete="current-password"')}
+          <p class="err" hidden></p><button type="submit" class="btn">Sign in</button></form></section>
+      <section class="panel acct"><h2>Forgotten your password, or haven’t got one?</h2>` + (status.emailEnabled
+        ? `<p>We can email you a link that signs you in. You can then set a new password.</p>
+           <form class="aform" id="slForm" novalidate>${afld("Username or email", "login", "", 'required autocapitalize="none" spellcheck="false"')}
+           <p class="err" hidden></p><button type="submit" class="btn ghost">Email me a sign-in link</button></form>`
+        : "<p>Ask an organiser to send you a sign-in link by WhatsApp or text. It works once and lasts 24 hours.</p>") + `</section>
+      <section class="panel acct"><h2>New to AGA?</h2><p>Ask an organiser for the club’s join link. It brings you here to join.</p></section>
+      <p class="linkline"><a href="./">Open the club website</a></p>`;
+    wireForm(document.getElementById("siForm"), async (v) => {
+      await api("/login", "POST", v);
+      await nowSignedIn();
+      router();
+    });
+    const sl = document.getElementById("slForm");
+    if (sl) wireForm(sl, async (v) => { const r = await api("/signin-link", "POST", v); sl.innerHTML = `<p class="ok">${esc(r.message)}</p>`; });
+  }
+
+  // A link that can't be used (expired, used already): the server's message and a way to sign in
+  function badLink(draw, title, msg) {
+    history.replaceState(null, "", "#home");
+    draw(title, `<section class="panel"><p>${esc(msg)}</p>${meNow ? '<a class="btn" href="#home">Go to Home</a>' : '<a class="btn" href="#signin">Sign in</a>'}</section>`);
+  }
+  // The member's details for joining or an invite, as the club page's memberFieldsHtml() with a username and password
+  const memberForm = (m, button) => `<form class="panel aform" id="acForm" novalidate>
+      ${afld("Name", "name", m.name, 'required maxlength="80" autocomplete="name"')}
+      ${afld("Email", "email", m.email, 'type="email" required maxlength="254" autocomplete="email"')}
+      ${afld("Phone", "phone", m.phone, 'type="tel" maxlength="30" autocomplete="tel"', "Optional")}
+      <div class="two">${afld("Handicap Index", "handicapIndex", m.handicapIndex, 'inputmode="decimal" maxlength="6" autocomplete="off"', "For example 12.4, or +2.1")}
+        ${afld("Golf NZ number", "golfNzNumber", m.golfNzNumber, 'maxlength="20" autocomplete="off"', "Optional")}</div>
+      ${afld("Suburb", "suburb", m.suburb, 'maxlength="60" autocomplete="address-level2"', "Optional")}
+      <div class="two">${afld("Company", "company", m.company, 'maxlength="80" autocomplete="organization"', "Optional")}
+        ${afld("Title", "title", m.title, 'maxlength="80" autocomplete="organization-title"', "Optional, e.g. job title")}</div>
+      ${afld("Username", "username", "", 'required maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false"', "3 to 30 letters or numbers, and . _ or -. You’ll use it to sign in.")}
+      ${afld("Password", "password", "", 'type="password" minlength="8" autocomplete="new-password"', "At least 8 characters. Optional, but best to have: on an iPhone, the app on your home screen signs in with it.")}
+      <p class="err" hidden></p><button type="submit" class="btn">${button}</button>
+      <p class="hint" style="margin:0">${PRIVACY}</p></form>`;
+
+  // The home-screen steps on the join and invite screens (December 2026, the owner asked), under the form. Join first:
+  // the app on the home screen opens without the link.
+  const AFTER_JOIN = " Once you’ve joined, the steps under the form show you how to put the app on your home screen.";
+  const installPanel = () => installed() ? "" : `<section class="panel acct"><h2>Then put AGA Golf on your home screen</h2>
+      <p style="margin:0">Join first, then follow these steps, so the app opens like any other app.</p>${installHelp()}</section>`;
+  // #join=TOKEN: the club join link
+  async function showJoin(draw, token) {
+    try { await api("/join/" + encodeURIComponent(token)); }
+    catch (e) { return badLink(draw, "Join AGA", e.message); }
+    if (meNow) {
+      draw("Join AGA", `<section class="panel"><p>You’re signed in as ${esc(meNow.name)}, so you’re already a member. This link is for new members.</p><a class="btn" href="#home">Go to Home</a></section>`);
+      return;
+    }
+    if (!draw("Join AGA", `<section class="panel acct"><h2>Kia ora!</h2><p style="margin:0">Enter your details to join the AGA golf app, where you can book our events, score your round and follow the leaderboards.${installed() ? "" : AFTER_JOIN}</p></section>` +
+      memberForm({}, "Join") + installPanel() + '<p class="linkline">Already a member? <a href="#signin">Sign in</a></p>')) return;
+    wireForm(document.getElementById("acForm"), async (v) => {
+      await api("/join/" + encodeURIComponent(token), "POST", v);
+      const me = await nowSignedIn();
+      showWelcome(draw, { title: `Welcome to AGA, ${firstName(me)}` });
+    });
+  }
+  // #invite=TOKEN: an invite an organiser sent someone they added
+  async function showInvite(draw, token) {
+    let m;
+    try { m = (await api("/invite/" + encodeURIComponent(token))).member; }
+    catch (e) { return badLink(draw, "Invite link", e.message); }
+    if (!draw("Join AGA", `<section class="panel acct"><h2>Kia ora, ${esc(m.name)}</h2><p style="margin:0">Welcome to the AGA golf app. Check your details, choose a username, and you’re in.${installed() ? "" : AFTER_JOIN}</p></section>` +
+      memberForm(m, "Join the club app") + installPanel())) return;
+    wireForm(document.getElementById("acForm"), async (v) => {
+      await api("/invite/" + encodeURIComponent(token), "POST", v);
+      const me = await nowSignedIn();
+      showWelcome(draw, { title: `You’re all set, ${firstName(me)}` });
+    });
+  }
+  // #link=TOKEN: a sign-in link (from an organiser, or emailed)
+  async function useLink(draw, token) {
+    draw("Signing in", '<p class="loading">Signing you in…</p>');
+    let r;
+    try { r = await api("/signin", "POST", { token }); }
+    catch (e) { return badLink(draw, "Sign-in link", e.message); }
+    keepReset(r.reset);
+    const me = await nowSignedIn();
+    showWelcome(draw, { title: `Welcome, ${firstName(me)}`, reset: r.reset });
+  }
+  // How to put the app on the home screen, with pictures of the iPhone's share panel (December 2026, the owner asked: people
+  // didn't know the panel has to be pushed up to show Add to Home Screen). Android's are words only.
+  const FIG_SHARE = '<svg class="fig" viewBox="0 0 230 70" aria-hidden="true"><rect x="2" y="12" width="226" height="50" rx="16" fill="#F2F2F4" stroke="#D0D0D6"/>' +
+    '<path d="M24 37h0M22 31l-6 6 6 6" fill="none" stroke="#8E8E93" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<rect x="44" y="25" width="90" height="24" rx="12" fill="#fff" stroke="#D0D0D6"/><text x="89" y="41" font-size="11" text-anchor="middle" fill="#8E8E93" font-family="system-ui, sans-serif">golf-experience…</text>' +
+    '<circle cx="168" cy="37" r="17" fill="#FFF4CC" stroke="#F5C518" stroke-width="3"/>' +
+    '<path d="M162 34v11h12V34M168 26v13M163.5 30.5 168 26l4.5 4.5" fill="none" stroke="#0A84FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<circle cx="204" cy="37" r="2" fill="#8E8E93"/><circle cx="211" cy="37" r="2" fill="#8E8E93"/><circle cx="197" cy="37" r="2" fill="#8E8E93"/></svg>';
+  const FIG_PUSH = '<svg class="fig" viewBox="0 0 230 150" aria-hidden="true"><rect x="62" y="3" width="106" height="144" rx="16" fill="#fff" stroke="#9AA39D" stroke-width="2"/>' +
+    '<rect x="74" y="16" width="82" height="6" rx="3" fill="#E5E5EA"/><rect x="74" y="28" width="60" height="6" rx="3" fill="#E5E5EA"/><rect x="74" y="40" width="70" height="6" rx="3" fill="#E5E5EA"/>' +
+    '<path d="M63 92a12 12 0 0 1 12-12h80a12 12 0 0 1 12 12v40a14 14 0 0 1-14 14H77a14 14 0 0 1-14-14z" fill="#F2F2F4" stroke="#D0D0D6"/>' +
+    '<rect x="104" y="85" width="22" height="4" rx="2" fill="#B8B8BE"/>' +
+    '<circle cx="84" cy="106" r="8" fill="#D9F2E1"/><circle cx="105" cy="106" r="8" fill="#DCE8FB"/><circle cx="126" cy="106" r="8" fill="#FDE2E1"/><circle cx="147" cy="106" r="8" fill="#ECE4FA"/>' +
+    '<rect x="74" y="124" width="82" height="12" rx="4" fill="#fff"/>' +
+    '<path d="M115 132V44" stroke="#0C6B43" stroke-width="7" stroke-linecap="round"/><path d="M99 60 115 42l16 18" fill="none" stroke="#0C6B43" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<text x="178" y="88" font-size="15" font-weight="700" fill="#0C6B43" font-family="system-ui, sans-serif">Push</text><text x="178" y="106" font-size="15" font-weight="700" fill="#0C6B43" font-family="system-ui, sans-serif">up</text></svg>';
+  const FIG_ADD = '<svg class="fig" viewBox="0 0 230 120" aria-hidden="true"><rect x="2" y="2" width="226" height="116" rx="14" fill="#F2F2F4" stroke="#D0D0D6"/>' +
+    [["Copy", 8], ["Add to Bookmarks", 34], ["Add to Home Screen", 60, 1], ["Find on Page", 86]].map(([t, y, hi]) =>
+      `<rect x="10" y="${y + 2}" width="210" height="24" rx="7" fill="${hi ? "#FFF4CC" : "#fff"}"${hi ? ' stroke="#F5C518" stroke-width="2.5"' : ""}/>` +
+      `<text x="20" y="${y + 18}" font-size="12" font-weight="${hi ? 700 : 400}" fill="#1C1C1E" font-family="system-ui, sans-serif">${t}</text>` +
+      (hi ? `<rect x="198" y="${y + 7}" width="13" height="13" rx="3" fill="none" stroke="#1C1C1E" stroke-width="1.6"/><path d="M204.5 ${y + 10}v7M201 ${y + 13.5}h7" stroke="#1C1C1E" stroke-width="1.6" stroke-linecap="round"/>` : "")).join("") + "</svg>";
+  const IOS_STEPS = `<ol class="ihelp">
+      <li>Tap the <b>Share</b> button at the bottom of Safari.${FIG_SHARE}<small>No Share button? Tap <span class="key">⋯</span> first, then <b>Share</b>. In Chrome, Share is at the top right.</small></li>
+      <li>A panel slides up from the bottom. <b>Push it up with your finger</b> to see more of it.${FIG_PUSH}</li>
+      <li>Tap <b>Add to Home Screen</b>, then <b>Add</b> at the top right.${FIG_ADD}</li>
+      <li>Open <b>AGA Golf</b> from your home screen and sign in with your username and password.</li></ol>`;
+  const ANDROID_STEPS = `<ol class="ihelp"><li>Tap the <span class="key">⋮</span> menu at the top right of Chrome.</li>
+      <li>Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.</li><li>Open <b>AGA Golf</b> from your home screen.</li></ol>`;
+  function installHelp() {
+    const where = esc(location.origin + "/app.html");
+    return isIos() ? IOS_STEPS : isAndroid() ? ANDROID_STEPS
+      : `<p style="margin:8px 0 0">On your phone, open <b>${where}</b> and sign in. Then:</p><h3>iPhone</h3>${IOS_STEPS}<h3>Android phone</h3>${ANDROID_STEPS}`;
+  }
+  // #install: the help on its own screen, from Home's card. Hiding the card is kept on the phone.
+  const INSTALL_HIDE = "aga-install-hide";
+  const installHidden = () => { try { return localStorage.getItem(INSTALL_HIDE) === "1"; } catch (e) { return false; } };
+  async function showInstall(draw) {
+    const done = installed();
+    if (!draw("Add to Home Screen", `<section class="panel acct">${done ? "<p style=\"margin:0\">AGA Golf is already on your home screen.</p>"
+        : "<h2>Put AGA Golf on your home screen</h2><p style=\"margin:0\">It then opens like any other app.</p>" + installHelp()}</section>` +
+      (done || installHidden() ? "" : '<button type="button" class="btn ghost" id="hideInstall" style="width:100%;margin-top:14px">Don’t show this on Home</button>'))) return;
+    const b = document.getElementById("hideInstall");
+    if (b) b.onclick = () => { try { localStorage.setItem(INSTALL_HIDE, "1"); } catch (e) { /* private browsing */ } location.hash = "#home"; };
+  }
+
+  // After joining, an invite or a sign-in link: a password (to add one, or a new one after a sign-in link) and how to put
+  // the app on the home screen. The address becomes #welcome (Home if the page is opened again), so the token isn't used twice.
+  function showWelcome(draw, o) {
+    history.replaceState(null, "", "#welcome");
+    here = "home";
+    const me = meNow, askPw = !me.hasPassword || o.reset;
+    const pw = !askPw ? "" : `<section class="panel acct" id="pwBox"><h2>${me.hasPassword ? "Set a new password" : "Add a password"}</h2>
+        <p>${me.hasPassword ? "You signed in with a link, so you don’t need your old password. This works for 30 minutes."
+          : "Then you can sign in with your username and password on any phone." + (isIos() ? " On an iPhone you need it: the app on your home screen signs in on its own, apart from Safari." : "")}</p>
+        <form class="aform" id="pwForm" novalidate>${afld("New password", "password", "", 'type="password" required minlength="8" autocomplete="new-password"', "At least 8 characters")}
+        <p class="err" hidden></p><button type="submit" class="btn">Save password</button></form></section>`;
+    const install = installed() ? "" : `<section class="panel acct"><h2>Put AGA Golf on your home screen</h2><p style="margin:0">It then opens like any other app.</p>${installHelp()}</section>`;
+    if (!draw(o.title, pw + install + '<a class="btn" href="#home" style="width:100%;margin-top:14px">Go to Home</a>')) return;
+    const f = document.getElementById("pwForm");
+    if (f) wireForm(f, async (v) => {
+      await api("/me/password", "POST", o.reset && me.hasPassword ? { ...v, reset: o.reset } : v);
+      keepReset(null);
+      me.hasPassword = true;
+      document.getElementById("pwBox").innerHTML = '<p class="ok">Your password is saved.</p>';
+    });
+  }
+  const ACCOUNT = { join: showJoin, invite: showInvite, link: useLink };
+
   // Screens by the address's #part: #events is Coming Up, #event=12 an event, anything else is Home. Each screen asked
   // for gets a number, so a slow answer for a screen the person has left doesn't draw over the one they moved to.
   // backTo is where a screen's back link goes: Coming Up when the event was opened from there, else Home.
   const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
     leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"),
     chboard: (draw, y) => showLeaderboard(draw, y, "chboard"), mpboard: (draw, y) => showLeaderboard(draw, y, "mpboard"), pinkboard: (draw, y) => showLeaderboard(draw, y, "pinkboard"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
-    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments };
+    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments, install: showInstall };
   const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", chboard: "Leaderboard", mpboard: "Leaderboard", pinkboard: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
-    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments" };
+    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments", install: "Add to Home Screen" };
   // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
   // The tab bar is Home, Play and Leaderboard (the owner's choice, December 2026: no Tour tab); the tour's screens,
   // reached from Home's Golf Tour button and Coming Up, are under Home
@@ -2476,7 +2693,14 @@ nav.tabs svg { width: 28px; height: 28px; }
     const pre = show === showHome ? homeData() : null;
     if (pre) pre.catch(() => {}); // signed out: the sign-in message shows instead
     try {
+      if (ACCOUNT[key]) { // a link: signed in or not
+        const st = await api("/status"); setBanner(st.banner);
+        meNow = st.me || null; setTabs(!!st.me); if (st.me) showMe(st.me);
+        if (n === seq) await ACCOUNT[key](draw, arg);
+        return;
+      }
       if (!(await signedIn()) || n !== seq) return;
+      if (key === "signin") { history.replaceState(null, "", "#home"); here = "home"; }
       await show(draw, arg, pre);
     } catch (e) {
       if (n !== seq) return;
