@@ -269,6 +269,7 @@ details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 .mlist small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 560px) { .mlist li { grid-template-columns: 1fr; } }
 /* Members: every Handicap Index on one screen (#handicaps), the Save bar kept in view above the phone's tab bar */
+.cardnote { color: var(--muted); font-size: 0.85rem; margin: 6px 6px 0; }
 .hcps { padding-bottom: 0; }
 .hfind { display: grid; gap: 4px; font-weight: 600; margin-bottom: 10px; }
 .hcps small { display: block; color: var(--muted); font-size: 0.82rem; }
@@ -847,6 +848,7 @@ a.bar { color: inherit; text-decoration: none; }
   html.bo .section-h { font-size: 1.35rem; }
   html.bo .big { font-size: 1.1rem; }
   html.bo input, html.bo select, html.bo textarea { padding: 6px 9px; }
+  html.bo .card18 input { padding: 5px 0; width: 2.6em; }
   html.bo .hcps .hcpin input, html.bo .msf select, html.bo .msf input[type="date"] { font-size: 14px; min-height: 34px; }
   html.bo label.check { font-size: 0.95rem; }
   html.bo label.check input { width: 18px; height: 18px; }
@@ -888,6 +890,17 @@ a.bar { color: inherit; text-decoration: none; }
 .evtable td.go { width: 28px; color: var(--muted); text-align: right; font-size: 1.1rem; }
 .evtable .tag { font-size: 0.68rem; }
 .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+/* Golf analysis: the filters, and a round's card opened under its row */
+.anfilter { align-items: flex-end; }
+@media (max-width: 600px) { .kpis.ankpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .ankpis .kpi { padding: 12px; } .ankpis .kpi b { font-size: 1.3rem; } }
+.anfilter label { display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; color: var(--muted); }
+.anfilter select { min-width: 150px; }
+.dt tr.anpick > td { background: var(--green-soft, #EEF5EF); }
+.dt td.ancard { padding: 8px 0 14px; }
+.dt .anbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--green); font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.pardist { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); min-width: 120px; }
+.pardist i { display: block; height: 100%; }
+.pardist i + i { margin-left: 2px; }
 .kpis.mini { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .kpis.mini .kpi b { font-size: 1.35rem; }
 
@@ -948,6 +961,15 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
 .fpreview dl { padding: 12px 16px; }
 .fpreview ol { margin: 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); display: grid; gap: 6px; }
 
+/* Get the card from Golf NZ (the admin's course form) */
+.gnzfind { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.gnzfind input { flex: 1 1 220px; min-width: 0; }
+.gnzlist { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.lb.gnztees td.c, .lb.gnztees th.c { text-align: center; width: 1%; }
+.lb.gnztees small { display: block; color: var(--muted); font-size: 0.8rem; }
+.lb.gnztees .now { color: var(--muted); }
+.gnzok { color: var(--green); font-weight: 600; margin: 8px 0 0; }
+
 .cfm { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .cfm-box { background: var(--surface); color: var(--ink); border-radius: 16px; padding: 18px; max-width: 420px; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
 .cfm-box p { margin: 0 0 16px; font-size: 1.05rem; }
@@ -998,6 +1020,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     <a class="sl" href="#banner" data-side="banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>App banner</a>
   </nav>
   <nav class="side-group" aria-label="You"><span>You</span>
+    <a class="sl" href="#analysis" data-side="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Golf analysis</a>
     <a class="sl" href="#me" data-side="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>My details</a>
     <a class="sl" href="scoring.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Play (scoring app)</a>
     <a class="sl" href="app.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Phone app</a>
@@ -1197,7 +1220,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     courses: "courses", course: "courses", newcourse: "courses", editcourse: "courses", members: "members", member: "members", handicaps: "handicaps",
     memberships: "memberships", finance: "finance", finout: "finout", finoutrep: "finout", finevents: "finevents", finevent: "finevents",
     fintours: "fintours", fintour: "fintours", finbank: "finbank", finfees: "finfees", finhcp: "finhcp", admin: "admin", vendors: "vendors",
-    adminpoints: "adminpoints", challenges: "challenges", adminmp: "adminmp", passwords: "passwords", banner: "banner", me: "me" };
+    adminpoints: "adminpoints", challenges: "challenges", adminmp: "adminmp", passwords: "passwords", banner: "banner", me: "me", analysis: "analysis" };
   function markSide(tab) {
     const key = location.hash.slice(1).split("=")[0];
     let k = SIDE_OF[key] ?? tab ?? "";
@@ -1443,6 +1466,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if ((m = h.match(/^member=(\d+)$/))) return await showMember(+m[1]);
       if (h === "handicaps") return await showHandicaps();
       if (h === "memberships") return await showMemberships();
+      if ((m = h.match(/^analysis(?:=(\d{4}|all))?(?:&m=(\d+))?$/))) return await showAnalysis(m[1] || null, m[2] ? +m[2] : null);
       if ((m = h.match(/^me(?:=(\d{4}))?$/))) return await showMe(m[1] ? +m[1] : null); // #me=2027: that year's yearly fee
       // The dashboard, and Home on a computer (phones open on Events, as before)
       if (h === "dashboard" || (h === "" && WIDE.matches)) return await showDashboard();
@@ -1595,6 +1619,11 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") + (g.final ? '<span class="tag final">Final game</span>' : "") +
     (g.knockoutId ? '<span class="tag ko">Knockout</span>' : "");
   const listText = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+  // The waiting list (December 2026, the owner's rule): when an event is over its number of players, the members who said
+  // Yes last are moved onto the front of the waiting list (movedToWaiting); an organiser's Yes when it's full is a place on it
+  const movedText = (list) => (list && list.length ? ` The event is over its number of players, so ${listText(list)} ${list.length === 1 ? "is" : "are"} now first on the waiting list.` : "");
+  const yesText = (name, r) => (r && r.answer === "wait" ? `The event is full, so ${name} is on the waiting list (number ${r.waitingPlace}). To take more players, raise the number of players on the event.`
+    : `${name} is now playing. Let them know.`);
   // "1 guest", "3 guests"
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
   // Who sees a member's details, on the forms where they're entered
@@ -1770,6 +1799,117 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       ${rows || `<p class="empty">No challenge wins in ${y} yet.</p>`}
       ${top.length ? `<p class="dlabel">Most challenge wins</p><div class="hbars">${top.map((p) => `<div><span>${esc(p.name)}</span>${meter(p.wins, most)}<b>${plural(p.wins, "win")}${p.total ? ` · ${fmtPts(p.total)} pts` : ""}</b></div>`).join("")}</div>` : ""}</section>`;
   }
+  /* ---------- Golf analysis (December 2026, the owner asked) ----------
+     One member's events, balances and scoring (GET /analysis). Members see their own; the admin chooses a player.
+     #analysis, #analysis=YYYY (or =all) and, for the admin, &m=ID. A previous round opens its card under its row. */
+  let anPick = null;
+  const anCards = new Map();
+  const longDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" });
+  const toParText = (n) => (n === null || n === undefined ? "" : n === 0 ? "E" : n > 0 ? "+" + n : "−" + -n);
+  const oneDp = (n) => (n === null || n === undefined ? "–" : String(n));
+  async function showAnalysis(yearQ, memberQ) {
+    const q = new URLSearchParams();
+    if (yearQ) q.set("year", yearQ);
+    if (memberQ) q.set("member", memberQ);
+    const d = await api("GET", "/analysis" + (q.toString() ? "?" + q : ""));
+    const who = d.member, st = d.stats, mid = who.me ? null : who.id;
+    const href = (y, m) => `#analysis=${y}${m ? "&m=" + m : ""}`;
+    const yearName = d.year === "all" ? "All years" : String(d.year);
+    if (anPick && !d.rounds.some((r) => r.id === anPick)) anPick = null;
+    const draw = () => {
+      const kpi = (label, value, sub, cls) => `<div class="kpi"><small>${label}</small><b${cls ? ` class="${cls}"` : ""}>${value}</b>${sub ? `<span class="ksub">${sub}</span>` : ""}</div>`;
+      const low = st.lowest[0], best = st.bestPoints[0];
+      const kpis = [
+        kpi("Rounds played", st.rounds, `${yearName}${st.wins ? ` · ${st.wins} ${st.wins === 1 ? "win" : "wins"}` : ""}`),
+        kpi("Average Stableford", st.avgPoints === null ? "–" : `${st.avgPoints}<span> pts</span>`, best ? `Best ${best.points} pts` : "No points yet"),
+        kpi("Average score", st.avgGross === null ? "–" : `${st.avgGross}${st.avgToPar !== null ? `<span> ${toParText(st.avgToPar)}</span>` : ""}`,
+          st.fullCards ? `Over ${st.fullCards} full ${st.fullCards === 1 ? "card" : "cards"}` : "No full cards yet"),
+        kpi("Lowest score", low ? `${low.gross}${low.toPar !== null ? `<span> ${toParText(low.toPar)}</span>` : ""}` : "–", low ? esc(`${low.name || low.course}, ${longDay(low.playDate)}`) : ""),
+        kpi("Handicap Index", esc(who.handicapIndex || "–"), "From Golf NZ"),
+        kpi("Outstanding", money(d.balances.totalCents), d.balances.items.length ? `${d.balances.items.length} to pay` : "All paid up", d.balances.totalCents ? "owing" : "")
+      ];
+      // Booked events
+      const answer = (g) => (g.answer === "wait" ? `<span class="chip flag">Waiting list${g.waitingPlace ? " (" + g.waitingPlace + ")" : ""}</span>` : '<span class="chip ok">Playing</span>');
+      const payCell = (g) => (g.answer !== "yes" ? "–" : !g.owesCents ? '<span class="chip">No charge</span>'
+        : `${money(g.owesCents)} ${g.paid ? '<span class="chip ok">Paid</span>' : '<span class="chip warn">To pay</span>'}`);
+      const booked = `<section class="panel dmain"><div class="panel-h"><div><h3>Booked events</h3><p>Events coming up ${who.me ? "you’re" : "they’re"} playing in or waiting for</p></div><a href="#games">All events ›</a></div>
+        ${d.upcoming.length ? `<div class="scroll"><table class="dt" style="min-width:560px"><thead><tr><th>Event</th><th>Date</th><th>Booking</th><th class="n">Cart</th><th>Price</th></tr></thead><tbody>${d.upcoming.map((g) =>
+          `<tr><td><a href="#game=${g.id}">${esc(g.name || g.course)}</a>${kindTag(g)}<small>${esc(g.course)}${g.status === "closed" ? " · Bookings closed" : ""}</small></td>
+          <td class="nw">${esc(shortDate(g.playDate))}${g.teeTime ? `<small>${esc(fmtTime(g.teeTime))}</small>` : ""}</td><td>${answer(g)}</td>
+          <td class="n">${g.cart ? "Yes" : "–"}</td><td class="nw">${payCell(g)}</td></tr>`).join("")}</tbody></table></div>`
+          : `<p class="empty">${who.me ? "You’re" : esc(who.name) + " is"} not booked for any events coming up.</p>`}</section>`;
+      // Still to pay
+      const owe = d.balances.items, link = (x) => (x.kind === "game" ? `<a href="#game=${x.id}">${esc(x.what)}</a>` : x.kind === "tour" ? `<a href="#tour=${x.id}">${esc(x.what)}</a>`
+        : who.me ? `<a href="#me=${x.year}">${esc(x.what)}</a>` : esc(x.what));
+      const kindName = { game: "Event", tour: "Golf tour", fee: "Membership", handicap: "Handicap" };
+      const balances = `<section class="panel dside"><div class="panel-h"><div><h3>Outstanding balances</h3><p>What’s still to pay so far</p></div></div>
+        ${owe.length ? `<ul class="owing">${owe.map((x) => `<li><span class="who">${link(x)}<small>${kindName[x.kind]}${x.kind === "game" || x.kind === "tour" ? " · " + esc(shortDate(x.date)) : ""}${
+            x.paidCents ? ` · ${money(x.paidCents)} paid` : ""}${x.checkingCents ? ` · ${money(x.checkingCents)} to check` : ""}</small></span><b>${money(x.dueCents)}</b></li>`).join("")}</ul>
+          <p class="hint" style="margin-top:10px">Total <b>${money(d.balances.totalCents)}</b>. Payments waiting to be checked count once they’re confirmed.</p>`
+          : '<p class="empty">Nothing to pay. All paid up.</p>'}</section>`;
+      // Scoring by par
+      const DIST = [["eagles", "Eagle or better", "#7A1712"], ["birdies", "Birdie", "var(--under)"], ["pars", "Par", "var(--green)"], ["bogeys", "Bogey", "var(--bogey)"], ["doubles", "Double bogey or worse", "var(--double)"]];
+      const dist = (b) => `<div class="pardist" role="img" aria-label="${esc(DIST.map(([k, n]) => `${n} ${b[k]}`).join(", "))}">${DIST.filter(([k]) => b[k]).map(([k, n, c]) =>
+        `<i style="width:${(b[k] / b.holes) * 100}%;background:${c}" title="${esc(`${n}: ${b[k]} of ${b.holes}`)}"></i>`).join("")}</div>`;
+      const byPar = `<section class="panel dmain"><div class="panel-h"><div><h3>Scoring by par</h3><p>Average strokes on each par, from ${who.me ? "your" : "their"} cards · ${yearName}</p></div></div>
+        ${st.byPar.length ? `<div class="scroll"><table class="dt" style="min-width:620px"><thead><tr><th>Holes</th><th class="n">Played</th><th class="n">Average</th><th class="n">To par</th>
+          <th class="n">Birdie or better</th><th class="n">Par</th><th class="n">Bogey</th><th class="n">Double+</th><th>Spread</th></tr></thead><tbody>${st.byPar.map((b) =>
+          `<tr><td class="nw"><b>Par ${b.par}s</b></td><td class="n">${b.holes}</td><td class="n"><b>${b.average.toFixed(2)}</b></td><td class="n">${b.toPar > 0 ? "+" : b.toPar < 0 ? "−" : ""}${Math.abs(b.toPar).toFixed(2)}</td>
+          <td class="n">${b.eagles + b.birdies}</td><td class="n">${b.pars}</td><td class="n">${b.bogeys}</td><td class="n">${b.doubles}</td><td>${dist(b)}</td></tr>`).join("")}</tbody></table></div>
+          <p class="marks" style="margin-top:10px">${DIST.map(([, n, c]) => `<span><i class="sw" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-right:5px"></i>${n}</span>`).join("")}</p>`
+          : '<p class="empty">No cards with scores yet. Scores come from the scoring app once a round is closed.</p>'}</section>`;
+      // Lowest scores and best points
+      const lowList = (list, val) => (list.length ? `<ul class="owing">${list.map((r, i) => `<li><span class="av" aria-hidden="true">${i + 1}</span><span class="who"><a href="#game=${r.id}">${esc(r.name || r.course)}</a>
+        <small>${esc(longDay(r.playDate))} · ${esc(r.course)}</small></span><b>${val(r)}</b></li>`).join("")}</ul>` : '<p class="empty">None yet.</p>');
+      const lows = `<section class="panel dside"><div class="panel-h"><div><h3>Lowest scores</h3><p>Fewest strokes over 18 holes · ${yearName}</p></div></div>
+        ${lowList(st.lowest, (r) => `${r.gross}${r.toPar !== null ? ` <small>${toParText(r.toPar)}</small>` : ""}`)}
+        <h3 style="margin:20px 0 4px;font-size:0.95rem">Most Stableford points</h3>${lowList(st.bestPoints, (r) => `${r.points} <small>pts</small>`)}</section>`;
+      // Previous rounds, each opening its card
+      const card = (r) => {
+        const c = anCards.get(r.id);
+        if (!c) return '<p class="hint">Loading the card…</p>';
+        if (c.error) return `<p class="hint">${esc(c.error)}</p>`;
+        const pl = c.players.find((x) => x.key === "m" + who.id);
+        if (!pl) return '<p class="hint">No card was kept for this round.</p>';
+        return stablefordCard(c, pl, r.place ? r.place + placeSuffix(r.place) : "–", r.points);
+      };
+      const roundsHtml = `<section class="panel"><div class="panel-h"><div><h3>Previous rounds</h3><p>${yearName} · tap a round to see ${who.me ? "your" : "their"} card hole by hole. PH is the playing handicap.</p></div><a href="#rounds">All previous rounds ›</a></div>
+        ${d.rounds.length ? `<div class="scroll"><table class="dt" style="min-width:640px"><thead><tr><th>Date</th><th>Event</th><th class="n">PH</th><th class="n">Strokes</th><th class="n">To par</th><th class="n">Points</th><th class="n">Position</th></tr></thead><tbody>${d.rounds.map((r) => {
+          const open = anPick === r.id;
+          return `<tr class="${open ? "anpick" : ""}"><td class="nw">${esc(longDay(r.playDate))}</td>
+            <td>${r.card ? `<button type="button" class="anbtn" data-anr="${r.id}" aria-expanded="${open}">${esc(r.name || r.course)}</button>` : esc(r.name || r.course)}${kindTag(r)}<small>${esc(r.course)}${r.shared ? " · Team ball" : ""}</small></td>
+            <td class="n">${fmtHcp(r.playingHcp)}</td><td class="n">${r.gross ?? "–"}</td><td class="n">${r.toPar === null ? "–" : toParText(r.toPar)}</td>
+            <td class="n"><b>${r.points ?? "–"}</b></td><td class="n">${r.place ? r.place + placeSuffix(r.place) : "–"}</td></tr>` +
+            (open ? `<tr class="cx"><td colspan="7" class="ancard"><div class="cardbox">${card(r)}</div></td></tr>` : "");
+        }).join("")}</tbody></table></div>` : `<p class="empty">No rounds played in ${yearName === "All years" ? "any year" : yearName} yet.</p>`}</section>`;
+
+      const years = d.years.map((y) => `<option value="${y}"${String(d.year) === String(y) ? " selected" : ""}>${y}</option>`).join("");
+      const filters = `<div class="actions anfilter">${d.members ? `<label>Player<select id="anMember">${d.members.map((x) =>
+          `<option value="${x.id}"${x.id === who.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+        <label>Year<select id="anYear">${years}<option value="all"${d.year === "all" ? " selected" : ""}>All years</option></select></label></div>`;
+      render(`<div class="dash-h"><div><h2>Golf analysis</h2><p>${esc(who.name)}${who.me ? " (you)" : ""} · ${esc(yearName)}</p></div>${filters}</div>
+        <section class="kpis mini ankpis" aria-label="Key figures">${kpis.join("")}</section>
+        <div class="dgrid">${booked}${balances}</div><div class="dgrid">${byPar}${lows}</div>${roundsHtml}`, "");
+      view.onchange = (e) => {
+        if (e.target.id === "anMember") location.hash = href(d.year, +e.target.value === status.me.id ? null : e.target.value);
+        if (e.target.id === "anYear") location.hash = href(e.target.value, mid);
+      };
+      view.onclick = async (e) => {
+        const b = e.target.closest("[data-anr]");
+        if (!b) return;
+        const id = +b.dataset.anr;
+        anPick = anPick === id ? null : id;
+        keepScroll = true; draw();
+        if (anPick && !anCards.has(id)) {
+          try { anCards.set(id, await api("GET", `/games/${id}/cards`)); }
+          catch (err) { if (err.stale) return; anCards.set(id, { error: err.message }); }
+          if (anPick === id && location.hash.startsWith("#analysis")) { keepScroll = true; draw(); }
+        }
+      };
+    };
+    draw();
+  }
+
   async function showDashboard() {
     const today = todayText(), y = +today.slice(0, 4);
     // A part that can't be read is left out; a newer screen, or a lost sign-in, still stops the screen
@@ -2655,10 +2795,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const free = d.spots.max === null ? null : d.spots.left;
     const note = free === null ? "This event has no number of players now, so there’s room for everyone waiting."
       : free ? `${free} ${free === 1 ? "spot is" : "spots are"} free: move the next person in, and let them know.`
-      : "The event is full. When someone drops out, move the next person in. You can also move someone in over the number of players.";
+      : "The event is full. When someone drops out, move the next person in. To take more players, raise the Number of players on the event.";
     return `<section class="panel" id="waiting"><h3>Waiting list (${list.length})</h3><p class="hint" style="margin-top:0">${esc(note)}</p>
       <ol class="waitlist">${list.map((r) => `<li><span><span class="n">${r.waitingPlace}</span>${esc(r.name)}${r.cart ? " <small>cart</small>" : ""}</span>
-        <button type="button" class="btn${r.waitingPlace === 1 ? " btn-primary" : ""}" data-movein="${r.memberId}" data-name="${esc(r.name)}">Move into the event</button></li>`).join("")}</ol></section>`;
+        <button type="button" class="btn${r.waitingPlace === 1 && free !== 0 ? " btn-primary" : ""}" data-movein="${r.memberId}" data-name="${esc(r.name)}"${free === 0 ? " disabled" : ""}>Move into the event</button></li>`).join("")}</ol></section>`;
   }
   // The waiting list, for members: names in order
   function waitingForMembers(waiting) {
@@ -2750,6 +2890,20 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
   const MARK_KEY = '<p class="marks"><span><i class="sco eagle">2</i> Eagle or better</span><span><i class="sco birdie">3</i> Birdie</span>' +
     '<span><i class="sco bogey">5</i> Bogey</span><span><i class="sco double">6</i> Double bogey or worse</span><span>• A stroke received</span></p>';
+  // How a card's Playing Handicap was worked out (Golf NZ, World Handicap System): Handicap Index × Slope ÷ 113
+  // + (Course Rating − Par) of their tee, rounded; any final-game strokes; then the event's allowance, rounded
+  function phWorking(c, p) {
+    if (p.hcp === null || p.hcp === undefined) return c.shared ? "" : '<p class="cardnote">No Handicap Index (or the tee has no ratings), so no strokes.</p>';
+    const t = p.tee, allow = c.allowance !== null && c.allowance !== undefined && c.allowance !== 100;
+    let s = `Playing handicap <b>${fmtHcp(p.hcp)}</b>${t && t.name ? ` (${esc(t.name)})` : ""}`;
+    if (t && p.index) {
+      const base = p.courseHcp - (p.adjust || 0);
+      s += `: Handicap Index ${esc(p.index)} × Slope ${esc(t.slope)} ÷ 113 + (Course Rating ${esc(t.cr)} − Par ${esc(t.par)}) = ${fmtHcp(base)}`;
+      if (p.adjust) s += `, plus ${p.adjust} final-game ${p.adjust === 1 ? "stroke" : "strokes"} = ${fmtHcp(p.courseHcp)}`;
+      if (allow) s += `, at ${c.allowance}% = ${fmtHcp(p.hcp)}`;
+    } else if (allow) s += `, at ${c.allowance}%`;
+    return `<p class="cardnote">${s}. The dots on the card are its strokes, given by stroke index.</p>`;
+  }
   // A player's card: stroke index, par, their score marked against par with the strokes they received, and the points
   function stablefordCard(c, p, pos, points) {
     const par = c.course ? c.course.par : null;
@@ -2764,7 +2918,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       tots: [sumOf(p.holePoints, 0, 8), sumOf(p.holePoints, 9, 17)] });
     const item = (l, v) => `<span>${l} <b>${v}</b></span>`;
     return cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
-      item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + "</div>" + MARK_KEY;
+      item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + (p.hcp !== null && p.hcp !== undefined ? item("Playing handicap", fmtHcp(p.hcp)) : "") + "</div>" + phWorking(c, p) + MARK_KEY;
   }
   // Who won after each hole: "2UP" in the leader's colour, "AS" when level
   function mpStandings(holes) {
@@ -2813,13 +2967,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     let html = "<h3>Scorecards</h3>";
     if (!list.length) html += '<p class="empty">No scores were entered in the scoring app for this round.</p>';
     else {
-      html += `<p class="hint" style="margin-top:0">Tap a player to see their card hole by hole${c.allowance !== null ? `, played off ${c.allowance}% of their course handicap` : ""}.</p>` +
+      html += `<p class="hint" style="margin-top:0">Tap a player to see their card hole by hole.${c.shared ? "" : ` PH is their playing handicap: Handicap Index × Slope ÷ 113 + (Course Rating − Par) of their tee${c.allowance !== null && c.allowance !== 100 ? `, at ${c.allowance}%` : ""}.`}</p>` +
         '<div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th><th class="n">Strokes</th></tr></thead><tbody>' +
         list.map((p) => {
           const r = place(p.key), pos = r ? placeText(r, res) : "–", open = cardPick === p.key;
           return `<tr class="${open ? "picked" : ""}${r && r.me ? " me" : ""}"><td class="pos">${pos}</td>
             <td class="pl"><button type="button" class="cardbtn" data-card="${esc(p.key)}" aria-expanded="${open}">${esc(p.name)}</button>${p.guest ? ' <span class="pill">Guest</span>' : ""}
-              ${p.hcp !== null ? `<small>HCP ${fmtHcp(p.hcp)}</small>` : ""}</td>
+              ${p.hcp !== null ? `<small>PH ${fmtHcp(p.hcp)}</small>` : ""}</td>
             <td class="n"><b>${r && r.points !== null ? r.points : sumOf(p.holePoints || [], 0, 17)}</b></td><td class="n">${grossOf(p.card, 0, 17)}</td></tr>` +
             (open ? `<tr class="cx"><td colspan="4"><div class="cardbox">${stablefordCard(c, p, pos, r ? r.points : null)}</div></td></tr>` : "");
         }).join("") + "</tbody></table></div>";
@@ -3001,22 +3155,26 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     // The event's divisions that have someone in them
     const divs = (d.game.divisions || []).map((x) => x.name).filter((n) => res.some((r) => r.division === n));
     const noDiv = divs.length ? res.filter((r) => !r.guest && !r.division) : [];
+    // Each player's playing handicap for the event (none in a shared-ball game)
+    const ph = res.some((r) => r.playingHcp !== null && r.playingHcp !== undefined);
+    const phHead = ph ? '<th class="n" title="Playing handicap">PH</th>' : "", phCell = (r) => (ph ? `<td class="n">${fmtHcp(r.playingHcp)}</td>` : "");
     const divTable = (name) => {
       const list = res.filter((r) => r.division === name).map((r) => ({ ...r, place: r.divisionPlace })), w = list.filter((r) => r.place === 1);
       return `<h4 class="divh">${esc(name)}</h4>${w.length ? `<p class="winner">${esc(winnersText(w.map((r) => r.name), samePts(w)))}</p>` : ""}
-        <div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Stableford</th>${champs ? '<th class="n">Division points</th>' : ""}</tr></thead><tbody>` +
-        list.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, list)}</td><td>${esc(r.name)}</td>
+        <div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th>${phHead}<th class="n">Stableford</th>${champs ? '<th class="n">Division points</th>' : ""}</tr></thead><tbody>` +
+        list.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, list)}</td><td>${esc(r.name)}</td>${phCell(r)}
           <td class="n"><b>${r.points === null ? "–" : r.points}</b></td>${champs ? `<td class="n">${r.divisionChamps === null ? "–" : fmtPts(r.divisionChamps)}${chInc(r)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>";
     };
     return (win.length ? `<p class="winner">${esc(winnersText(win.map((r) => r.name), samePts(win)).replace(/^W/, divs.length ? "Overall w" : "W"))}</p>` : "") + pinkLine(d.pinkShooter) +
-      `<div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Stableford</th>${divs.length ? "<th>Division</th>" : ""}${champs ? '<th class="n">Club champs</th>' : ""}</tr></thead><tbody>` +
+      `<div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th>${phHead}<th class="n">Stableford</th>${divs.length ? "<th>Division</th>" : ""}${champs ? '<th class="n">Club champs</th>' : ""}</tr></thead><tbody>` +
       res.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, res)}</td>
-        <td>${esc(r.name)}${r.guest ? ' <span class="pill">Guest</span>' : ""}</td><td class="n"><b>${r.points === null ? "–" : r.points}</b></td>
+        <td>${esc(r.name)}${r.guest ? ' <span class="pill">Guest</span>' : ""}</td>${phCell(r)}<td class="n"><b>${r.points === null ? "–" : r.points}</b></td>
         ${divs.length ? `<td>${r.division ? esc(r.division) + (r.divisionPlace ? ", " + divPlaceText(r, res) : "") : "–"}</td>` : ""}
         ${champs ? `<td class="n">${r.champs === null ? "–" : fmtPts(r.champs)}${chInc(r)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>" +
       divs.map(divTable).join("") +
       (noDiv.length ? `<p class="hint">${esc(listText(noDiv.map((r) => r.name)))} ${noDiv.length === 1 ? "isn’t" : "aren’t"} in a division: no Handicap Index, or no division fits it.</p>` : "") +
       (res.some((r) => r.onCountback && !r.placeSet) ? '<p class="hint">Players on the same points are placed on a countback: the most points on the last 9 holes, then the last 6, the last 3 and the last hole.</p>' : "") +
+      (ph ? '<p class="hint">PH is each player’s playing handicap for this event: Handicap Index × Slope ÷ 113 + (Course Rating − Par) of their tee, rounded, then the event’s handicap allowance.</p>' : "") +
       (res.some((r) => r.guest) ? '<p class="hint">Guests are shown with their points, but only members get a position, win or go on the leaderboard.</p>' : "");
   }
 
@@ -3055,6 +3213,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const posCell = (p) => `<select name="pos_${p.key}"${p.position !== null ? " data-touched" : ""} data-sent="${p.sent === null ? "" : p.sent}" data-cb="${p.countback ? p.countback.join(",") : ""}" aria-label="Position for ${esc(p.name)}"><option value="">–</option>` +
       Array.from({ length: n }, (_, i) => i + 1).map((k) => `<option value="${k}"${posOf(p) === k ? " selected" : ""}>${k}${placeSuffix(k)}</option>`).join("") + "</select>";
     const todo = n > 0 && given < n;
+    // Each player's playing handicap for the event, from the results (none in a shared-ball game)
+    const phOf = (p) => { const r = d.results.find((x) => x.key === p.key); return r ? r.playingHcp : null; };
+    const ph = players.some((p) => phOf(p) !== null && phOf(p) !== undefined), phTd = (p) => (ph ? `<td class="n">${fmtHcp(phOf(p))}</td>` : "");
     html += `<p class="hint" style="margin-top:0">The round is closed, so this is a <a href="#rounds">previous round</a>. ` +
       (n === 0 ? "No members played, so there are no positions to give." : todo
         ? `Give each member who played the position they finished in: ${given ? `${given} of ${n} done.` : "none given yet."} Their position earns their club champs points.`
@@ -3067,9 +3228,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         the most points on the last 9 holes, then the last 6, the last 3 and the last hole. If that doesn’t split them (or there’s no card from a phone, or their points were changed), they share the higher place.
         You can change any position: a position you choose stays put. Players who tie can share a position.
         The points the phones sent are filled in; type the points for anyone else from their score card. Guests have points but no position.</p>
-        <div class="scroll"><table class="lb resform"><thead><tr><th>Player</th><th class="n">Points</th><th>Position</th></tr></thead><tbody>` +
-        members.map((p) => `<tr><td><b>${esc(p.name)}</b>${sentNote(p)}</td><td class="n">${ptsCell(p)}</td><td>${posCell(p)}</td></tr>`).join("") +
-        guests.map((p) => `<tr><td><b>${esc(p.name)}</b> <span class="pill">Guest</span>${sentNote(p)}</td><td class="n">${ptsCell(p)}</td><td class="no">No position</td></tr>`).join("") +
+        <div class="scroll"><table class="lb resform"><thead><tr><th>Player</th>${ph ? '<th class="n" title="Playing handicap">PH</th>' : ""}<th class="n">Points</th><th>Position</th></tr></thead><tbody>` +
+        members.map((p) => `<tr><td><b>${esc(p.name)}</b>${sentNote(p)}</td>${phTd(p)}<td class="n">${ptsCell(p)}</td><td>${posCell(p)}</td></tr>`).join("") +
+        guests.map((p) => `<tr><td><b>${esc(p.name)}</b> <span class="pill">Guest</span>${sentNote(p)}</td>${phTd(p)}<td class="n">${ptsCell(p)}</td><td class="no">No position</td></tr>`).join("") +
         `</tbody></table></div><p class="hint" id="posNote" hidden></p>
         ${errP}<div class="actions">${n ? '<button type="button" class="btn" id="fillPos">Positions from the points</button>' : ""}<button class="btn btn-primary" type="submit">Save results</button></div></form></details>
       ${reopenBtn}`;
@@ -3344,8 +3505,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     });
     if (d.bookings) {
       if (document.getElementById("guestForm")) wire("guestForm", async (v) => {
-        await api("POST", `/games/${id}/guests`, v);
-        flash(`${v.name} added as a guest.`); guestFormOpen = true; refresh();
+        const r = await api("POST", `/games/${id}/guests`, v);
+        flash(`${v.name} added as a guest.${movedText(r.movedToWaiting)}`); guestFormOpen = true; refresh();
       });
       const resForm = document.getElementById("resForm");
       if (resForm) {
@@ -3397,7 +3558,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if (pdel) return ask(d.bookings ? "Delete this payment? Only if it was recorded by mistake or never arrived." : "Delete your payment? Do this if you added it by mistake.", "Delete the payment",
         () => act(() => api("DELETE", `/games/${id}/payments/${pdel.dataset.tpdel}`), "Payment deleted."));
       const mi = e.target.closest("[data-movein]");
-      if (mi) return act(() => api("PUT", `/games/${id}/bookings/${mi.dataset.movein}`, { answer: "yes" }), `${mi.dataset.name} is now playing. Let them know.`);
+      if (mi) return act(async () => flash(yesText(mi.dataset.name, await api("PUT", `/games/${id}/bookings/${mi.dataset.movein}`, { answer: "yes" }))));
       const sw = e.target.closest("[data-swap]");
       if (sw) {
         const [a, b] = sw.dataset.swap.split("-").map(Number);
@@ -3420,7 +3581,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         const draw = () => act(async () => {
           const r = await api("POST", `/games/${id}/draw`, { perSide: drawSide(g.format) });
           const ko = r.knockout && r.knockout.matches ? ` ${r.knockout.together} of ${plural(r.knockout.matches, "knockout match", "knockout matches")} in the same group.` : "";
-          flash(`Drawn: ${r.players} players in ${plural(r.matches, "match", "matches")}.${ko} Move anyone you need to.`);
+          flash(`Drawn: ${r.players} players in ${plural(r.matches, "match", "matches")}.${ko}${movedText(r.movedToWaiting)} Move anyone you need to.`);
         });
         if (playingIn(d).some((p) => p.team)) ask("Draw the groups again? Everyone’s match and team will be replaced by a new random draw.", "Draw again", draw);
         else draw();
@@ -3493,7 +3654,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if (t.id === "myCart") return act(() => api("PUT", `/games/${id}/booking`, { answer: "yes", cart: t.checked }), t.checked ? "Cart booked." : "Cart removed.");
       if (t.dataset.m) {
         const r = d.bookings.find((x) => x.memberId === +t.dataset.m), answer = t.value;
-        const change = () => act(() => api("PUT", `/games/${id}/bookings/${r.memberId}`, { answer: answer || null }));
+        const change = () => act(async () => { const x = await api("PUT", `/games/${id}/bookings/${r.memberId}`, { answer: answer || null }); if (answer === "yes" && x.answer === "wait") flash(yesText(r.name, x)); });
         // Taking someone out of the game clears their round and results: ask first when they have any
         if (r.answer === "yes" && answer !== "yes" && (r.roundClosed || r.points !== null || r.position !== null)) {
           t.value = "yes";
@@ -3701,7 +3862,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       v.challenges = readCh();
       for (const k of Object.keys(v)) if (/^d(name|from|to)\d+$/.test(k) || /^ch[ch]\d+$/.test(k)) delete v[k];
       const r = id ? await api("PATCH", "/games/" + id, v) : await api("POST", "/games", v);
-      flash(id ? "Event saved." : "Event created. Now tell members about it.");
+      flash((id ? "Event saved." : "Event created. Now tell members about it.") + movedText(r.movedToWaiting));
       go("game=" + r.game.id);
     });
   }
@@ -4838,12 +4999,52 @@ ended: "Resigned" }
   }
 
   let courseDraft = null; // the course the admin is changing, kept while tees are added or removed: { id, c }
+  // Get the card from Golf NZ: what was searched and found, the Golf NZ course chosen, its tees and which are ticked
+  let gnz = null; // { q, courses, err, done, course: { id, name, tees }, pick: [true|false], from: index of the tee the pars and stroke index come from, base: the tees as they were }
+  const GNZ_MAX_TEES = 15;
+  // A tee's name without "Tee", "(W)" and spaces, and whether it's a women's tee: "Tee 50 (W)" and Golf NZ's women's "50" match
+  const teeWomen = (name) => /\((w|women|ladies)\)|\bwomen|\bladies/i.test(name || "");
+  const teeKey = (name, women) => (women ? "w:" : "m:") + String(name || "").toLowerCase().replace(/\((w|women|ladies)\)|\bwomen'?s?\b|\bladies\b|\btee\b/g, "").replace(/[^a-z0-9]+/g, "");
+  const gnzName = (t) => (/^\d/.test(t.name) ? "Tee " + t.name : t.name) + (t.women ? " (W)" : "");
+  const gnzMatch = (tees, t) => tees.findIndex((e) => e.name && teeKey(e.name, teeWomen(e.name)) === teeKey(t.name, t.women));
+  function gnzPanel(c) {
+    const g = gnz, n1 = (v) => (v === null || v === undefined || v === "" ? "–" : Number(v).toFixed(1)), n0 = (v) => (v === null || v === undefined || v === "" ? "–" : String(v));
+    let body = "";
+    if (g.course) {
+      const T = g.course.tees, ticked = g.pick.filter(Boolean).length;
+      const rows = T.map((t, i) => {
+        const at = gnzMatch(g.base, t), e = at >= 0 ? g.base[at] : null;
+        const now = e ? `<small class="now">In the app before: ${esc(e.name)}, ${n1(e.cr)} / ${n0(e.slope)}</small>` : "<small>New tee</small>";
+        return `<tr><td class="c"><input type="checkbox" data-gnz-pick="${i}"${g.pick[i] ? " checked" : ""} aria-label="Use ${esc(gnzName(t))}"></td>
+          <td><b>${esc(gnzName(t))}</b>${now}</td><td class="n">${t.par}</td><td class="n">${n0(t.length)}</td><td class="n">${n1(t.cr)}</td><td class="n">${n0(t.slope)}</td></tr>`;
+      }).join("");
+      const from = T.map((t, i) => [String(i), gnzName(t)]);
+      const src = T[g.from], sameSi = src && g.baseSi && src.si.every((v, h) => String(v) === String(g.baseSi[h]));
+      body = `<h3 class="sub-h">${esc(g.course.name)} on Golf NZ</h3>
+        <p class="hint" style="margin-top:0">Tick the tees to put in the app. A tee already in the app is updated (its name stays, so events that use it keep it); the others are added.</p>
+        <div class="scroll"><table class="lb gnztees"><thead><tr><th class="c">Use</th><th>Tee</th><th class="n">Par</th><th class="n">Length (m)</th><th class="n">Course rating</th><th class="n">Slope</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+        <div class="form"><label>Pars and stroke index from<select data-gnz-from>${from.map(([v, l]) => `<option value="${v}"${+v === g.from ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>
+          <span class="hint">Golf NZ gives each tee its own stroke indexes, and the app uses one set for the course: choose the tee the club usually plays.${src ? (sameSi ? " Its stroke index is the same as the app’s before." : " Its stroke index is different from the app’s before.") : ""}</span></label></div>
+        <div class="actions"><button type="button" class="btn btn-primary" data-gnz-use="1"${ticked ? "" : " disabled"}>Put these in the form</button>
+          <button type="button" class="btn" data-gnz-back="1">Choose another course</button></div>`;
+    } else if (g.courses) {
+      body = g.courses.length ? `<p class="hint" style="margin:0">Choose the course:</p><div class="gnzlist">${g.courses.map((x) => `<button type="button" class="btn" data-gnz-course="${x.id}" data-name="${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>`
+        : '<p class="hint" style="margin:0">Golf NZ has no course by that name. Try part of the club’s name, or paste the club’s Golf NZ link.</p>';
+    }
+    return `<section class="panel"><h3>Get the card from Golf NZ</h3>
+      <p class="hint" style="margin-top:0">Golf NZ keeps each club’s official course ratings, slopes, pars and stroke indexes. Search for the course, check what will change, then save the course below.</p>
+      <form id="gnzForm" class="gnzfind"><input name="q" value="${esc(g.q)}" placeholder="Course name, or its Golf NZ link" maxlength="200" autocomplete="off" aria-label="Course name, or its Golf NZ link"><button class="btn" type="submit">Search Golf NZ</button></form>
+      ${g.err ? `<p class="form-err" role="alert">${esc(g.err)}</p>` : ""}${body}${g.done ? `<p class="gnzok">${esc(g.done)}</p>` : ""}</section>`;
+  }
   async function showCourseForm(id) {
     if (!isAdmin()) return go(id ? "course=" + id : "courses");
+    if (!(courseDraft && courseDraft.id === id)) gnz = null; // a fresh look at the form starts the Golf NZ panel afresh
     const blankTee = { id: "", name: "", par: "", length: "", cr: "", slope: "" };
     const c = courseDraft && courseDraft.id === id ? courseDraft.c
       : id ? (await api("GET", "/courses/" + id)).course : { name: "", par: Array(18).fill(""), si: Array(18).fill(""), siWomen: null, tees: [blankTee], usualTee: "", notes: "" };
     courseDraft = null;
+    if (!gnz) gnz = { q: c.name || "", courses: null, err: "", done: "", course: null, pick: [], from: 0, base: c.tees.map((t) => ({ ...t })), baseSi: (c.si || []).slice() };
     const usualAt = Math.max(0, c.tees.findIndex((t) => t.usual || (t.id && t.id === c.usualTee)));
     const cell = (i, k, v, label, cls) => `<td${k === "name" ? "" : ' class="n"'}><input name="t${k}${i}" value="${esc(v === null || v === undefined ? "" : v)}"${cls ? ` class="${cls}"` : ""} ${k === "name" ? 'maxlength="30"' : 'inputmode="decimal" maxlength="5"'} autocomplete="off" aria-label="${label}"></td>`;
     const teeRows = c.tees.map((t, i) => `<tr><td class="c"><input type="radio" name="usual" value="${i}"${i === usualAt ? " checked" : ""} aria-label="Usual tee: tee ${i + 1}"><input type="hidden" name="tid${i}" value="${esc(t.id || "")}"></td>` +
@@ -4851,6 +5052,7 @@ ended: "Resigned" }
       cell(i, "cr", t.cr, `Course rating of tee ${i + 1}`) + cell(i, "slope", t.slope, `Slope of tee ${i + 1}`) +
       `<td>${c.tees.length > 1 ? `<button type="button" class="btn danger" data-tee-del="${i}" aria-label="Remove tee ${i + 1}">Remove</button>` : ""}</td></tr>`).join("");
     render(`<a class="back" href="${id ? "#course=" + id : "#courses"}">‹ ${id ? "Back to the course" : "Courses"}</a>
+      ${gnzPanel(c)}
       <section class="panel"><h2>${id ? "Change " + esc(c.name) : "Add a course"}</h2>
       <form class="form" id="cForm">
         <div class="row2">${input("Course name", "name", c.name, 'required maxlength="60" autocomplete="off"')}</div>
@@ -4882,7 +5084,69 @@ ended: "Resigned" }
       flash(id ? "Course saved. Events on it use the new card." : `${r.course.name} added.`);
       go("course=" + r.course.id);
     });
+    // Golf NZ: search, choose a course, tick tees, then fill the form in (nothing is saved until Save the course)
+    const keepForm = () => { courseDraft = { id, c: read() }; return refresh(); };
+    const gForm = document.getElementById("gnzForm");
+    gForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = gForm.querySelector("button");
+      btn.disabled = true; btn.textContent = "Searching…";
+      gnz.q = gForm.elements.q.value.trim();
+      Object.assign(gnz, { err: "", done: "", courses: null, course: null });
+      try { gnz.courses = (await api("GET", "/golfnz/courses?q=" + encodeURIComponent(gnz.q))).courses; } catch (x) { if (x.stale) return; gnz.err = x.message; }
+      keepForm();
+    });
+    view.onchange = (e) => {
+      const pick = e.target.closest("[data-gnz-pick]"), from = e.target.closest("[data-gnz-from]");
+      if (pick) { gnz.pick[+pick.dataset.gnzPick] = pick.checked; gnz.done = ""; keepForm(); }
+      else if (from) { gnz.from = +from.value; gnz.done = ""; keepForm(); }
+    };
+    async function gnzChoose(b) {
+      b.disabled = true; b.textContent = "Getting the tees…";
+      Object.assign(gnz, { err: "", done: "" });
+      try {
+        const r = await api("GET", "/golfnz/courses/" + b.dataset.gnzCourse), cur = read();
+        const named = cur.tees.filter((t) => t.name);
+        // Tick the tees already in the app; a course with none yet gets them all, up to the most a course can have
+        const pick = r.tees.map((t) => (named.length ? gnzMatch(named, t) >= 0 : true));
+        let n = 0; pick.forEach((p, i) => { if (p && ++n > GNZ_MAX_TEES) pick[i] = false; });
+        const usual = cur.tees.find((t) => t.usual), at = usual ? r.tees.findIndex((t) => teeKey(t.name, t.women) === teeKey(usual.name, teeWomen(usual.name))) : -1;
+        gnz.course = { id: r.id, name: b.dataset.name, tees: r.tees };
+        gnz.pick = pick;
+        gnz.from = at >= 0 ? at : Math.max(0, r.tees.findIndex((t) => !t.women));
+      } catch (x) { if (x.stale) return; gnz.err = x.message; }
+      keepForm();
+    }
+    function gnzUse() {
+      const cur = read(), T = gnz.course.tees, src = T[gnz.from];
+      const tees = cur.tees.filter((t) => t.name || t.par || t.cr || t.slope || t.length);
+      const blank = (v) => (v === null || v === undefined ? "" : String(v));
+      let added = 0, updated = 0;
+      T.forEach((t, i) => {
+        if (!gnz.pick[i]) return;
+        const at = gnzMatch(tees, t), vals = { par: String(t.par), length: blank(t.length), cr: blank(t.cr), slope: blank(t.slope) };
+        if (at >= 0) { Object.assign(tees[at], vals); updated++; } else { tees.push({ id: "", name: gnzName(t), usual: false, ...vals }); added++; }
+      });
+      if (tees.length > GNZ_MAX_TEES) { gnz.err = `A course can have up to ${GNZ_MAX_TEES} tees, and this would make ${tees.length}: untick some, or remove tees the club doesn’t use.`; return keepForm(); }
+      if (!tees.some((t) => t.usual)) tees[0].usual = true;
+      cur.tees = tees;
+      cur.par = src.holePar.map(String);
+      cur.si = src.si.map(String);
+      const women = T.find((t, i) => t.women && gnz.pick[i]) || T.find((t) => t.women);
+      if (women) cur.siWomen = women.si.map(String);
+      const when = new Date().toLocaleDateString("en-NZ", { day: "numeric", month: "long", year: "numeric" });
+      const line = `From Golf NZ, ${when}: ${gnz.course.name} (Golf NZ course ${gnz.course.id}); pars and stroke index from ${gnzName(src)}.`;
+      cur.notes = cur.notes.split("\n").filter((l) => !/^From Golf NZ,/.test(l)).concat(line).join("\n").trim().slice(0, 2000);
+      gnz.err = "";
+      gnz.done = `Filled in: ${[updated ? plural(updated, "tee") + " updated" : "", added ? plural(added, "tee") + " added" : ""].filter(Boolean).join(", ")}, with the pars and stroke index from ${gnzName(src)}. Check the card below, then press ${id ? "Save the course" : "Add the course"}.`;
+      courseDraft = { id, c: cur };
+      refresh();
+    }
     view.onclick = (e) => {
+      const gc = e.target.closest("[data-gnz-course]");
+      if (gc) return gnzChoose(gc);
+      if (e.target.closest("[data-gnz-use]")) return gnzUse();
+      if (e.target.closest("[data-gnz-back]")) { Object.assign(gnz, { course: null, done: "", err: "" }); return keepForm(); }
       const add = e.target.closest("[data-tee-add]"), del = e.target.closest("[data-tee-del]");
       if (!add && !del) return;
       const cur = read();
@@ -5581,6 +5845,7 @@ ended: "Resigned" }
           ${errP}<div class="actions"><button class="btn${reset ? " btn-primary" : ""}" type="submit">Save password</button>${reset ? '<a class="btn" href="#games">Not now</a>' : ""}</div></form>
         <p class="hint">Saving a password signs you out on your other devices.</p></section>`;
     render(`<h2 class="section-h">My details</h2>
+      <p class="hint" style="margin-top:-4px"><a href="#analysis">Golf analysis ›</a> your rounds, scoring and what you still owe</p>
       ${reset ? pw + details : details}${fees.map(feePanelHtml).join("")}${reset ? "" : pw}
       <section class="panel"><h3>Sign out</h3><p>You stay signed in on this device unless you sign out, or don’t use the app for two months.</p>
         <button type="button" class="btn" id="out">Sign out</button></section>

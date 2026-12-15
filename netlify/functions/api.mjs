@@ -1067,6 +1067,63 @@ route("DELETE", "/courses/:id", async ({ me }, id) => {
   return json({ ok: true });
 });
 
+/* ---------- Golf NZ: the latest card and tee ratings for a course (admin, on the course form) ----------
+   Golf NZ's own website reads these public addresses; the server asks for the page, because a browser page can't read
+   another site's answers. Nothing about the club or its members is sent. */
+const GOLF_NZ = "https://www.golf.co.nz/api/clubs/";
+async function golfNz(path) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 10000);
+  try {
+    const r = await fetch(GOLF_NZ + path, { signal: ac.signal, headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("Golf NZ answered " + r.status);
+    return await r.json();
+  } catch {
+    return fail(400, "Golf NZ didn’t answer. Try again in a minute, or enter the card by hand.");
+  } finally { clearTimeout(timer); }
+}
+// Golf NZ's courses for a name ("Wainui") or a Golf NZ club page's link (…club-detail?clubid=586)
+route("GET", "/golfnz/courses", async ({ me, url }) => {
+  need(me, "admin");
+  const q = String(url.searchParams.get("q") || "").trim().slice(0, 200);
+  const club = q.match(/clubid=(\d{1,7})/i);
+  if (!club && q.length < 3) fail(400, "Type at least 3 letters of the course’s name, or paste its Golf NZ link.");
+  const list = (found, clubName) => (Array.isArray(found) ? found : []).map((c) => ({ id: Number(c.CourseId ?? c.Id),
+    name: String((clubName ? clubName + ": " : "") + (c.Name || "")).slice(0, 100) })).filter((c) => Number.isInteger(c.id) && c.id > 0 && c.name);
+  let courses;
+  if (club) courses = list(await golfNz(`getCourses?clubId=${club[1]}`));
+  else {
+    // Clubs by name ("Wainui Golf Club" or "Wainui"), then each club's courses; Golf NZ's course search finds nothing with "Golf Club" in it
+    const found = await golfNz(`GetClubsByName?name=${encodeURIComponent(q)}`);
+    const clubs = (Array.isArray(found) ? found : []).filter((c) => Number.isInteger(c.ClubId) && c.ClubId > 0).slice(0, 6);
+    courses = (await Promise.all(clubs.map(async (c) => list(await golfNz(`getCourses?clubId=${c.ClubId}`), String(c.ClubName || ""))))).flat();
+    const words = q.replace(/\b(golf|club|country|course|links|lodge|inc)\b|&/gi, " ").replace(/\s+/g, " ").trim();
+    if (!courses.length && words.length >= 3) courses = list(await golfNz(`GetCoursesByKeyword?keyword=${encodeURIComponent(words)}`));
+  }
+  return json({ courses: courses.slice(0, 30) });
+});
+// One Golf NZ course's tees, men's and women's, each with its rating, slope and its own pars and stroke indexes.
+// Only 18-hole tees: the app scores 18 holes.
+const gnzNum = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+function gnzTee(m, women) {
+  const holes = Array.isArray(m && m.Holes) ? m.Holes : [];
+  if (holes.length !== 18) return null;
+  const par = holes.map((h) => gnzNum(h.Par, 3, 6)), si = holes.map((h) => gnzNum(h.Stroke, 1, 18));
+  if (par.some((p) => p === null) || si.some((s) => s === null) || new Set(si).size !== 18) return null;
+  const name = String(m.DisplayMarkerName || m.MarkerName || "").trim().slice(0, 24);
+  if (!name) return null;
+  const length = holes.reduce((t, h) => t + (Number(h.DistanceMetres ?? h.Distance) || 0), 0);
+  return { name, women, cr: gnzNum(m.UsgaNzcr, 40, 90), slope: gnzNum(m.SlopeRating, 55, 155), par: par.reduce((a, b) => a + b, 0),
+    length: length >= 500 && length <= 9000 ? Math.round(length) : null, holePar: par, si };
+}
+route("GET", "/golfnz/courses/:id", async ({ me }, id) => {
+  need(me, "admin");
+  if (!/^\d{1,7}$/.test(id)) fail(400, "That isn’t a Golf NZ course.");
+  const [men, women] = await Promise.all(["M", "F"].map((g) => golfNz(`getMarkers?courseId=${id}&gender=${g}&isNineHoles=false&memberUid=`)));
+  const tees = [...(Array.isArray(men) ? men : []).map((m) => gnzTee(m, false)), ...(Array.isArray(women) ? women : []).map((m) => gnzTee(m, true))].filter(Boolean);
+  if (!tees.length) fail(400, "Golf NZ has no 18-hole tees for that course.");
+  return json({ id: +id, tees });
+});
+
 /* ---------- Stage 2: games ---------- */
 // The moment a New Zealand date and time (HH:MM; midnight when there's none) happens, allowing for daylight saving
 function nzMoment(date, time) {
@@ -1330,12 +1387,20 @@ route("GET", "/games/:id", async ({ me }, id) => {
     // The results, entered after the round is closed: members in the position an organiser gave them (else by their
     // final Stableford points and a countback), then guests with their points
     // and, when the event has divisions, each member's division and their place in it
-    results: placeInDivisions(placeInGame([
-      ...yes.filter((r) => r.points !== null || r.place_override !== null).map((r) => ({ key: "m" + r.id, name: r.name, points: r.points, guest: false, me: r.id === me.id,
-        given: r.place_override, hole_points: r.hole_points, index: r.play_index ?? r.handicap_index })),
-      ...guests.filter((x) => x.points !== null).map((x) => ({ key: "g" + x.id, name: x.name, points: x.points, guest: true, me: false, given: null }))
-    ], (r) => r.given), g, (r) => r.index).sort(byResult).map(({ given, hole_points, cb, index, ...r }) => r)
+    // and each player's Playing Handicap (playingHcp)
+    results: []
   };
+  const res = [
+    ...yes.filter((r) => r.points !== null || r.place_override !== null).map((r) => ({ key: "m" + r.id, name: r.name, points: r.points, guest: false, me: r.id === me.id,
+      given: r.place_override, hole_points: r.hole_points, index: r.play_index ?? r.handicap_index, tee: r.tee, mid: r.id })),
+    ...guests.filter((x) => x.points !== null).map((x) => ({ key: "g" + x.id, name: x.name, points: x.points, guest: true, me: false, given: null, index: x.handicap_index, tee: x.tee, mid: null }))
+  ];
+  if (res.length) {
+    const ps = await playingSetup(g);
+    // A guest has no division (eventDivision() reads members' indexes only)
+    out.results = placeInDivisions(placeInGame(res, (r) => r.given), g, (r) => (r.guest ? null : r.index)).sort(byResult)
+      .map(({ given, hole_points, cb, index, tee, mid, ...r }) => ({ ...r, playingHcp: playingOf(ps, g, { index, tee, memberId: mid }).hcp }));
+  }
   // The course, for the tees in the line-up
   if (g.course_id) {
     const t = await teesFor(g);
@@ -1453,7 +1518,10 @@ route("PATCH", "/games/:id", async ({ me, body }, id) => {
     await db().sql`UPDATE guests SET tee = '' WHERE game_id = ${g.id}`;
   }
   if (challenges) await saveChallenges(g.id, challenges);
-  return json({ game: gameOut(await gameById(g.id)) });
+  const now = await gameById(g.id);
+  // A smaller number of players: those over it who said Yes last go onto the front of the waiting list (movedToWaiting)
+  const moved = f.maxPlayers !== null && f.maxPlayers !== g.max_players ? await overflowToWaiting(now) : [];
+  return json({ game: gameOut(now), movedToWaiting: moved });
 });
 
 route("DELETE", "/games/:id", async ({ me }, id) => {
@@ -1518,12 +1586,12 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
       if (n.yes + n.guests >= g.max_players || ahead > 0 || !spot) { ans = "wait"; spot = null; }
     }
     const since = ans === "wait" ? new Date().toISOString() : null;
-    await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, waiting_since, spot, updated_by)
-      VALUES (${g.id}, ${me.id}, ${ans}, ${cart}, ${since}, ${spot}, ${me.id})
+    await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, waiting_since, spot, yes_since, updated_by)
+      VALUES (${g.id}, ${me.id}, ${ans}, ${cart}, ${since}, ${spot}, ${ans === "yes" ? new Date().toISOString() : null}, ${me.id})
       ON CONFLICT (game_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, cart = EXCLUDED.cart,
         waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(bookings.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
         spot = CASE WHEN EXCLUDED.answer = 'yes' AND bookings.answer = 'yes' THEN bookings.spot ELSE EXCLUDED.spot END,
-        updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+        ${yesSince()}, updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
     return ans;
   };
   for (let tries = 1; ; tries++) {
@@ -1537,8 +1605,10 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
 
 // An organiser sets a member's answer, cart, paid, place in the line-up (team and matchNo) or tee
 // for this game, even after bookings close. Anything left out stays as it was. An empty answer removes the booking.
-// Organisers can say Yes over the number of players, and put someone on the waiting list ("wait", at the end of it).
-// Moving someone from the waiting list into the game is setting their answer to "yes".
+// A Yes when the event is full (its number of players is reached, guests included) puts them on the waiting list, as
+// for a member's own Yes (December 2026, the owner's rule); organisers can also put someone on the waiting list ("wait",
+// at the end of it). Moving someone from the waiting list into the game is setting their answer to "yes", once a spot
+// is free; for more players, raise the event's number of players. The answer says which: { answer, waitingPlace }.
 route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
   need(me, "organiser");
   const g = await gameById(+id);
@@ -1549,7 +1619,8 @@ route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
     return json({ ok: true });
   }
   const cur = (await db().sql`SELECT * FROM bookings WHERE game_id = ${g.id} AND member_id = ${m.id}`)[0];
-  const answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Choose Yes or No first.")) : vOrgAnswer(body.answer);
+  let answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Choose Yes or No first.")) : vOrgAnswer(body.answer);
+  if (answer === "yes" && !(cur && cur.answer === "yes") && g.max_players !== null && (await takenOf(g.id)) >= g.max_players) answer = "wait";
   const yes = answer === "yes";
   const cart = answer !== "no" && (body.cart === undefined ? !!(cur && cur.cart) : body.cart === true);
   const paid = body.paid === undefined ? !!(cur && cur.paid) : body.paid === true;
@@ -1557,20 +1628,49 @@ route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
   let place = cur ? { team: cur.team, matchNo: cur.match_no } : { team: "", matchNo: 0 };
   if (body.team !== undefined) place = vPlace(body.team, body.matchNo);
   if (!yes) {
-    if (place.team && body.team !== undefined) fail(400, `${m.name} isn’t playing, so they can’t go in a match. Change their answer to Yes first.`);
+    if (place.team && body.team !== undefined && answer !== "wait") fail(400, `${m.name} isn’t playing, so they can’t go in a match. Change their answer to Yes first.`);
     place = { team: "", matchNo: 0 };
   }
   const since = answer === "wait" ? new Date().toISOString() : null;
-  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, tee, waiting_since, updated_by)
-    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${tee}, ${since}, ${me.id})
+  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, tee, waiting_since, yes_since, updated_by)
+    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${tee}, ${since}, ${yes ? new Date().toISOString() : null}, ${me.id})
     ON CONFLICT (game_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, cart = EXCLUDED.cart, paid = EXCLUDED.paid,
       team = EXCLUDED.team, match_no = EXCLUDED.match_no, tee = EXCLUDED.tee,
       spot = CASE WHEN EXCLUDED.answer = 'yes' AND bookings.answer = 'yes' THEN bookings.spot ELSE NULL END,
       waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(bookings.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
-      updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
+      ${yesSince()}, updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
   await clearIfNotPlaying(g.id, m.id);
-  return json({ ok: true });
+  if (answer !== "wait") return json({ ok: true, answer });
+  // full: they were put on the waiting list because the event is full (not because the organiser chose it)
+  const waiting = waitingOrder(await db().sql`SELECT member_id, waiting_since FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'`);
+  return json({ ok: true, answer, full: body.answer === "yes", waitingPlace: waiting.findIndex((r) => r.member_id === m.id) + 1 });
 });
+// When each member said Yes (migration 0043): kept while they stay Yes, set when they become Yes, cleared otherwise
+const yesSince = () => db().sql.raw("yes_since = CASE WHEN EXCLUDED.answer = 'yes' THEN COALESCE(CASE WHEN bookings.answer = 'yes' THEN bookings.yes_since END, EXCLUDED.yes_since, NOW()) ELSE NULL END");
+// The spots taken in an event: members playing (said Yes) and guests
+const takenOf = async (gameId) => (await db().sql`SELECT (SELECT COUNT(*)::int FROM bookings WHERE game_id = ${gameId} AND answer = 'yes')
+  + (SELECT COUNT(*)::int FROM guests WHERE game_id = ${gameId}) AS n`)[0].n;
+// When an event has more players than its number of players (an organiser lowered the number, or added a guest when it
+// was full), the members who said Yes last move onto the front of the waiting list, in the order they said Yes, and
+// out of their groups (December 2026, the owner's rule). A member whose own round is closed stays. One statement.
+// Answers the names of those moved, in their new waiting-list order.
+async function overflowToWaiting(g) {
+  if (g.max_players === null || g.max_players === undefined) return [];
+  const rows = await db().sql`WITH n AS (SELECT (SELECT COUNT(*)::int FROM bookings WHERE game_id = ${g.id} AND answer = 'yes')
+        + (SELECT COUNT(*)::int FROM guests WHERE game_id = ${g.id}) - ${g.max_players}::int AS over),
+      w AS (SELECT COALESCE(MIN(waiting_since), NOW()) AS t FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'),
+      last AS (SELECT member_id, yes_since FROM bookings WHERE game_id = ${g.id} AND answer = 'yes' AND round_closed_at IS NULL
+        ORDER BY yes_since DESC NULLS LAST, member_id DESC LIMIT GREATEST((SELECT over FROM n), 0)),
+      moved AS (SELECT member_id, ROW_NUMBER() OVER (ORDER BY yes_since NULLS FIRST, member_id) AS k, COUNT(*) OVER () AS c FROM last)
+    UPDATE bookings b SET answer = 'wait', waiting_since = (SELECT t FROM w) - (moved.c + 1 - moved.k) * INTERVAL '1 second',
+      spot = NULL, yes_since = NULL, team = '', match_no = 0, points = NULL, card = NULL, card_points = NULL, hole_points = NULL,
+      place_override = NULL, updated_at = NOW()
+    FROM moved WHERE b.game_id = ${g.id} AND b.member_id = moved.member_id
+    RETURNING b.member_id, moved.k`;
+  if (!rows.length) return [];
+  const names = await db().sql`SELECT id, name FROM members WHERE id = ANY(${rows.map((r) => r.member_id)}::int[])`;
+  return rows.sort((a, b) => Number(a.k) - Number(b.k)).map((r) => (names.find((x) => x.id === r.member_id) || {}).name || "A member");
+}
 // A member who isn't playing (any answer but Yes) has no place in the line-up, no round and no results
 const clearIfNotPlaying = (gameId, memberId) => db().sql`UPDATE bookings SET team = '', match_no = 0, points = NULL, round_closed_at = NULL,
   round_closed_by = NULL, card = NULL, card_points = NULL, hole_points = NULL, place_override = NULL
@@ -1677,6 +1777,9 @@ route("POST", "/games/:id/draw", async ({ me, body }, id) => {
   notClosed(g);
   const perSide = Number(body.perSide);
   if (!Number.isInteger(perSide) || perSide < 1 || perSide > 4) fail(400, "Choose 1 to 4 players on each team.");
+  // Only the players within the number of players are drawn: anyone over it (an event filled before December 2026's
+  // rule) goes onto the waiting list first, those who said Yes last. The waiting list is never drawn.
+  const moved = await overflowToWaiting(g);
   const members = await db().sql`SELECT member_id, cart FROM bookings WHERE game_id = ${g.id} AND answer = 'yes'`;
   const guests = await guestsOf(g.id);
   const players = [...members.map((r) => ({ kind: "m", id: r.member_id, cart: r.cart })), ...guests.map((x) => ({ kind: "g", id: x.id, cart: x.cart }))];
@@ -1695,7 +1798,7 @@ route("POST", "/games/:id/draw", async ({ me, body }, id) => {
     SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ug) AS n`;
   // How many knockout matches are in the same group, one player on each team
   const together = groups.reduce((n, grp) => n + grp.blue.filter((p) => p.kind === "m" && grp.red.some((q) => q.kind === "m" && rivals.get(p.id) === q.id)).length, 0);
-  return json({ ok: true, players: players.length, matches: groups.length, knockout: { matches: rivals.size / 2, together } });
+  return json({ ok: true, players: players.length, matches: groups.length, knockout: { matches: rivals.size / 2, together }, movedToWaiting: moved });
 });
 
 // Changes the tee-off order: everyone in match a moves to match b, and everyone in match b to match a
@@ -1724,7 +1827,9 @@ route("POST", "/games/:id/guests", async ({ me, body }, id) => {
   if (count[0].n >= MAX_GUESTS) fail(400, `A game can have up to ${MAX_GUESTS} guests.`);
   const rows = await db().sql`INSERT INTO guests (game_id, name, handicap_index, tee, cart, added_by)
     VALUES (${g.id}, ${name}, ${index}, ${tee}, ${body.cart === true}, ${me.id}) RETURNING *`;
-  return json({ guest: guestOut(rows[0], g) });
+  // A guest added when the event is full takes a spot: the member who said Yes last goes onto the front of the waiting
+  // list (the owner's rule, December 2026). movedToWaiting names them.
+  return json({ guest: guestOut(rows[0], g), movedToWaiting: await overflowToWaiting(g) });
 });
 
 // Change a guest's details, cart, paid, or place in the line-up. Anything left out stays as it was.
@@ -2072,6 +2177,28 @@ function playResult(wins) {
   if (up > rem || played === 18) return { short: rem ? `${up}&${rem}` : `${up} up`, winner: lead, lead, final: true, played };
   return { short: `${up} up`, winner: null, lead, final: false, played };
 }
+// A player's Playing Handicap in an event (Golf NZ, World Handicap System): Handicap Index × Slope ÷ 113 + (Course
+// Rating − Par) of the tee they play, rounded, plus any final-game strokes (courseHcp()); then the event's handicap
+// allowance of it, rounded (100% unless the event says otherwise). It's the strokes they get on the card, as the
+// scoring app gives them. null in a shared-ball game (team handicaps), without a Handicap Index or on a tee without
+// its ratings. playingSetup() reads what every player in the event shares; playingOf() is one player's.
+async function playingSetup(g) {
+  const t = await teesFor(g), shared = FORMAT_ALLOW[g.format] === undefined;
+  return playingSetupOf(g, t.course, g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map());
+}
+// The same from a course row already read (as teesFor() gives its tees) and the final-game strokes (a Map, empty outside it)
+function playingSetupOf(g, course, adjust) {
+  const ids = course ? course.tees.map((x) => x.id) : TEES, usual = course ? course.usual_tee : "";
+  return {
+    course, shared: FORMAT_ALLOW[g.format] === undefined, allow: g.allowance ?? 100, adjust,
+    teeOf: (...ts) => { const id = ts.find((x) => x && ids.includes(x)) || usual; return course ? course.tees.find((x) => x.id === id) || null : null; }
+  };
+}
+function playingOf(ps, g, p) {
+  const tee = ps.teeOf(p.tee, g.tee), adjust = p.memberId ? ps.adjust.get(p.memberId) || 0 : 0;
+  const ch = ps.shared ? null : courseHcp(p.index, tee, adjust);
+  return { tee, adjust, courseHcp: ch, hcp: ch === null ? null : Math.round(ch * ps.allow / 100) };
+}
 // The individual games, which can add singles match play (the scoring app's grp "ind")
 const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
 // A previous round's cards, as the scoring app shows them: each player's scores hole by hole (the card their round
@@ -2080,10 +2207,8 @@ const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
 // each match against Red's first, and so on, knockout opponents first; full course handicap, off the lower of the
 // two; a pickup loses the hole); and the knockout matches decided in the event
 async function roundCards(g) {
-  const t = await teesFor(g), course = t.course, teeOf = (...ts) => ts.find((x) => x && t.ids.includes(x)) || t.usual;
+  const ps = await playingSetup(g), course = ps.course, shared = ps.shared, allow = ps.allow;
   const par = course ? course.par.map(Number) : null, si = course ? course.si.map(Number) : null, siOk = !!si && siValid(si);
-  const shared = FORMAT_ALLOW[g.format] === undefined, allow = g.allowance ?? 100;
-  const adjust = g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map();
   const yes = await db().sql`SELECT m.id, m.name, m.handicap_index, b.play_index, b.team, b.match_no, b.tee, b.card, b.hole_points
     FROM bookings b JOIN members m ON m.id = b.member_id WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`;
   const guests = await guestsOf(g.id), scores = await scoresOf(g.id);
@@ -2097,13 +2222,13 @@ async function roundCards(g) {
     const ball = shared ? (p.matchNo && side ? "T" + p.matchNo + side : "") : p.key;
     const card = Array.isArray(p.card) && p.card.length === 18 ? p.card.map(String) : ball && scores[ball] ? scores[ball] : null;
     if (!card || card.every((v) => v === "")) continue;
-    const tee = course ? course.tees.find((x) => x.id === teeOf(p.tee, g.tee)) : null;
-    const ch = shared ? null : courseHcp(p.index, tee, p.member ? adjust.get(p.id) || 0 : 0);
-    const hcp = ch === null ? null : Math.round(ch * allow / 100);
+    const { tee, courseHcp: ch, hcp, adjust } = playingOf(ps, g, { index: p.index, tee: p.tee, memberId: p.member ? p.id : null });
     const strokes = card.map((_, i) => (hcp !== null && siOk ? strokesOn(hcp, si[i]) : 0));
     const holePoints = Array.isArray(p.hp) && p.hp.length === 18 ? p.hp
       : par && par.every((x) => x >= 3) && !shared ? card.map((v, i) => (v === "" ? null : v === "P" ? 0 : Math.max(0, 2 + par[i] + strokes[i] - parseInt(v, 10)))) : null;
-    players.push({ key: p.key, name: p.name, guest: !p.member, team: p.team, matchNo: p.matchNo, hcp, courseHcp: ch, card, strokes, holePoints });
+    // hcp is the Playing Handicap the card was scored off; how it was worked out: the index, the tee's ratings, any final-game strokes
+    players.push({ key: p.key, name: p.name, guest: !p.member, team: p.team, matchNo: p.matchNo, hcp, courseHcp: ch, card, strokes, holePoints,
+      index: shared || indexNum(p.index) === null ? null : (indexNum(p.index) < 0 ? "+" : "") + Math.abs(indexNum(p.index)).toFixed(1), tee: tee && !shared ? { name: tee.name, cr: tee.cr, slope: tee.slope, par: tee.par } : null, adjust });
   }
   // Singles match play, in each match the organiser placed players in
   const singles = [];
@@ -3707,6 +3832,124 @@ async function outById(id) {
   const o = (await db().sql`SELECT ${db().sql.raw(OUT_COLUMNS)} FROM money_out o LEFT JOIN games g ON g.id = o.game_id WHERE o.id = ${id}`)[0];
   return o || fail(404, "That payment isn’t here. It may have been deleted.");
 }
+/* ---------- Golf analysis (December 2026, the owner asked) ----------
+   One member's picture: the events they're booked for, what they still owe, and how they score. Members see their own;
+   the admin chooses anyone (?member=ID, and the answer lists every member for the filter). ?year= (a calendar year, this
+   one to start with, or "all") is for the rounds and the scoring; bookings and balances are as they stand today. Rounds
+   are the events closed for everyone that they played (not cancelled); the scoring reads their own card (the one their
+   round closed with, else the shared scores), so shared-ball events count as rounds but not in the scoring. */
+const ANALYSIS_LOWEST = 3;
+route("GET", "/analysis", async ({ me, url }) => {
+  need(me);
+  const admin = me.role === "admin", today = nzToday(), thisYear = +today.slice(0, 4);
+  const want = url.searchParams.get("member");
+  const memberId = admin && want ? Number(want) : me.id;
+  if (!Number.isInteger(memberId) || memberId < 1) fail(400, "Choose a member.");
+  const yq = url.searchParams.get("year") || String(thisYear), year = yq === "all" ? null : +vYear(yq);
+  const m = (await db().sql`SELECT ${db().sql.raw(FEE_MEMBER_COLUMNS)}, handicap_index FROM members WHERE id = ${memberId}`)[0];
+  if (!m) fail(404, "That member doesn’t exist. They may have been removed.");
+  const rows = await db().sql`SELECT ${gameColumns()}, b.answer, b.cart, b.paid, b.points, b.card, b.place_override, b.play_index, b.tee AS my_tee
+    FROM bookings b JOIN games g ON g.id = b.game_id WHERE b.member_id = ${memberId} AND g.status <> 'cancelled' ORDER BY g.play_date, g.id`;
+  const ids = rows.map((r) => r.id);
+  const [waits, parts, scoreRows, tours, tourParts, members] = await Promise.all([
+    ids.length ? db().sql`SELECT game_id, member_id, waiting_since FROM bookings WHERE answer = 'wait' AND game_id = ANY(${ids}::int[])` : [],
+    db().sql`SELECT ${db().sql.raw(RECEIPT_COLUMNS)}, i.amount_cents, i.game_id FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+      WHERE i.kind = 'game' AND i.guest_id IS NULL AND r.member_id = ${memberId}`,
+    ids.length ? db().sql`SELECT game_id, hole, score FROM scores WHERE player_key = ${"m" + memberId} AND game_id = ANY(${ids}::int[])` : [],
+    db().sql`SELECT t.id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, t.cost_cents, p.answer
+      FROM tour_players p JOIN tours t ON t.id = p.tour_id WHERE p.member_id = ${memberId} ORDER BY t.start_date`,
+    db().sql`SELECT ${db().sql.raw(RECEIPT_COLUMNS)}, i.amount_cents, i.tour_id FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+      WHERE i.kind = 'tour' AND r.member_id = ${memberId}`,
+    admin ? db().sql`SELECT id, name FROM members ORDER BY LOWER(name), id` : null]);
+  const gameAcct = (g) => accountOf(g.answer === "yes" ? owesFor(g, g.cart) : 0, parts.filter((x) => x.game_id === g.id));
+
+  // Booked: events still to come they said Yes to, or are waiting for
+  const upcoming = rows.filter((g) => g.play_date >= today && !g.round_closed_at && (g.answer === "yes" || g.answer === "wait")).map((g) => {
+    const a = gameAcct(g);
+    return { id: g.id, name: g.name, course: g.course, playDate: g.play_date, teeTime: g.tee_time, major: g.major, tour: g.tour, status: g.status,
+      answer: g.answer, cart: !!g.cart, owesCents: a.totalCents, paidCents: a.paidCents, paid: g.answer === "yes" && (!!g.paid || coveredBy(a)),
+      waitingPlace: g.answer === "wait" ? waitingOrder(waits.filter((w) => w.game_id === g.id)).findIndex((w) => w.member_id === memberId) + 1 : null };
+  });
+
+  // Still to pay: events they said Yes to (the paid tick settles one), tours they're joining, and this and last year's
+  // AGA fees due so far. Payments waiting to be checked don't count yet (checkingCents says how much is waiting).
+  const owing = [];
+  for (const g of rows.filter((x) => x.answer === "yes")) {
+    const a = gameAcct(g), due = g.paid ? 0 : a.balanceCents;
+    if (due > 0) owing.push({ kind: "game", id: g.id, what: g.name || g.course, date: g.play_date, upcoming: g.play_date >= today,
+      totalCents: a.totalCents, paidCents: a.paidCents, checkingCents: a.checkingCents, dueCents: due });
+  }
+  for (const t of tours.filter((x) => x.answer === "yes")) {
+    const a = accountOf(t.cost_cents, tourParts.filter((x) => x.tour_id === t.id));
+    if (a.balanceCents > 0) owing.push({ kind: "tour", id: t.id, what: t.name, date: t.start_date, upcoming: t.start_date >= today,
+      totalCents: a.totalCents, paidCents: a.paidCents, checkingCents: a.checkingCents, dueCents: a.balanceCents });
+  }
+  for (const kind of ["fee", "handicap"]) for (const y of [thisYear - 1, thisYear]) {
+    if (!FEES[kind].applies(m, y)) continue;
+    const amount = await feeOf(kind, y);
+    if (!amount) continue;
+    const a = feeAccount(kind, y, amount, m, (await feeParts(kind, y)).filter((x) => x.member_id === memberId), today);
+    const due = a.dueSoFarCents - a.paidCents;
+    if (due > 0) owing.push({ kind, id: null, what: `${PAY_KINDS[kind]} ${y}`, year: y, date: `${y}-01-01`, upcoming: false,
+      totalCents: a.dueSoFarCents, paidCents: a.paidCents, checkingCents: a.checkingCents, dueCents: due });
+  }
+  owing.sort((a, b) => a.date.localeCompare(b.date));
+
+  // Rounds played, newest first, each with their playing handicap, strokes and points
+  const played = rows.filter((g) => g.answer === "yes" && g.round_closed_at);
+  const years = [...new Set([thisYear, ...played.map((g) => +g.play_date.slice(0, 4))])].sort((a, b) => b - a);
+  const inYear = played.filter((g) => year === null || +g.play_date.slice(0, 4) === year).reverse();
+  const courseIds = [...new Set(inYear.map((g) => g.course_id).filter(Boolean))];
+  const courses = courseIds.length ? await db().sql`SELECT * FROM courses WHERE id = ANY(${courseIds}::int[])` : [];
+  const rounds = [];
+  for (const g of inYear) {
+    const course = courses.find((c) => c.id === g.course_id) || null, shared = FORMAT_ALLOW[g.format] === undefined;
+    const adjust = g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map();
+    const { hcp } = playingOf(playingSetupOf(g, course, adjust), g, { index: g.play_index ?? m.handicap_index, tee: g.my_tee, memberId });
+    let card = null;
+    if (!shared) {
+      if (Array.isArray(g.card) && g.card.length === 18) card = g.card.map(String);
+      else {
+        const sc = scoreRows.filter((x) => x.game_id === g.id);
+        if (sc.length) { card = Array(18).fill(""); for (const x of sc) card[x.hole - 1] = x.score; }
+      }
+    }
+    const nums = card ? card.map((v) => (/^\d+$/.test(v) ? +v : null)) : null;
+    const par = course && Array.isArray(course.par) ? course.par.map(Number) : null;
+    const gross = nums && nums.every((v) => v !== null) ? nums.reduce((a, b) => a + b, 0) : null;
+    rounds.push({ id: g.id, name: g.name, course: g.course, playDate: g.play_date, major: g.major, tour: g.tour, shared,
+      points: g.points ?? null, place: g.place_override ?? null, playingHcp: hcp, gross,
+      toPar: gross !== null && par ? gross - par.reduce((a, b) => a + b, 0) : null, card: !!card && card.some(Boolean), nums, par });
+  }
+  // The scoring: averages over full cards (strokes) and rounds with points, the lowest rounds, and each par's holes
+  const full = rounds.filter((r) => r.gross !== null), pts = rounds.filter((r) => r.points !== null);
+  const avg = (l, f) => (l.length ? Math.round((l.reduce((a, r) => a + f(r), 0) / l.length) * 10) / 10 : null);
+  const byPar = [3, 4, 5].map((p) => ({ par: p, holes: 0, strokes: 0, eagles: 0, birdies: 0, pars: 0, bogeys: 0, doubles: 0 }));
+  for (const r of rounds) if (r.nums && r.par) r.nums.forEach((v, i) => {
+    const b = byPar.find((x) => x.par === r.par[i]);
+    if (v === null || !b) return;
+    const d = v - b.par;
+    b.holes++; b.strokes += v; b[d <= -2 ? "eagles" : d === -1 ? "birdies" : d === 0 ? "pars" : d === 1 ? "bogeys" : "doubles"]++;
+  });
+  const short = (r) => ({ id: r.id, name: r.name, course: r.course, playDate: r.playDate, gross: r.gross, toPar: r.toPar, points: r.points });
+  return json({
+    today, year: year ?? "all", years,
+    member: { id: m.id, name: m.name, handicapIndex: m.handicap_index || "", me: m.id === me.id },
+    ...(members ? { members: members.map((x) => ({ id: x.id, name: x.name })) } : {}),
+    upcoming,
+    balances: { items: owing, totalCents: owing.reduce((a, x) => a + x.dueCents, 0) },
+    stats: {
+      rounds: rounds.length, fullCards: full.length, wins: rounds.filter((r) => r.place === 1).length,
+      avgGross: avg(full, (r) => r.gross), avgToPar: avg(full.filter((r) => r.toPar !== null), (r) => r.toPar), avgPoints: avg(pts, (r) => r.points),
+      lowest: full.slice().sort((a, b) => a.gross - b.gross || b.playDate.localeCompare(a.playDate)).slice(0, ANALYSIS_LOWEST).map(short),
+      bestPoints: pts.slice().sort((a, b) => b.points - a.points || b.playDate.localeCompare(a.playDate)).slice(0, ANALYSIS_LOWEST).map(short),
+      byPar: byPar.filter((b) => b.holes).map(({ strokes, ...b }) => ({ ...b, average: Math.round((strokes / b.holes) * 100) / 100,
+        toPar: Math.round((strokes / b.holes - b.par) * 100) / 100 }))
+    },
+    rounds: rounds.map(({ nums, par, ...r }) => r)
+  });
+});
+
 /* ---------- Vendors (the admin only, December 2026, the owner asked) ----------
    The businesses and people the club pays: Money out offers their names for "Paid to" (not enforced: any name can be
    typed). Their GST numbers wait for the GST return (stage 6). */
