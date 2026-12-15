@@ -831,6 +831,13 @@ await step("Only the admin adds a course; tees get ids, ratings can be left empt
   assert.deepEqual([c.usualTee, c.parTotal, c.siWomen], ["blue", 72, null]);
   expect(await admin.post("/courses", { ...testCard, name: "test links" }), 409);
 });
+await step("Only the admin asks Golf NZ for a course's card (checked without reaching Golf NZ)", async () => {
+  expect(await org.get("/golfnz/courses?q=wainui"), FORBIDDEN);
+  expect(await mem.get("/golfnz/courses/1653"), FORBIDDEN);
+  assert.match(expect(await admin.get("/golfnz/courses?q=wa"), 400).error, /3 letters/);
+  expect(await admin.get("/golfnz/courses/abc"), NOT_FOUND);
+  assert.match(expect(await admin.get("/golfnz/courses/12345678"), 400).error, /isn’t a Golf NZ course/);
+});
 await step("A course needs 18 pars from 3 to 6, stroke indexes 1 to 18 once each, and named tees with sensible ratings", async () => {
   const blue = { name: "Blue", par: 72 };
   for (const bad of [

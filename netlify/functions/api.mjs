@@ -1067,6 +1067,63 @@ route("DELETE", "/courses/:id", async ({ me }, id) => {
   return json({ ok: true });
 });
 
+/* ---------- Golf NZ: the latest card and tee ratings for a course (admin, on the course form) ----------
+   Golf NZ's own website reads these public addresses; the server asks for the page, because a browser page can't read
+   another site's answers. Nothing about the club or its members is sent. */
+const GOLF_NZ = "https://www.golf.co.nz/api/clubs/";
+async function golfNz(path) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 10000);
+  try {
+    const r = await fetch(GOLF_NZ + path, { signal: ac.signal, headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("Golf NZ answered " + r.status);
+    return await r.json();
+  } catch {
+    return fail(400, "Golf NZ didn’t answer. Try again in a minute, or enter the card by hand.");
+  } finally { clearTimeout(timer); }
+}
+// Golf NZ's courses for a name ("Wainui") or a Golf NZ club page's link (…club-detail?clubid=586)
+route("GET", "/golfnz/courses", async ({ me, url }) => {
+  need(me, "admin");
+  const q = String(url.searchParams.get("q") || "").trim().slice(0, 200);
+  const club = q.match(/clubid=(\d{1,7})/i);
+  if (!club && q.length < 3) fail(400, "Type at least 3 letters of the course’s name, or paste its Golf NZ link.");
+  const list = (found, clubName) => (Array.isArray(found) ? found : []).map((c) => ({ id: Number(c.CourseId ?? c.Id),
+    name: String((clubName ? clubName + ": " : "") + (c.Name || "")).slice(0, 100) })).filter((c) => Number.isInteger(c.id) && c.id > 0 && c.name);
+  let courses;
+  if (club) courses = list(await golfNz(`getCourses?clubId=${club[1]}`));
+  else {
+    // Clubs by name ("Wainui Golf Club" or "Wainui"), then each club's courses; Golf NZ's course search finds nothing with "Golf Club" in it
+    const found = await golfNz(`GetClubsByName?name=${encodeURIComponent(q)}`);
+    const clubs = (Array.isArray(found) ? found : []).filter((c) => Number.isInteger(c.ClubId) && c.ClubId > 0).slice(0, 6);
+    courses = (await Promise.all(clubs.map(async (c) => list(await golfNz(`getCourses?clubId=${c.ClubId}`), String(c.ClubName || ""))))).flat();
+    const words = q.replace(/\b(golf|club|country|course|links|lodge|inc)\b|&/gi, " ").replace(/\s+/g, " ").trim();
+    if (!courses.length && words.length >= 3) courses = list(await golfNz(`GetCoursesByKeyword?keyword=${encodeURIComponent(words)}`));
+  }
+  return json({ courses: courses.slice(0, 30) });
+});
+// One Golf NZ course's tees, men's and women's, each with its rating, slope and its own pars and stroke indexes.
+// Only 18-hole tees: the app scores 18 holes.
+const gnzNum = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+function gnzTee(m, women) {
+  const holes = Array.isArray(m && m.Holes) ? m.Holes : [];
+  if (holes.length !== 18) return null;
+  const par = holes.map((h) => gnzNum(h.Par, 3, 6)), si = holes.map((h) => gnzNum(h.Stroke, 1, 18));
+  if (par.some((p) => p === null) || si.some((s) => s === null) || new Set(si).size !== 18) return null;
+  const name = String(m.DisplayMarkerName || m.MarkerName || "").trim().slice(0, 24);
+  if (!name) return null;
+  const length = holes.reduce((t, h) => t + (Number(h.DistanceMetres ?? h.Distance) || 0), 0);
+  return { name, women, cr: gnzNum(m.UsgaNzcr, 40, 90), slope: gnzNum(m.SlopeRating, 55, 155), par: par.reduce((a, b) => a + b, 0),
+    length: length >= 500 && length <= 9000 ? Math.round(length) : null, holePar: par, si };
+}
+route("GET", "/golfnz/courses/:id", async ({ me }, id) => {
+  need(me, "admin");
+  if (!/^\d{1,7}$/.test(id)) fail(400, "That isn’t a Golf NZ course.");
+  const [men, women] = await Promise.all(["M", "F"].map((g) => golfNz(`getMarkers?courseId=${id}&gender=${g}&isNineHoles=false&memberUid=`)));
+  const tees = [...(Array.isArray(men) ? men : []).map((m) => gnzTee(m, false)), ...(Array.isArray(women) ? women : []).map((m) => gnzTee(m, true))].filter(Boolean);
+  if (!tees.length) fail(400, "Golf NZ has no 18-hole tees for that course.");
+  return json({ id: +id, tees });
+});
+
 /* ---------- Stage 2: games ---------- */
 // The moment a New Zealand date and time (HH:MM; midnight when there's none) happens, allowing for daylight saving
 function nzMoment(date, time) {
