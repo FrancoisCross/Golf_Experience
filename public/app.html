@@ -1208,6 +1208,21 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
   const MARK_KEY = '<p class="marks"><span><i class="sco eagle">2</i> Eagle or better</span><span><i class="sco birdie">3</i> Birdie</span>' +
     '<span><i class="sco bogey">5</i> Bogey</span><span><i class="sco double">6</i> Double bogey or worse</span><span>• A stroke received</span></p>';
+  const fmtHcp = (n) => (n === null || n === undefined ? "–" : n < 0 ? "+" + -n : String(n));
+  // How a card's Playing Handicap was worked out (Golf NZ, World Handicap System): Handicap Index × Slope ÷ 113
+  // + (Course Rating − Par) of their tee, rounded; any final-game strokes; then the event's allowance, rounded
+  function phWorking(c, p) {
+    if (p.hcp === null || p.hcp === undefined) return c.shared ? "" : '<p class="cardnote">No Handicap Index (or the tee has no ratings), so no strokes.</p>';
+    const t = p.tee, allow = c.allowance !== null && c.allowance !== undefined && c.allowance !== 100;
+    let s = `Playing handicap <b>${fmtHcp(p.hcp)}</b>${t && t.name ? ` (${esc(t.name)})` : ""}`;
+    if (t && p.index) {
+      const base = p.courseHcp - (p.adjust || 0);
+      s += `: Handicap Index ${esc(p.index)} × Slope ${esc(t.slope)} ÷ 113 + (Course Rating ${esc(t.cr)} − Par ${esc(t.par)}) = ${fmtHcp(base)}`;
+      if (p.adjust) s += `, plus ${p.adjust} final-game ${p.adjust === 1 ? "stroke" : "strokes"} = ${fmtHcp(p.courseHcp)}`;
+      if (allow) s += `, at ${c.allowance}% = ${fmtHcp(p.hcp)}`;
+    } else if (allow) s += `, at ${c.allowance}%`;
+    return `<p class="cardnote">${s}. The dots on the card are its strokes, given by stroke index.</p>`;
+  }
   // A player's card: stroke index, par, their score marked against par with the strokes they received, and the points
   function stablefordCard(c, p, pos, points) {
     const par = c.course ? c.course.par : null, rows = [];
@@ -1221,8 +1236,8 @@ nav.tabs svg { width: 28px; height: 28px; }
       tots: [sumOf(p.holePoints, 0, 8), sumOf(p.holePoints, 9, 17)] });
     const item = (l, v) => `<span>${l} <b>${v}</b></span>`;
     return cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
-      item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + "</div>" +
-      (p.hcp !== null && p.hcp !== undefined ? `<p class="cardnote">Course handicap ${p.hcp < 0 ? "+" + -p.hcp : p.hcp}${c.allowance !== null && c.allowance !== undefined ? `, played off ${c.allowance}%` : ""}.</p>` : "") + MARK_KEY;
+      item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + (p.hcp !== null && p.hcp !== undefined ? item("PH", fmtHcp(p.hcp)) : "") + "</div>" +
+      phWorking(c, p) + MARK_KEY;
   }
   // The match after each hole: "2UP" in the leader's colour, "AS" when level
   function mpStandings(holes) {
@@ -1267,13 +1282,15 @@ nav.tabs svg { width: 28px; height: 28px; }
   // points their place earns. list has place (the division place in a division's table) and champsPts.
   function resultsTable(list, c, champsHead) {
     const cardOf = (key) => (c ? c.players.find((p) => p.key === key && p.card.some(Boolean)) : null);
-    return `<table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Stableford</th>${champsHead ? `<th class="n">${champsHead}</th>` : ""}</tr></thead><tbody>` +
+    // Each player's playing handicap for the event (none in a shared-ball game)
+    const ph = list.some((r) => r.playingHcp !== null && r.playingHcp !== undefined), cols = 3 + (champsHead ? 1 : 0) + (ph ? 1 : 0);
+    return `<table class="lb"><thead><tr><th>Pos</th><th>Player</th>${ph ? '<th class="n" title="Playing handicap">PH</th>' : ""}<th class="n">Stableford</th>${champsHead ? `<th class="n">${champsHead}</th>` : ""}</tr></thead><tbody>` +
       list.map((r) => {
         const p = cardOf(r.key), open = !!p && cardPick === r.key, pos = placeText(r, list);
         const who = p ? `<button type="button" class="cardbtn" data-card="${esc(r.key)}" aria-expanded="${open}">${esc(r.name)}</button>` : esc(r.name);
-        return `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}${open ? " picked" : ""}"><td class="pos">${pos}</td><td>${who}${r.guest ? " <small>Guest</small>" : ""}</td>
+        return `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}${open ? " picked" : ""}"><td class="pos">${pos}</td><td>${who}${r.guest ? " <small>Guest</small>" : ""}</td>${ph ? `<td class="n">${fmtHcp(r.playingHcp)}</td>` : ""}
           <td class="n"><b>${r.points === null ? "–" : r.points}</b></td>${champsHead ? `<td class="n">${r.champsPts === null || r.champsPts === undefined ? "–" : fmtPts(r.champsPts)}</td>` : ""}</tr>` +
-          (open ? `<tr class="cx"><td colspan="${champsHead ? 4 : 3}"><div class="cardbox">${stablefordCard(c, p, pos, r.points)}</div></td></tr>` : "");
+          (open ? `<tr class="cx"><td colspan="${cols}"><div class="cardbox">${stablefordCard(c, p, pos, r.points)}</div></td></tr>` : "");
       }).join("") + "</tbody></table>";
   }
   function roundBody(d, c) {
@@ -2300,7 +2317,8 @@ nav.tabs svg { width: 28px; height: 28px; }
       <p class="fld">A member</p><div class="addrow"><select id="addMember" aria-label="Member to add"><option value="">Choose a member…</option>` +
       others.map((r) => `<option value="${r.memberId}">${esc(label(r))}</option>`).join("") + `</select><button type="button" class="btn" data-act="addmember">Add</button></div>
       <p class="fld">Or a guest</p><div class="addrow"><input id="guestName" placeholder="Name" autocomplete="off" aria-label="Guest’s name">
-      <input id="guestIdx" class="idx" placeholder="Index" inputmode="decimal" autocomplete="off" aria-label="Guest’s Handicap Index"><button type="button" class="btn" data-act="addguest">Add</button></div></section>`;
+      <input id="guestIdx" class="idx" placeholder="Index" inputmode="decimal" autocomplete="off" aria-label="Guest’s Handicap Index"><button type="button" class="btn" data-act="addguest">Add</button></div>` +
+      (d.spots && d.spots.max && d.spots.left === 0 ? '<p class="hint">The event is full: a member you add goes on the waiting list, and a guest takes the place of the member who said Yes last (they go first on the waiting list).</p>' : "") + "</section>";
   }
   let pickKey = null; // the player tapped first, to go where the next tap says
   // The groups to change: a card a group (Blue's players then Red's), then Not in a group and a new group to drop onto
@@ -2332,6 +2350,8 @@ nav.tabs svg { width: 28px; height: 28px; }
     const ps = playersOf(d), cap = 2 * drawSide(g.format), nameOf = (k) => (ps.find((p) => p.key === k) || { name: "" }).name;
     // After a change: draw the screen again where it was, with a message at the foot
     const again = (msg) => { keepY = window.scrollY; pickKey = null; if (msg) toast(msg); router(); };
+    // Members the server moved onto the waiting list because the event went over its number of players
+    const movedText = (list) => (list && list.length ? ` The event is over its number of players, so ${list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list[0]} ${list.length === 1 ? "is" : "are"} now first on the waiting list.` : "");
     const run = async (work, msg) => {
       view.querySelectorAll("button, select, input").forEach((el) => { el.disabled = true; });
       try { const r = await work(); again(typeof msg === "function" ? msg(r) : msg); }
@@ -2382,18 +2402,21 @@ nav.tabs svg { width: 28px; height: 28px; }
           "Make it active", () => api(`/games/${g.id}/reopen-round`, "POST"), "The round is active again.");
         if (a === "draw") {
           const go = () => api(`/games/${g.id}/draw`, "POST", { perSide: drawSide(g.format) });
-          const said = (r) => `Drawn: ${plural(r.players, "player")} in ${plural(r.matches, "group")}. Move anyone you need to.`;
+          const said = (r) => `Drawn: ${plural(r.players, "player")} in ${plural(r.matches, "group")}.${movedText(r.movedToWaiting)} Move anyone you need to.`;
           return ps.some(isPlaced) ? confirmIn("Draw the groups again? Everyone’s group and team will be replaced by a new random draw.", "Draw again", go, said) : run(go, said);
         }
         if (a === "addmember") {
           const sel = document.getElementById("addMember"), r = d.bookings.find((x) => x.memberId === +sel.value);
           if (!r) return toast("Choose a member to add first.", true);
-          return run(() => api(`/games/${g.id}/bookings/${r.memberId}`, "PUT", { answer: "yes" }), `${r.name} is now playing. Let them know.`);
+          // When the event is full they go on the waiting list (the server's rule)
+          return run(() => api(`/games/${g.id}/bookings/${r.memberId}`, "PUT", { answer: "yes" }), (x) => (x && x.answer === "wait"
+            ? `The event is full, so ${r.name} is on the waiting list (number ${x.waitingPlace}). To take more players, raise the number of players on the event.`
+            : `${r.name} is now playing. Let them know.`));
         }
         if (a === "addguest") {
           const name = document.getElementById("guestName").value.trim(), idx = document.getElementById("guestIdx").value.trim();
           if (!name) return toast("Type the guest’s name first.", true);
-          return run(() => api(`/games/${g.id}/guests`, "POST", { name, handicapIndex: idx }), `${name} is added as a guest.`);
+          return run(() => api(`/games/${g.id}/guests`, "POST", { name, handicapIndex: idx }), (x) => `${name} is added as a guest.${movedText(x && x.movedToWaiting)}`);
         }
         return;
       }

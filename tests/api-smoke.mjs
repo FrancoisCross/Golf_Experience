@@ -664,23 +664,24 @@ await step("Someone waiting gets a free spot only when nobody is ahead of them",
   assert.equal(d.mine.waitingPlace, 1); assert.equal(d.spots.left, 0);
   expect(await mem.put(`/games/${capId}/booking`, { answer: "wait" }), 400);
 });
-await step("Organisers see the waiting list, and can move someone in over the number of players", async () => {
+await step("Organisers see the waiting list; their Yes for someone when the event is full is a place on it", async () => {
   let d = await capGame(org);
   assert.equal(d.totals.waiting, 1);
   const mike = d.bookings.find((b) => b.memberId === memId);
   assert.deepEqual([mike.answer, mike.waitingPlace, mike.cart, mike.owesCents], ["wait", 1, true, 0]);
-  expect(await org.put(`/games/${capId}/bookings/${memId}`, { answer: "yes" }), 200);
+  assert.deepEqual(expect(await org.put(`/games/${capId}/bookings/${memId}`, { answer: "yes" }), 200), { ok: true, answer: "wait", full: true, waitingPlace: 1 });
   d = await capGame(org);
-  assert.deepEqual(d.spots, { max: 2, taken: 3, left: 0 });
+  assert.deepEqual(d.spots, { max: 2, taken: 2, left: 0 });
   assert.equal(d.bookings.find((b) => b.memberId === memId).cart, true, "the cart is kept");
   expect(await org.put(`/games/${capId}/bookings/${adminId}`, { answer: "maybe" }), 400);
   expect(await org.put(`/games/${capId}/bookings/${adminId}`, { answer: "wait" }), 200);
-  assert.equal((await capGame(admin)).mine.waitingPlace, 1);
+  assert.equal((await capGame(admin)).mine.waitingPlace, 2);
 });
 await step("Saying No leaves the waiting list; without a number of players nobody waits", async () => {
   expect(await admin.put(`/games/${capId}/booking`, { answer: "no" }), 200);
-  assert.deepEqual((await capGame(admin)).waiting, []);
+  assert.deepEqual((await capGame(admin)).waiting, [{ name: "Mike", me: false }]);
   expect(await org.patch("/games/" + capId, { maxPlayers: "" }), 200);
+  assert.equal(expect(await org.put(`/games/${capId}/bookings/${memId}`, { answer: "yes" }), 200).answer, "yes", "moved in by an organiser");
   assert.equal(expect(await admin.put(`/games/${capId}/booking`, { answer: "yes" }), 200).answer, "yes");
   assert.equal((await capGame(admin)).spots.left, null);
 });
@@ -694,7 +695,7 @@ await step("Two members saying Yes at the same moment for the last spot: one get
     assert.deepEqual([d.spots.taken, d.totals.waiting], [2, 1], `round ${round}`);
     await Promise.all([org, mem].map((p) => p.put(`/games/${g.id}/booking`, { answer: "no" })));
   }
-  // An organiser can still put someone in over the number, and a member's spot is free again once they say No
+  // An organiser can put someone in, and a member's spot is free again once they say No
   expect(await org.put(`/games/${g.id}/bookings/${memId}`, { answer: "yes" }), 200);
   assert.equal(expect(await org.put(`/games/${g.id}/booking`, { answer: "yes" }), 200).answer, "wait");
   expect(await admin.put(`/games/${g.id}/booking`, { answer: "no" }), 200);
@@ -702,6 +703,26 @@ await step("Two members saying Yes at the same moment for the last spot: one get
   assert.equal(expect(await org.put(`/games/${g.id}/booking`, { answer: "yes" }), 200).answer, "yes", "first on the waiting list takes the free spot");
   assert.equal(expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes" }), 200).answer, "yes");
   assert.equal(expect(await mem.put(`/games/${g.id}/booking`, { answer: "yes" }), 200).answer, "wait");
+  expect(await delGame(g.id), 200);
+});
+await step("Over the number of players, those who said Yes last go first on the waiting list, and the draw leaves them out", async () => {
+  const g = expect(await org.post("/games", { name: "Too many", playDate: nzDate(12), format: "stableford", maxPlayers: 3 }), 200).game;
+  expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes" }), 200);
+  expect(await org.put(`/games/${g.id}/booking`, { answer: "yes" }), 200);
+  assert.equal(expect(await org.put(`/games/${g.id}/bookings/${memId}`, { answer: "yes" }), 200).answer, "yes");
+  // A guest takes a spot: the member who said Yes last (Mike) goes first on the waiting list
+  assert.deepEqual(expect(await org.post(`/games/${g.id}/guests`, { name: "Gita" }), 200).movedToWaiting, ["Mike"]);
+  let d = expect(await org.get("/games/" + g.id), 200);
+  assert.deepEqual([d.spots.taken, d.bookings.find((b) => b.memberId === memId).waitingPlace], [3, 1]);
+  // Fewer players: Olivia, who said Yes after Fran, goes in front of Mike
+  assert.deepEqual(expect(await org.patch("/games/" + g.id, { maxPlayers: 2 }), 200).movedToWaiting, ["Olivia"]);
+  d = expect(await org.get("/games/" + g.id), 200);
+  assert.deepEqual(d.waiting.map((w) => w.name), ["Olivia", "Mike"]);
+  assert.deepEqual(expect(await org.patch("/games/" + g.id, { notes: "Same number" }), 200).movedToWaiting, [], "unchanged moves nobody");
+  // The draw has only those playing: Fran and the guest
+  assert.equal(expect(await org.post(`/games/${g.id}/draw`, { perSide: 1 }), 200).players, 2);
+  d = expect(await org.get("/games/" + g.id), 200);
+  assert.deepEqual(d.bookings.filter((b) => b.team).map((b) => b.memberId), [adminId]);
   expect(await delGame(g.id), 200);
 });
 await step("An event can have a number of carts, two seats each: once the seats are taken, members can't ask for one, but organisers can give one", async () => {
@@ -754,7 +775,7 @@ await step("The random draw puts everyone playing into four-balls, cart players 
   expect(await org.put(`/games/${capId}/bookings/${adminId}`, { answer: "wait" }), 200);
   for (let i = 1; i <= 7; i++) expect(await org.post(`/games/${capId}/guests`, { name: "Guest " + i, cart: i <= 3 }), 200);
   for (let run = 0; run < 5; run++) {
-    assert.deepEqual(expect(await org.post(`/games/${capId}/draw`, { perSide: 2 }), 200), { ok: true, players: 10, matches: 3, knockout: { matches: 0, together: 0 } });
+    assert.deepEqual(expect(await org.post(`/games/${capId}/draw`, { perSide: 2 }), 200), { ok: true, players: 10, matches: 3, knockout: { matches: 0, together: 0 }, movedToWaiting: [] });
     checkDraw(await placesIn(capId), 2);
   }
   assert.equal((await capGame(org)).bookings.find((b) => b.memberId === adminId).team, "", "waiting players aren't drawn");
@@ -1772,6 +1793,10 @@ await step("Closing the round for everyone closes the rounds no phone closed, wi
   assert.deepEqual([card("Ten").strokes.filter((x) => x === 1).length, card("Plus").strokes.filter((x) => x === -1).length], [8, 5]);
   assert.deepEqual([card("Ten").holePoints.reduce((a, b) => a + b), card("None").holePoints[0], card("None").card[0]], [26, 0, "P"]);
   assert.deepEqual(c.course.par, par);
+  // Each player's Playing Handicap in the results, and how a card's was worked out: the index and the tee's ratings
+  assert.deepEqual(["Ten", "Plus", "None"].map((n) => d.results.find((r) => r.name === n).playingHcp), [8, -5, null]);
+  assert.deepEqual([card("Ten").index, card("Plus").index, card("None").index, card("Ten").courseHcp, card("Ten").adjust], ["10.0", "+2.0", null, 8, 0]);
+  assert.deepEqual([Number(card("Ten").tee.slope), Number(card("Ten").tee.cr), Number(card("Ten").tee.par)], [117, 69.2, 72]);
   // The singles, at full handicap off the lower: Ten (8) gets 13 from Plus (−5). Ten's bogeys halve the holes he gets a
   // stroke on and lose the 5 he doesn't (stroke index 14 to 18: holes 3, 6, 8, 11 and 18). Plus is 4 up after 11, still after
   // 15, with 3 to play: Plus wins 4&3.
@@ -1780,6 +1805,14 @@ await step("Closing the round for everyone closes the rounds no phone closed, wi
   assert.deepEqual([sg.names, sg.hcps, sg.result.winner, sg.result.short, sg.knockout], [["Ten", "Plus"], [13, 0], "B", "4&3", false]);
   assert.deepEqual(sg.holes.map((w, i) => (w === "B" ? i + 1 : null)).filter(Boolean), [3, 6, 8, 11, 18]);
   assert.deepEqual(c.knockout, []);
+  // Golf analysis: a member sees their own rounds (Olivia's 30 points), never someone else's; the admin chooses anyone
+  const an = expect(await org.get("/analysis"), 200);
+  assert.deepEqual([an.member.id, an.member.me, "members" in an], [orgId, true, false]);
+  const mine = an.rounds.find((x) => x.id === g.id);
+  assert.ok(mine && mine.points === 30 && mine.card, "Olivia's round, with her card, is in her analysis");
+  assert.equal(expect(await org.get("/analysis?member=" + memId), 200).member.id, orgId, "asking for someone else shows your own");
+  const ad = expect(await admin.get(`/analysis?member=${orgId}&year=all`), 200);
+  assert.ok(ad.members.length > 0 && ad.member.id === orgId && !ad.member.me && ad.year === "all" && ad.rounds.some((x) => x.id === g.id));
   expect(await delGame(g.id), 200);
 });
 
