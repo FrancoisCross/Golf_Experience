@@ -1847,6 +1847,9 @@ await step("Closing the round for everyone closes the rounds no phone closed, wi
   assert.deepEqual([an.member.id, an.member.me, "members" in an], [orgId, true, false]);
   const mine = an.rounds.find((x) => x.id === g.id);
   assert.ok(mine && mine.points === 30 && mine.card, "Olivia's round, with her card, is in her analysis");
+  // The phone app's My Golf: tour rounds counted, and their match play (the singles here are two guests', not hers)
+  assert.equal(an.stats.tourRounds, 0);
+  assert.deepEqual(an.matchPlay, { ko: { won: 0, lost: 0 }, singles: { won: 0, halved: 0, lost: 0 } });
   assert.equal(expect(await org.get("/analysis?member=" + memId), 200).member.id, orgId, "asking for someone else shows your own");
   const ad = expect(await admin.get(`/analysis?member=${orgId}&year=all`), 200);
   assert.ok(ad.members.length > 0 && ad.member.id === orgId && !ad.member.me && ad.year === "all" && ad.rounds.some((x) => x.id === g.id));
@@ -2070,6 +2073,22 @@ await step("Once the tour starts, members can't join here, but can still say the
   const over = expect(await org.post("/tours", tourBody({ name: "Over", startDate: nzDate(-5), endDate: nzDate(-2), courses: [], stays: [] })), 200).tour.id;
   expect(await mem.put(`/tours/${over}/me`, { answer: "no" }), 400);
   for (const x of [s, over]) expect(await org.del("/tours/" + x), 200);
+});
+await step("Before a tour's bookings open, members can't say Yes or Maybe; an organiser can still add them", async () => {
+  expect(await org.post("/tours", tourBody({ name: "Later", bookingsOpenOn: nzDate(41), courses: [], stays: [] })), 400); // after it starts
+  const d = expect(await org.post("/tours", tourBody({ name: "Later", bookingsOpenOn: nzDate(10), courses: [], stays: [], maxPlayers: "" })), 200);
+  const s = d.tour.id;
+  assert.deepEqual([d.tour.bookingsOpenOn, d.tour.bookingsOpen], [nzDate(10), false]);
+  assert.equal(expect(await mem.get("/tours"), 200).tours.find((t) => t.id === s).bookingsOpen, false);
+  expect(await mem.put(`/tours/${s}/me`, { answer: "yes" }), 400);
+  expect(await mem.put(`/tours/${s}/me`, { answer: "maybe" }), 400);
+  assert.equal(expect(await mem.put(`/tours/${s}/me`, { answer: "no" }), 200).answer, "no");
+  expect(await org.put(`/tours/${s}/players/${memId}`, { answer: "yes" }), 200);
+  assert.equal(expect(await mem.put(`/tours/${s}/me`, { lastTeam: "red" }), 200).mine.answer, "yes", "put in by an organiser, they keep it");
+  const open = expect(await org.put("/tours/" + s, tourBody({ name: "Later", bookingsOpenOn: nzDate(0), courses: [], stays: [], maxPlayers: "" })), 200).tour;
+  assert.deepEqual([open.bookingsOpenOn, open.bookingsOpen], [nzDate(0), true], "open from today");
+  assert.equal(expect(await org.put("/tours/" + s, tourBody({ name: "Later", courses: [], stays: [] })), 200).tour.bookingsOpenOn, null, "left out: open now");
+  expect(await org.del("/tours/" + s), 200);
 });
 await step("An organiser deletes the tour, with its players", async () => {
   expect(await mem.del("/tours/" + tripId), FORBIDDEN);

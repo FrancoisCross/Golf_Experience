@@ -2879,10 +2879,10 @@ route("PUT", "/match-points/:id", async ({ me, body }, year) => {
 const koRoundKey = (inRound, overall) => (inRound === 1 ? (overall ? "koOverall" : "koFinal") : inRound === 2 ? "koSemi" : inRound === 4 ? "koQuarter" : "koEarly");
 // The Match Play leaderboard for a year: every member with a knockout match played in that year's knockouts (byes
 // don't count) or a singles decided in an event whose round is closed for everyone
-route("GET", "/matchplay", async ({ me, url }) => {
-  need(me);
-  const today = nzToday();
-  const { year, from, to } = yearRange(url, today);
+// A year's match play, member by member (by id): knockout matches won and lost, singles won, halved and lost, and the
+// points they earn. Also used by Golf analysis (/analysis) for one member's record.
+async function matchPlayYear(year, meId) {
+  const from = `${year}-01-01`, to = `${year}-12-31`;
   const [{ pts, fromYear }, ko, games] = await Promise.all([
     matchPointsFor(year),
     db().sql`SELECT km.winner, d.overall, ea.member_id AS a_id, COALESCE(ma.name, ea.name) AS a_name, eb.member_id AS b_id, COALESCE(mb.name, eb.name) AS b_name,
@@ -2896,7 +2896,7 @@ route("GET", "/matchplay", async ({ me, url }) => {
   ]);
   const board = new Map();
   const of = (id, name) => {
-    if (!board.has(id)) board.set(id, { name, me: id === me.id, ko: { won: 0, lost: 0, points: 0 }, singles: { won: 0, halved: 0, lost: 0, points: 0 } });
+    if (!board.has(id)) board.set(id, { name, me: id === meId, ko: { won: 0, lost: 0, points: 0 }, singles: { won: 0, halved: 0, lost: 0, points: 0 } });
     return board.get(id);
   };
   for (const m of ko) {
@@ -2919,6 +2919,13 @@ route("GET", "/matchplay", async ({ me, url }) => {
       if (y) y.singles.lost++;
     }
   }
+  return { pts, fromYear, ko, singles, board };
+}
+route("GET", "/matchplay", async ({ me, url }) => {
+  need(me);
+  const today = nzToday();
+  const { year } = yearRange(url, today);
+  const { pts, fromYear, ko, singles, board } = await matchPlayYear(year, me.id);
   const list = placeByPoints([...board.values()].map((p) => ({ ...p, total: p.ko.points + p.singles.points })), (p) => p.total)
     .sort((a, b) => b.total - a.total || (b.ko.won + b.singles.won) - (a.ko.won + a.singles.won) || a.name.localeCompare(b.name))
     .map((p) => ({ ...p, total: p.total / 100, ko: { ...p.ko, points: p.ko.points / 100 }, singles: { ...p.singles, points: p.singles.points / 100 } }));
@@ -3499,6 +3506,9 @@ async function tourFields(b) {
   if (endDate < startDate) fail(400, "The tour ends before it starts. Check the dates.");
   if (addDays(startDate, TOUR_MAX_DAYS - 1) < endDate) fail(400, `A tour can be up to ${TOUR_MAX_DAYS} days long.`);
   const costCents = vMoney(b.cost), maxPlayers = vMaxPlayers(b.maxPlayers), notes = str(b.notes, 2000, "Notes");
+  // When members can start answering (migration 0046): empty for now; not after the tour starts
+  const bookingsOpenOn = b.bookingsOpenOn ? vDate(b.bookingsOpenOn, "the day bookings open") : null;
+  if (bookingsOpenOn && bookingsOpenOn > startDate) fail(400, "Bookings open after the tour starts. Choose a day on or before its first day.");
   const cl = b.courses ?? [], sl = b.stays ?? [];
   if (!Array.isArray(cl) || cl.length > TOUR_MAX_COURSES) fail(400, `A tour can have up to ${TOUR_MAX_COURSES} courses.`);
   if (!Array.isArray(sl) || sl.length > TOUR_MAX_STAYS) fail(400, `A tour can have up to ${TOUR_MAX_STAYS} places to stay.`);
@@ -3525,10 +3535,13 @@ async function tourFields(b) {
     if (checkIn && checkOut && checkOut < checkIn) fail(400, `${nm}’s check-out is before its check-in. Check the days.`);
     return { position: i + 1, name: nm, address: str(x.address, 200, `${nm}’s address`), maps_url: vMapsUrl(x.mapsUrl, `${nm}’s map link`), check_in: checkIn, check_out: checkOut };
   });
-  return { name, startDate, endDate, costCents, maxPlayers, notes, courses, stays };
+  return { name, startDate, endDate, costCents, maxPlayers, notes, bookingsOpenOn, courses, stays };
 }
-const TOUR_COLUMNS = `t.id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date, t.cost_cents, t.max_players, t.notes`;
-const tourOut = (t) => ({ id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date, costCents: t.cost_cents, maxPlayers: t.max_players, notes: t.notes });
+const TOUR_COLUMNS = `t.id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date, t.cost_cents, t.max_players, t.notes,
+  to_char(t.bookings_open_on, 'YYYY-MM-DD') AS bookings_open_on`;
+// bookingsOpenOn: the day members can start answering (null: open now); bookingsOpen: whether that day has come (NZ time)
+const tourOut = (t) => ({ id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date, costCents: t.cost_cents, maxPlayers: t.max_players, notes: t.notes,
+  bookingsOpenOn: t.bookings_open_on, bookingsOpen: !t.bookings_open_on || nzToday() >= t.bookings_open_on });
 async function tourById(id) {
   const rows = await db().sql`SELECT ${db().sql.raw(TOUR_COLUMNS)} FROM tours t WHERE t.id = ${id}`;
   return rows[0] || fail(404, "That tour doesn’t exist. It may have been deleted.");
@@ -3998,6 +4011,16 @@ route("GET", "/analysis", async ({ me, url }) => {
     b.holes++; b.strokes += v; b[d <= -2 ? "eagles" : d === -1 ? "birdies" : d === 0 ? "pars" : d === 1 ? "bogeys" : "doubles"]++;
   });
   const short = (r) => ({ id: r.id, name: r.name, course: r.course, playDate: r.playDate, gross: r.gross, toPar: r.toPar, points: r.points });
+  // Match play (the phone app's My Golf): their knockout matches with a result and singles decided in events, as the
+  // Match Play leaderboard counts them, for the year or every year with any
+  const mpYears = year !== null ? [year] : [...new Set([...years, ...(await db().sql`SELECT DISTINCT year FROM knockouts`).map((k) => k.year)])];
+  const matchPlay = { ko: { won: 0, lost: 0 }, singles: { won: 0, halved: 0, lost: 0 } };
+  for (const y of mpYears) {
+    const p = (await matchPlayYear(y, memberId)).board.get(memberId);
+    if (!p) continue;
+    matchPlay.ko.won += p.ko.won; matchPlay.ko.lost += p.ko.lost;
+    for (const k of ["won", "halved", "lost"]) matchPlay.singles[k] += p.singles[k];
+  }
   return json({
     today, year: year ?? "all", years,
     member: { id: m.id, name: m.name, handicapIndex: m.handicap_index || "", me: m.id === me.id },
@@ -4005,13 +4028,14 @@ route("GET", "/analysis", async ({ me, url }) => {
     upcoming,
     balances: { items: owing, totalCents: owing.reduce((a, x) => a + x.dueCents, 0) },
     stats: {
-      rounds: rounds.length, fullCards: full.length, wins: rounds.filter((r) => r.place === 1).length,
+      rounds: rounds.length, tourRounds: rounds.filter((r) => r.tour).length, fullCards: full.length, wins: rounds.filter((r) => r.place === 1).length,
       avgGross: avg(full, (r) => r.gross), avgToPar: avg(full.filter((r) => r.toPar !== null), (r) => r.toPar), avgPoints: avg(pts, (r) => r.points),
       lowest: full.slice().sort((a, b) => a.gross - b.gross || b.playDate.localeCompare(a.playDate)).slice(0, ANALYSIS_LOWEST).map(short),
       bestPoints: pts.slice().sort((a, b) => b.points - a.points || b.playDate.localeCompare(a.playDate)).slice(0, ANALYSIS_LOWEST).map(short),
-      byPar: byPar.filter((b) => b.holes).map(({ strokes, ...b }) => ({ ...b, average: Math.round((strokes / b.holes) * 100) / 100,
-        toPar: Math.round((strokes / b.holes - b.par) * 100) / 100 }))
+      byPar: byPar.filter((b) => b.holes).map((b) => ({ ...b, average: Math.round((b.strokes / b.holes) * 100) / 100,
+        toPar: Math.round((b.strokes / b.holes - b.par) * 100) / 100 }))
     },
+    matchPlay,
     rounds: rounds.map(({ nums, par, ...r }) => r)
   });
 });
@@ -4258,8 +4282,8 @@ const tourCoursesJson = (f) => JSON.stringify(f.courses), tourStaysJson = (f) =>
 route("POST", "/tours", async ({ me, body }) => {
   need(me, "organiser");
   const f = await tourFields(body);
-  const rows = await db().sql`WITH t AS (INSERT INTO tours (name, start_date, end_date, cost_cents, max_players, notes, created_by)
-      VALUES (${f.name}, ${f.startDate}, ${f.endDate}, ${f.costCents}, ${f.maxPlayers}, ${f.notes}, ${me.id}) RETURNING id),
+  const rows = await db().sql`WITH t AS (INSERT INTO tours (name, start_date, end_date, cost_cents, max_players, notes, bookings_open_on, created_by)
+      VALUES (${f.name}, ${f.startDate}, ${f.endDate}, ${f.costCents}, ${f.maxPlayers}, ${f.notes}, ${f.bookingsOpenOn}, ${me.id}) RETURNING id),
     c AS (INSERT INTO tour_courses (tour_id, position, course_id, course, play_date, tee_time, address, maps_url)
       SELECT t.id, x.position, x.course_id, x.course, x.play_date, x.tee_time, x.address, x.maps_url
       FROM t, jsonb_to_recordset(${tourCoursesJson(f)}::jsonb) AS x(position int, course_id int, course text, play_date date, tee_time text, address text, maps_url text) RETURNING 1),
@@ -4275,7 +4299,7 @@ route("PUT", "/tours/:id", async ({ me, body }, id) => {
   const f = await tourFields(body);
   // The old courses and places to stay go, and the ones sent come in (the statement's deletes don't see its inserts)
   await db().sql`WITH t AS (UPDATE tours SET name = ${f.name}, start_date = ${f.startDate}, end_date = ${f.endDate}, cost_cents = ${f.costCents},
-        max_players = ${f.maxPlayers}, notes = ${f.notes} WHERE id = ${t.id} RETURNING id),
+        max_players = ${f.maxPlayers}, notes = ${f.notes}, bookings_open_on = ${f.bookingsOpenOn} WHERE id = ${t.id} RETURNING id),
     dc AS (DELETE FROM tour_courses WHERE tour_id = ${t.id} RETURNING 1),
     ds AS (DELETE FROM tour_stays WHERE tour_id = ${t.id} RETURNING 1),
     c AS (INSERT INTO tour_courses (tour_id, position, course_id, course, play_date, tee_time, address, maps_url)
@@ -4307,6 +4331,11 @@ route("PUT", "/tours/:id/me", async ({ me, body }, id) => {
   const cur = (await db().sql`SELECT answer, last_team FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${me.id}`)[0];
   let answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Say whether you’re joining the tour first.")) : vTourAnswer(body.answer);
   const lastTeam = body.lastTeam === undefined ? (cur ? cur.last_team : "") : vTeam(body.lastTeam, "the team you played for last year");
+  // Before bookings open (migration 0046), Yes and Maybe wait for the day; someone an organiser already put in keeps their answer
+  if (t.bookings_open_on && today < t.bookings_open_on && (answer === "yes" || answer === "maybe") && !(cur && cur.answer === answer)) {
+    const day = new Date(t.bookings_open_on + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    fail(400, `Bookings for this tour open on ${day}. You can answer then.`);
+  }
   if (answer === "yes" && today >= t.start_date && !(cur && (cur.answer === "yes" || cur.answer === "wait")))
     fail(400, "The tour has started, so you can’t join it here. Ask an organiser.");
   if (body.answer === "maybe" && today >= t.start_date && !(cur && cur.answer === "maybe"))

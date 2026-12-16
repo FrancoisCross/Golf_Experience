@@ -2064,7 +2064,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const tourRow = (t) => `<tr data-href="#tour=${t.id}"><td class="d">${dblock(t.startDate)}</td>
       <td><a href="#tour=${t.id}">${esc(t.name)}</a><span class="tag tour">Golf tour</span><small>${esc(tourWhen(t))}</small></td>
       <td>${esc(plural(t.courseCount, "course"))}</td><td>${bookedCell(t.yesCount, t.maxPlayers)}</td><td class="n">${t.waitCount || "–"}</td><td class="n">${t.maybeCount || "–"}</td>
-      <td class="n">${t.costCents ? money(t.costCents) : "–"}</td><td>${t.startDate <= today ? '<span class="chip flag">On now</span>' : '<span class="chip ok">Open</span>'}</td><td class="go" aria-hidden="true">›</td></tr>`;
+      <td class="n">${t.costCents ? money(t.costCents) : "–"}</td><td>${t.startDate <= today ? '<span class="chip flag">On now</span>' : !t.bookingsOpen ? `<span class="chip">Opens ${esc(dayMonth(t.bookingsOpenOn))}</span>` : '<span class="chip ok">Open</span>'}</td><td class="go" aria-hidden="true">›</td></tr>`;
     const playedRow = (g) => `<tr data-href="#game=${g.id}"><td class="d">${dblock(g.playDate)}</td><td><a href="#game=${g.id}">${esc(gameTitle(g))}</a>${kindTag(g)}</td>
       <td>${esc(g.course)}</td><td class="n">${players(g)}</td><td>Close the round on its page</td><td class="go" aria-hidden="true">›</td></tr>`;
     const real = up.filter((g) => g.status !== "cancelled"), next = real[0], nextTour = tup[0];
@@ -3884,6 +3884,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     if (a === "wait") return '<span class="pill ask">Waiting list</span>';
     if (a === "maybe") return '<span class="pill ask">Maybe</span>';
     if (a === "no") return '<span class="pill">Not joining</span>';
+    if (!t.bookingsOpen) return `<span class="pill">Bookings open ${esc(dayMonth(t.bookingsOpenOn))}</span>`;
     return t.startDate > today ? '<span class="pill ask">Not answered</span>' : "";
   }
   const dirLink = (url) => (url ? `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Directions</a>` : "");
@@ -3904,6 +3905,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   function tourAnswerHtml(d) {
     const t = d.tour, mine = d.mine, a = mine ? mine.answer : null, sp = d.spots;
     if (d.today > t.endDate) return mine ? `<section class="panel"><h3>Your answer</h3><p>${a === "yes" ? "You joined this tour." : a === "wait" ? "You were on the waiting list." : "You didn’t join this tour."}</p></section>` : "";
+    // Before bookings open (the tour's bookingsOpenOn), members can't answer yet; the app's tourAnswer() is the same
+    if (!t.bookingsOpen && !a) return `<section class="panel"><h3>Are you joining?</h3><p class="tour-wait"><b>Bookings open ${esc(longDate(t.bookingsOpenOn))}.</b></p>
+      <p class="hint">You can say whether you’re joining from then.</p></section>`;
     const started = d.today >= t.startDate;
     const toWait = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
     const yesBtn = a === "wait" ? '<button type="button" class="waiting" aria-pressed="true" disabled>On the waiting list</button>'
@@ -4129,7 +4133,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const [d, members] = await Promise.all([api("GET", "/tours/" + id), org ? api("GET", "/members").then((r) => r.members) : []]);
     const t = d.tour;
     tourPick = 0;
-    const facts = [["Dates", tourWhen(t)], t.costCents ? ["Cost", money(t.costCents)] : null, ["Players", tourCount(d.players.length, t.maxPlayers) + (d.waiting.length ? `, ${d.waiting.length} waiting` : "")]].filter(Boolean);
+    const facts = [["Dates", tourWhen(t)], !t.bookingsOpen ? ["Bookings open", longDate(t.bookingsOpenOn)] : null, t.costCents ? ["Cost", money(t.costCents)] : null, ["Players", tourCount(d.players.length, t.maxPlayers) + (d.waiting.length ? `, ${d.waiting.length} waiting` : "")]].filter(Boolean);
     const courses = d.courses.length ? `<ul class="mlist tlist">${d.courses.map((c) => `<li><div><b>${esc(c.course)}</b>
         <small>${esc(longDate(c.playDate))}${c.teeTime ? ", first tee " + esc(fmtTime(c.teeTime)) : ""}</small>${c.address ? `<small>${esc(c.address)}</small>` : ""}</div>${dirLink(c.directions)}</li>`).join("")}</ul>`
       : '<p class="empty">No courses added yet.</p>';
@@ -4896,7 +4900,7 @@ ended: "Resigned" }
   async function showTourForm(id) {
     if (!isOrg()) return go("tours");
     const [d, { courses: list }] = await Promise.all([
-      id ? api("GET", "/tours/" + id) : { tour: { name: "AGA Golf Tour", startDate: "", endDate: "", costCents: 0, maxPlayers: null, notes: "" }, courses: [], stays: [] },
+      id ? api("GET", "/tours/" + id) : { tour: { name: "AGA Golf Tour", startDate: "", endDate: "", costCents: 0, maxPlayers: null, notes: "", bookingsOpenOn: null }, courses: [], stays: [] },
       api("GET", "/courses")]);
     const t = d.tour;
     const courseOpts = (v) => list.map((c) => `<option value="${c.id}"${String(v) === String(c.id) ? " selected" : ""}>${esc(c.name)}</option>`).join("") +
@@ -4918,6 +4922,7 @@ ended: "Resigned" }
       <form class="form" id="f">
         ${input("Name", "name", t.name, 'required maxlength="80" autocomplete="off"')}
         <div class="row2">${input("From", "startDate", t.startDate, 'type="date" required')}${input("To", "endDate", t.endDate, 'type="date" required')}</div>
+        ${input("Bookings open", "bookingsOpenOn", t.bookingsOpenOn || "", 'type="date"', "Optional: the day members can start saying whether they’re joining. Until then the tour shows among the events with this day. Leave it empty to open bookings now.")}
         <div class="row2">${input("Cost (NZ$)", "cost", centsText(t.costCents), 'inputmode="decimal" placeholder="0"', "What the tour costs each player. Leave empty if it isn’t set yet.")}
           ${input("Number of players", "maxPlayers", t.maxPlayers === null ? "" : String(t.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
             "Optional. Once this many are joining, anyone else who says Yes goes on a waiting list.")}</div>
@@ -4955,9 +4960,9 @@ ended: "Resigned" }
       if (m) form.querySelector(`[data-crow="${m[1]}"] [data-cname]`).hidden = !!e.target.value;
     });
     wire("f", async (v) => {
-      const body = { name: v.name, startDate: v.startDate, endDate: v.endDate, cost: v.cost, maxPlayers: v.maxPlayers, notes: v.notes, courses: readCourses(), stays: readStays() };
+      const body = { name: v.name, startDate: v.startDate, endDate: v.endDate, bookingsOpenOn: v.bookingsOpenOn, cost: v.cost, maxPlayers: v.maxPlayers, notes: v.notes, courses: readCourses(), stays: readStays() };
       const r = id ? await api("PUT", "/tours/" + id, body) : await api("POST", "/tours", body);
-      flash(id ? "Tour saved." : "Tour created. Members can now say whether they’re joining.");
+      flash(id ? "Tour saved." : r.tour.bookingsOpen ? "Tour created. Members can now say whether they’re joining." : `Tour created. Members can say whether they’re joining from ${longDate(r.tour.bookingsOpenOn)}.`);
       go("tour=" + r.tour.id);
     });
   }
