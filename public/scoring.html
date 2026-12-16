@@ -3516,9 +3516,24 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         var one = rosterFromLineup(["Ann", "Bob", "Cat"].map(function (n, i) { return { key: "m" + i, name: n, tee: "59", team: "", matchNo: 0 }; }), "singles");
         check("In singles, the app makes matches of one a side", one.roster.map(function (p) { return p.name + " " + p.team + p.match; }), ["Ann A1", "Bob B1", "Cat A2"]);
         // Start round on a game already on this phone: the same line-up isn't loaded again, a changed one is
-        check("Start round: the same line-up, in any order, counts as unchanged", sameRoster(auto.roster, auto.roster.slice().reverse()), true);
+        var byTeam = function (t) { return auto.roster.filter(function (p) { return p.team === t; }); };
+        check("Start round: the same line-up, listed team by team in another order, counts as unchanged", sameRoster(auto.roster, byTeam("B").concat(byTeam("A"))), true);
         check("Start round: a player moved to another match counts as a change",
           sameRoster(auto.roster, auto.roster.map(function (p) { var q = {}; for (var k in p) q[k] = p[k]; if (p.name === "Eve") q.match = 1; return q; })), false);
+        // The organiser's order in a team (December 2026): Ann then Cat in Blue's match 1; Cat then Ann is a change
+        var swapped = auto.roster.slice(), ai = swapped.findIndex(function (p) { return p.name === "Ann"; }), ci = swapped.findIndex(function (p) { return p.name === "Cat"; });
+        swapped[ai] = auto.roster[ci]; swapped[ci] = auto.roster[ai];
+        check("Start round: two players swapped within their team counts as a change", sameRoster(auto.roster, swapped), false);
+        // The line-up comes in the organiser's order, not by name: Cat first in Blue plays Dan, first in Red, in singles
+        var ord = rosterFromLineup([
+          { key: "m3", name: "Cat", tee: "59", team: "blue", matchNo: 1 }, { key: "m1", name: "Ann", tee: "59", team: "blue", matchNo: 1 },
+          { key: "m4", name: "Dan", tee: "59", team: "red", matchNo: 1 }, { key: "m2", name: "Bob", tee: "59", team: "red", matchNo: 1 }
+        ], "stableford");
+        check("Each team keeps the organiser’s order", ord.roster.map(function (p) { return p.name; }), ["Cat", "Ann", "Dan", "Bob"]);
+        var keep = state.roster;
+        state.roster = ord.roster;
+        check("…so in singles match play the first in Blue plays the first in Red", singlesPairs(1), [["m3", "m4"], ["m1", "m2"]]);
+        state.roster = keep;
       });
 
       group("Next hole only once every player has a score", function () {
@@ -4010,8 +4025,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function clubError(html) { var e = new Error(html); e.club = true; return e; }
   // Is the club's line-up the same as the players on this phone? Then there's nothing to load again.
   function sameRoster(a, b) {
-    var key = function (p) { return [p.id, p.name, p.index, p.tee, p.team, p.match, p.adj || 0, p.ko || "", p.cart ? 1 : 0].join("|"); };
-    return a.length === b.length && a.map(key).sort().join("\n") === b.map(key).sort().join("\n");
+    // Each player's place in their team counts too: the organiser's order says who plays whom in singles match play
+    var keys = function (list) {
+      return list.map(function (p) {
+        var at = list.filter(function (q) { return q.team === p.team && q.match === p.match; }).indexOf(p);
+        return [p.id, p.name, p.index, p.tee, p.team, p.match, at, p.adj || 0, p.ko || "", p.cart ? 1 : 0].join("|");
+      }).sort().join("\n");
+    };
+    return a.length === b.length && keys(a) === keys(b);
   }
 
   // Loads a club game's players, then opens the Scores screen (goTo "scores", from Start round) or the Players screen

@@ -520,10 +520,23 @@ const dollars = (cents) => "NZ$" + (cents % 100 ? (cents / 100).toFixed(2) : Str
 // ("ok"), so the page can explain a sign-in the browser didn't keep
 route("GET", "/status", async ({ req, me }) => {
   // banner: the phone app's banner picture the admin chose ({ id, pos }), or null for the app's own
+  // appPay (signed in): which payment places the phone app shows (migration 0045, Admin › Phone app)
   const rows = await db().sql`SELECT (SELECT COUNT(*)::int FROM members) AS n,
-    (SELECT json_build_object('id', id, 'pos', pos) FROM app_banners WHERE in_use) AS banner`;
+    (SELECT json_build_object('id', id, 'pos', pos) FROM app_banners WHERE in_use) AS banner,
+    (SELECT json_build_object('fees', pay_fees, 'games', pay_games, 'tours', pay_tours) FROM app_settings WHERE id = 1) AS pay`;
   const session = me ? "ok" : readCookie(req, COOKIE) ? "unknown" : "none";
-  return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled(), session, banner: rows[0].banner || null });
+  return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled(), session, banner: rows[0].banner || null,
+    ...(me ? { appPay: rows[0].pay || { fees: true, games: true, tours: true } } : {}) });
+});
+// Which payment places the phone app shows members (December 2026, the owner asked; the admin only, Admin › Phone app):
+// { fees, games, tours }, each true or false; one left out stays as it is. The website and organisers' screens are unchanged.
+route("PUT", "/app-settings", async ({ me, body }) => {
+  need(me, "admin");
+  const cur = (await db().sql`SELECT pay_fees, pay_games, pay_tours FROM app_settings WHERE id = 1`)[0];
+  const on = (v, was, what) => (v === undefined ? was : typeof v === "boolean" ? v : fail(400, `Choose whether the phone app shows ${what}.`));
+  const fees = on(body.fees, cur.pay_fees, "the fees"), games = on(body.games, cur.pay_games, "event payments"), tours = on(body.tours, cur.pay_tours, "tour payments");
+  await db().sql`UPDATE app_settings SET pay_fees = ${fees}, pay_games = ${games}, pay_tours = ${tours}, updated_by = ${me.id}, updated_at = NOW() WHERE id = 1`;
+  return json({ appPay: { fees, games, tours } });
 });
 
 /* ---------- The phone app's banner picture (December 2026, the owner asked) ----------
@@ -1189,6 +1202,25 @@ async function eventTee(body, courseId, cur) {
 }
 // What a player owes: the game price, plus the cart price with a cart
 const owesFor = (g, cart) => g.price_game_cents + (cart ? g.price_cart_cents : 0);
+// A player's place in their group (migration 0044): 1, 2, 3 … within their match and team; null when not in a group
+const groupPosOf = (r) => (r.team && r.match_no ? r.group_pos ?? null : null);
+// Players of a game in their groups' order: by match, Blue then Red, then their place in the group; players not in a group
+// keep the order they came in (members by name, then guests by name)
+function inGroupOrder(list) {
+  const at = new Map(list.map((p, i) => [p, i]));
+  const k = (p) => (p.team && p.matchNo ? [p.matchNo, p.team === "blue" ? 0 : 1, p.groupPos ?? 1e6] : [1e6, 0, 0]);
+  return list.slice().sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || at.get(a) - at.get(b); });
+}
+// The next place at the end of a group's team
+const nextGroupPos = async (gameId, team, matchNo) => (await db().sql`SELECT COALESCE(MAX(p), 0) + 1 AS n FROM (
+    SELECT group_pos AS p FROM bookings WHERE game_id = ${gameId} AND answer = 'yes' AND team = ${team} AND match_no = ${matchNo}
+    UNION ALL SELECT group_pos FROM guests WHERE game_id = ${gameId} AND team = ${team} AND match_no = ${matchNo}) t`)[0].n;
+// A player's place after a change of team or match: kept while they stay where they are, else the end of their new team
+async function placePos(gameId, cur, place) {
+  if (!place.team) return null;
+  const same = cur && cur.team === place.team && cur.match_no === place.matchNo && cur.group_pos;
+  return same ? cur.group_pos : await nextGroupPos(gameId, place.team, place.matchNo);
+}
 const guestsOf = (gameId) => db().sql`SELECT * FROM guests WHERE game_id = ${gameId} ORDER BY LOWER(name), id`;
 async function guestById(gameId, guestId) {
   const rows = await db().sql`SELECT * FROM guests WHERE id = ${guestId} AND game_id = ${gameId}`;
@@ -1197,7 +1229,7 @@ async function guestById(gameId, guestId) {
 function guestOut(x, g) {
   return {
     id: x.id, name: x.name, handicapIndex: x.handicap_index, tee: x.tee, cart: x.cart, paid: x.paid,
-    team: x.team, matchNo: x.match_no, owesCents: owesFor(g, x.cart), points: x.points,
+    team: x.team, matchNo: x.match_no, groupPos: groupPosOf(x), owesCents: owesFor(g, x.cart), points: x.points,
     roundClosed: !!x.round_closed_at, sentPoints: x.card_points ?? null
   };
 }
@@ -1348,7 +1380,7 @@ route("POST", "/games", async ({ me, body }) => {
 route("GET", "/games/:id", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
-  const rows = await db().sql`SELECT m.id, m.name, m.status, m.handicap_index, b.answer, b.cart, b.paid, b.team, b.match_no, b.tee, b.points, b.waiting_since,
+  const rows = await db().sql`SELECT m.id, m.name, m.status, m.handicap_index, b.answer, b.cart, b.paid, b.team, b.match_no, b.group_pos, b.tee, b.points, b.waiting_since,
       b.round_closed_at, b.card_points, b.place_override, b.hole_points, b.play_index
     FROM members m LEFT JOIN bookings b ON b.member_id = m.id AND b.game_id = ${g.id}
     ORDER BY LOWER(m.name), m.id`;
@@ -1380,10 +1412,11 @@ route("GET", "/games/:id", async ({ me }, id) => {
     payTo: bank,
     carts: cartsOf(g, yes.filter((r) => r.cart).length + guests.filter((x) => x.cart).length),
     waiting: waiting.map((r) => ({ name: r.name, me: r.id === me.id })),
-    going: [
-      ...yes.map((r) => ({ key: "m" + r.id, name: r.name, cart: r.cart, guest: false, team: r.team, matchNo: r.match_no, knockout: rival(r), me: r.id === me.id })),
-      ...guests.map((x) => ({ key: "g" + x.id, name: x.name, cart: x.cart, guest: true, team: x.team, matchNo: x.match_no, knockout: "", me: false }))
-    ],
+    // Everyone playing, in their groups' order (the order the organiser put them in)
+    going: inGroupOrder([
+      ...yes.map((r) => ({ key: "m" + r.id, name: r.name, cart: r.cart, guest: false, team: r.team, matchNo: r.match_no, groupPos: groupPosOf(r), knockout: rival(r), me: r.id === me.id })),
+      ...guests.map((x) => ({ key: "g" + x.id, name: x.name, cart: x.cart, guest: true, team: x.team, matchNo: x.match_no, groupPos: groupPosOf(x), knockout: "", me: false }))
+    ]),
     // The results, entered after the round is closed: members in the position an organiser gave them (else by their
     // final Stableford points and a countback), then guests with their points
     // and, when the event has divisions, each member's division and their place in it
@@ -1435,7 +1468,7 @@ route("GET", "/games/:id", async ({ me }, id) => {
     out.bookings = rows.map((r) => ({
       memberId: r.id, name: r.name, memberStatus: r.status, answer: r.answer || null, cart: !!r.cart, paid: isPaid(r.paid, acct(r)), paidTick: !!r.paid, owesCents: owes(r),
       paidCents: acct(r).paidCents, checkingCents: acct(r).checkingCents,
-      team: r.team || "", matchNo: r.match_no || 0, tee: r.tee || "", handicapIndex: r.handicap_index,
+      team: r.team || "", matchNo: r.match_no || 0, groupPos: groupPosOf(r), tee: r.tee || "", handicapIndex: r.handicap_index,
       points: r.points, waitingPlace: waitPlace(r), knockout: r.answer === "yes" ? rival(r) : "",
       roundClosed: !!r.round_closed_at, sentPoints: r.card_points ?? null, position: r.place_override ?? null,
       // The countback on the card the phone sent (last 9, 6, 3 and 1), for positions from the points on the results form
@@ -1463,7 +1496,7 @@ route("GET", "/games/:id", async ({ me }, id) => {
 route("GET", "/games/:id/lineup", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
-  const rows = await db().sql`SELECT m.id, m.name, m.handicap_index, b.team, b.match_no, b.tee, b.cart, b.round_closed_at
+  const rows = await db().sql`SELECT m.id, m.name, m.handicap_index, b.team, b.match_no, b.group_pos, b.tee, b.cart, b.round_closed_at
     FROM bookings b JOIN members m ON m.id = b.member_id
     WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`;
   if (me.role === "member" && !rows.some((r) => r.id === me.id)) fail(403, "The line-up is for the players in this game. Say you’re playing first.");
@@ -1485,12 +1518,13 @@ route("GET", "/games/:id/lineup", async ({ me }, id) => {
     challenges: await challengesOf(g, me),
     // Who is asking: in the scoring app organisers change everything, and members enter scores in their own group
     you: { key: "m" + me.id, role: me.role },
-    players: [
-      ...rows.map((r) => ({ key: "m" + r.id, name: r.name, handicapIndex: r.handicap_index, tee: teeOf(r.tee, g.tee), team: r.team, matchNo: r.match_no, guest: false, cart: !!r.cart,
+    // In their groups' order: in each match Blue's first player plays Red's first in singles match play
+    players: inGroupOrder([
+      ...rows.map((r) => ({ key: "m" + r.id, name: r.name, handicapIndex: r.handicap_index, tee: teeOf(r.tee, g.tee), team: r.team, matchNo: r.match_no, groupPos: groupPosOf(r), guest: false, cart: !!r.cart,
         me: r.id === me.id, closed: !!r.round_closed_at, adjust: adjust.get(r.id) || 0, knockout: rivals.has(r.id) ? "m" + rivals.get(r.id) : "" })),
-      ...guests.map((x) => ({ key: "g" + x.id, name: x.name, handicapIndex: x.handicap_index, tee: teeOf(x.tee, g.tee), team: x.team, matchNo: x.match_no, guest: true, cart: !!x.cart, me: false,
+      ...guests.map((x) => ({ key: "g" + x.id, name: x.name, handicapIndex: x.handicap_index, tee: teeOf(x.tee, g.tee), team: x.team, matchNo: x.match_no, groupPos: groupPosOf(x), guest: true, cart: !!x.cart, me: false,
         closed: !!x.round_closed_at, adjust: 0, knockout: "" }))
-    ]
+    ])
   });
 });
 
@@ -1632,10 +1666,11 @@ route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
     place = { team: "", matchNo: 0 };
   }
   const since = answer === "wait" ? new Date().toISOString() : null;
-  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, tee, waiting_since, yes_since, updated_by)
-    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${tee}, ${since}, ${yes ? new Date().toISOString() : null}, ${me.id})
+  const pos = await placePos(g.id, cur && cur.answer === "yes" ? cur : null, place); // a new team or group puts them at its end
+  await db().sql`INSERT INTO bookings (game_id, member_id, answer, cart, paid, team, match_no, group_pos, tee, waiting_since, yes_since, updated_by)
+    VALUES (${g.id}, ${m.id}, ${answer}, ${cart}, ${paid}, ${place.team}, ${place.matchNo}, ${pos}, ${tee}, ${since}, ${yes ? new Date().toISOString() : null}, ${me.id})
     ON CONFLICT (game_id, member_id) DO UPDATE SET answer = EXCLUDED.answer, cart = EXCLUDED.cart, paid = EXCLUDED.paid,
-      team = EXCLUDED.team, match_no = EXCLUDED.match_no, tee = EXCLUDED.tee,
+      team = EXCLUDED.team, match_no = EXCLUDED.match_no, group_pos = EXCLUDED.group_pos, tee = EXCLUDED.tee,
       spot = CASE WHEN EXCLUDED.answer = 'yes' AND bookings.answer = 'yes' THEN bookings.spot ELSE NULL END,
       waiting_since = CASE WHEN EXCLUDED.answer = 'wait' THEN COALESCE(bookings.waiting_since, EXCLUDED.waiting_since) ELSE NULL END,
       ${yesSince()}, updated_by = EXCLUDED.updated_by, updated_at = NOW()`;
@@ -1789,12 +1824,12 @@ route("POST", "/games/:id/draw", async ({ me, body }, id) => {
   const groups = drawGroups(players, perSide, rivals);
   if (groups.length > MAX_MATCHES) fail(400, `${players.length} players need ${groups.length} groups, and the scoring app has up to ${MAX_MATCHES} matches. Put some players in matches yourself instead.`);
   const places = [];
-  groups.forEach((grp, i) => { for (const t of ["blue", "red"]) for (const p of grp[t]) places.push({ kind: p.kind, id: p.id, team: t, match_no: i + 1 }); });
+  groups.forEach((grp, i) => { for (const t of ["blue", "red"]) grp[t].forEach((p, k) => places.push({ kind: p.kind, id: p.id, team: t, match_no: i + 1, pos: k + 1 })); });
   // One statement, so the draw is saved for everyone or for nobody
-  await db().sql`WITH v AS (SELECT * FROM json_to_recordset(${JSON.stringify(places)}::json) AS v(kind TEXT, id INT, team TEXT, match_no INT)),
-    ub AS (UPDATE bookings b SET team = v.team, match_no = v.match_no, updated_by = ${me.id}, updated_at = NOW()
+  await db().sql`WITH v AS (SELECT * FROM json_to_recordset(${JSON.stringify(places)}::json) AS v(kind TEXT, id INT, team TEXT, match_no INT, pos INT)),
+    ub AS (UPDATE bookings b SET team = v.team, match_no = v.match_no, group_pos = v.pos, updated_by = ${me.id}, updated_at = NOW()
       FROM v WHERE v.kind = 'm' AND b.game_id = ${g.id} AND b.member_id = v.id AND b.answer = 'yes' RETURNING 1),
-    ug AS (UPDATE guests x SET team = v.team, match_no = v.match_no FROM v WHERE v.kind = 'g' AND x.game_id = ${g.id} AND x.id = v.id RETURNING 1)
+    ug AS (UPDATE guests x SET team = v.team, match_no = v.match_no, group_pos = v.pos FROM v WHERE v.kind = 'g' AND x.game_id = ${g.id} AND x.id = v.id RETURNING 1)
     SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ug) AS n`;
   // How many knockout matches are in the same group, one player on each team
   const together = groups.reduce((n, grp) => n + grp.blue.filter((p) => p.kind === "m" && grp.red.some((q) => q.kind === "m" && rivals.get(p.id) === q.id)).length, 0);
@@ -1813,6 +1848,36 @@ route("POST", "/games/:id/swap-matches", async ({ me, body }, id) => {
       WHERE game_id = ${g.id} AND answer = 'yes' AND team <> '' AND match_no IN (${a}::int, ${b}::int) RETURNING 1),
     ug AS (UPDATE guests SET match_no = CASE WHEN match_no = ${a}::int THEN ${b}::int ELSE ${a}::int END
       WHERE game_id = ${g.id} AND team <> '' AND match_no IN (${a}::int, ${b}::int) RETURNING 1)
+    SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ug) AS n`;
+  return json({ ok: true });
+});
+
+// Two players swap places (December 2026): each takes the other's team, group and place in it, so organisers can change
+// the order within a team too (in singles match play, Blue's first player plays Red's first). { a, b }: "m12" or "g3",
+// players in the game; either may be out of a group. One statement.
+route("POST", "/games/:id/swap-players", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const g = await gameById(+id);
+  notClosed(g);
+  const keys = [body.a, body.b].map((k) => String(k || ""));
+  if (keys.some((k) => !/^[mg]\d{1,9}$/.test(k))) fail(400, "Choose two players.");
+  if (keys[0] === keys[1]) fail(400, "Choose two different players.");
+  const ps = await Promise.all(keys.map(async (k) => {
+    const n = +k.slice(1);
+    const r = k[0] === "m" ? (await db().sql`SELECT team, match_no, group_pos FROM bookings WHERE game_id = ${g.id} AND member_id = ${n} AND answer = 'yes'`)[0]
+      : (await db().sql`SELECT team, match_no, group_pos FROM guests WHERE game_id = ${g.id} AND id = ${n}`)[0];
+    if (!r) fail(404, "That player isn’t playing in this game. Reload the page.");
+    return { kind: k[0], id: n, team: r.team, match_no: r.team ? r.match_no : 0, pos: r.team ? r.group_pos : null };
+  }));
+  const [a, b] = ps;
+  if (a.team === b.team && a.match_no === b.match_no && !a.team) return json({ ok: true });
+  // b's place for a, a's place for b (a place without a number goes at the end of the team)
+  const places = [{ ...a, team: b.team, match_no: b.match_no, pos: b.pos }, { ...b, team: a.team, match_no: a.match_no, pos: a.pos }];
+  for (const p of places) if (p.team && !p.pos) p.pos = await nextGroupPos(g.id, p.team, p.match_no);
+  await db().sql`WITH v AS (SELECT * FROM json_to_recordset(${JSON.stringify(places)}::json) AS v(kind TEXT, id INT, team TEXT, match_no INT, pos INT)),
+    ub AS (UPDATE bookings b SET team = v.team, match_no = v.match_no, group_pos = v.pos, updated_by = ${me.id}, updated_at = NOW()
+      FROM v WHERE v.kind = 'm' AND b.game_id = ${g.id} AND b.member_id = v.id AND b.answer = 'yes' RETURNING 1),
+    ug AS (UPDATE guests x SET team = v.team, match_no = v.match_no, group_pos = v.pos FROM v WHERE v.kind = 'g' AND x.game_id = ${g.id} AND x.id = v.id RETURNING 1)
     SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ug) AS n`;
   return json({ ok: true });
 });
@@ -1844,8 +1909,9 @@ route("PATCH", "/games/:id/guests/:id", async ({ me, body }, id, guestId) => {
   const cart = body.cart === undefined ? x.cart : body.cart === true;
   const paid = body.paid === undefined ? x.paid : body.paid === true;
   const place = body.team === undefined ? { team: x.team, matchNo: x.match_no } : vPlace(body.team, body.matchNo);
+  const pos = await placePos(g.id, x, place); // a new team or group puts them at its end
   const rows = await db().sql`UPDATE guests SET name = ${name}, handicap_index = ${index}, tee = ${tee}, cart = ${cart}, paid = ${paid},
-    team = ${place.team}, match_no = ${place.matchNo} WHERE id = ${x.id} RETURNING *`;
+    team = ${place.team}, match_no = ${place.matchNo}, group_pos = ${pos} WHERE id = ${x.id} RETURNING *`;
   return json({ guest: guestOut(rows[0], g) });
 });
 
@@ -2209,13 +2275,13 @@ const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
 async function roundCards(g) {
   const ps = await playingSetup(g), course = ps.course, shared = ps.shared, allow = ps.allow;
   const par = course ? course.par.map(Number) : null, si = course ? course.si.map(Number) : null, siOk = !!si && siValid(si);
-  const yes = await db().sql`SELECT m.id, m.name, m.handicap_index, b.play_index, b.team, b.match_no, b.tee, b.card, b.hole_points
+  const yes = await db().sql`SELECT m.id, m.name, m.handicap_index, b.play_index, b.team, b.match_no, b.group_pos, b.tee, b.card, b.hole_points
     FROM bookings b JOIN members m ON m.id = b.member_id WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`;
   const guests = await guestsOf(g.id), scores = await scoresOf(g.id);
-  const people = [
-    ...yes.map((r) => ({ key: "m" + r.id, id: r.id, member: true, name: r.name, index: r.play_index ?? r.handicap_index, team: r.team, matchNo: r.match_no, tee: r.tee, card: r.card, hp: r.hole_points })),
-    ...guests.map((x) => ({ key: "g" + x.id, id: x.id, member: false, name: x.name, index: x.handicap_index, team: x.team, matchNo: x.match_no, tee: x.tee, card: x.card, hp: x.hole_points }))
-  ];
+  const people = inGroupOrder([
+    ...yes.map((r) => ({ key: "m" + r.id, id: r.id, member: true, name: r.name, index: r.play_index ?? r.handicap_index, team: r.team, matchNo: r.match_no, groupPos: groupPosOf(r), tee: r.tee, card: r.card, hp: r.hole_points })),
+    ...guests.map((x) => ({ key: "g" + x.id, id: x.id, member: false, name: x.name, index: x.handicap_index, team: x.team, matchNo: x.match_no, groupPos: groupPosOf(x), tee: x.tee, card: x.card, hp: x.hole_points }))
+  ]);
   const players = [];
   for (const p of people) {
     const side = p.team === "blue" ? "A" : p.team === "red" ? "B" : "";
@@ -2813,10 +2879,10 @@ route("PUT", "/match-points/:id", async ({ me, body }, year) => {
 const koRoundKey = (inRound, overall) => (inRound === 1 ? (overall ? "koOverall" : "koFinal") : inRound === 2 ? "koSemi" : inRound === 4 ? "koQuarter" : "koEarly");
 // The Match Play leaderboard for a year: every member with a knockout match played in that year's knockouts (byes
 // don't count) or a singles decided in an event whose round is closed for everyone
-route("GET", "/matchplay", async ({ me, url }) => {
-  need(me);
-  const today = nzToday();
-  const { year, from, to } = yearRange(url, today);
+// A year's match play, member by member (by id): knockout matches won and lost, singles won, halved and lost, and the
+// points they earn. Also used by Golf analysis (/analysis) for one member's record.
+async function matchPlayYear(year, meId) {
+  const from = `${year}-01-01`, to = `${year}-12-31`;
   const [{ pts, fromYear }, ko, games] = await Promise.all([
     matchPointsFor(year),
     db().sql`SELECT km.winner, d.overall, ea.member_id AS a_id, COALESCE(ma.name, ea.name) AS a_name, eb.member_id AS b_id, COALESCE(mb.name, eb.name) AS b_name,
@@ -2830,7 +2896,7 @@ route("GET", "/matchplay", async ({ me, url }) => {
   ]);
   const board = new Map();
   const of = (id, name) => {
-    if (!board.has(id)) board.set(id, { name, me: id === me.id, ko: { won: 0, lost: 0, points: 0 }, singles: { won: 0, halved: 0, lost: 0, points: 0 } });
+    if (!board.has(id)) board.set(id, { name, me: id === meId, ko: { won: 0, lost: 0, points: 0 }, singles: { won: 0, halved: 0, lost: 0, points: 0 } });
     return board.get(id);
   };
   for (const m of ko) {
@@ -2853,6 +2919,13 @@ route("GET", "/matchplay", async ({ me, url }) => {
       if (y) y.singles.lost++;
     }
   }
+  return { pts, fromYear, ko, singles, board };
+}
+route("GET", "/matchplay", async ({ me, url }) => {
+  need(me);
+  const today = nzToday();
+  const { year } = yearRange(url, today);
+  const { pts, fromYear, ko, singles, board } = await matchPlayYear(year, me.id);
   const list = placeByPoints([...board.values()].map((p) => ({ ...p, total: p.ko.points + p.singles.points })), (p) => p.total)
     .sort((a, b) => b.total - a.total || (b.ko.won + b.singles.won) - (a.ko.won + a.singles.won) || a.name.localeCompare(b.name))
     .map((p) => ({ ...p, total: p.total / 100, ko: { ...p.ko, points: p.ko.points / 100 }, singles: { ...p.singles, points: p.singles.points / 100 } }));
@@ -3433,6 +3506,9 @@ async function tourFields(b) {
   if (endDate < startDate) fail(400, "The tour ends before it starts. Check the dates.");
   if (addDays(startDate, TOUR_MAX_DAYS - 1) < endDate) fail(400, `A tour can be up to ${TOUR_MAX_DAYS} days long.`);
   const costCents = vMoney(b.cost), maxPlayers = vMaxPlayers(b.maxPlayers), notes = str(b.notes, 2000, "Notes");
+  // When members can start answering (migration 0046): empty for now; not after the tour starts
+  const bookingsOpenOn = b.bookingsOpenOn ? vDate(b.bookingsOpenOn, "the day bookings open") : null;
+  if (bookingsOpenOn && bookingsOpenOn > startDate) fail(400, "Bookings open after the tour starts. Choose a day on or before its first day.");
   const cl = b.courses ?? [], sl = b.stays ?? [];
   if (!Array.isArray(cl) || cl.length > TOUR_MAX_COURSES) fail(400, `A tour can have up to ${TOUR_MAX_COURSES} courses.`);
   if (!Array.isArray(sl) || sl.length > TOUR_MAX_STAYS) fail(400, `A tour can have up to ${TOUR_MAX_STAYS} places to stay.`);
@@ -3459,10 +3535,13 @@ async function tourFields(b) {
     if (checkIn && checkOut && checkOut < checkIn) fail(400, `${nm}’s check-out is before its check-in. Check the days.`);
     return { position: i + 1, name: nm, address: str(x.address, 200, `${nm}’s address`), maps_url: vMapsUrl(x.mapsUrl, `${nm}’s map link`), check_in: checkIn, check_out: checkOut };
   });
-  return { name, startDate, endDate, costCents, maxPlayers, notes, courses, stays };
+  return { name, startDate, endDate, costCents, maxPlayers, notes, bookingsOpenOn, courses, stays };
 }
-const TOUR_COLUMNS = `t.id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date, t.cost_cents, t.max_players, t.notes`;
-const tourOut = (t) => ({ id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date, costCents: t.cost_cents, maxPlayers: t.max_players, notes: t.notes });
+const TOUR_COLUMNS = `t.id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date, t.cost_cents, t.max_players, t.notes,
+  to_char(t.bookings_open_on, 'YYYY-MM-DD') AS bookings_open_on`;
+// bookingsOpenOn: the day members can start answering (null: open now); bookingsOpen: whether that day has come (NZ time)
+const tourOut = (t) => ({ id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date, costCents: t.cost_cents, maxPlayers: t.max_players, notes: t.notes,
+  bookingsOpenOn: t.bookings_open_on, bookingsOpen: !t.bookings_open_on || nzToday() >= t.bookings_open_on });
 async function tourById(id) {
   const rows = await db().sql`SELECT ${db().sql.raw(TOUR_COLUMNS)} FROM tours t WHERE t.id = ${id}`;
   return rows[0] || fail(404, "That tour doesn’t exist. It may have been deleted.");
@@ -3932,6 +4011,16 @@ route("GET", "/analysis", async ({ me, url }) => {
     b.holes++; b.strokes += v; b[d <= -2 ? "eagles" : d === -1 ? "birdies" : d === 0 ? "pars" : d === 1 ? "bogeys" : "doubles"]++;
   });
   const short = (r) => ({ id: r.id, name: r.name, course: r.course, playDate: r.playDate, gross: r.gross, toPar: r.toPar, points: r.points });
+  // Match play (the phone app's My Golf): their knockout matches with a result and singles decided in events, as the
+  // Match Play leaderboard counts them, for the year or every year with any
+  const mpYears = year !== null ? [year] : [...new Set([...years, ...(await db().sql`SELECT DISTINCT year FROM knockouts`).map((k) => k.year)])];
+  const matchPlay = { ko: { won: 0, lost: 0 }, singles: { won: 0, halved: 0, lost: 0 } };
+  for (const y of mpYears) {
+    const p = (await matchPlayYear(y, memberId)).board.get(memberId);
+    if (!p) continue;
+    matchPlay.ko.won += p.ko.won; matchPlay.ko.lost += p.ko.lost;
+    for (const k of ["won", "halved", "lost"]) matchPlay.singles[k] += p.singles[k];
+  }
   return json({
     today, year: year ?? "all", years,
     member: { id: m.id, name: m.name, handicapIndex: m.handicap_index || "", me: m.id === me.id },
@@ -3939,13 +4028,14 @@ route("GET", "/analysis", async ({ me, url }) => {
     upcoming,
     balances: { items: owing, totalCents: owing.reduce((a, x) => a + x.dueCents, 0) },
     stats: {
-      rounds: rounds.length, fullCards: full.length, wins: rounds.filter((r) => r.place === 1).length,
+      rounds: rounds.length, tourRounds: rounds.filter((r) => r.tour).length, fullCards: full.length, wins: rounds.filter((r) => r.place === 1).length,
       avgGross: avg(full, (r) => r.gross), avgToPar: avg(full.filter((r) => r.toPar !== null), (r) => r.toPar), avgPoints: avg(pts, (r) => r.points),
       lowest: full.slice().sort((a, b) => a.gross - b.gross || b.playDate.localeCompare(a.playDate)).slice(0, ANALYSIS_LOWEST).map(short),
       bestPoints: pts.slice().sort((a, b) => b.points - a.points || b.playDate.localeCompare(a.playDate)).slice(0, ANALYSIS_LOWEST).map(short),
-      byPar: byPar.filter((b) => b.holes).map(({ strokes, ...b }) => ({ ...b, average: Math.round((strokes / b.holes) * 100) / 100,
-        toPar: Math.round((strokes / b.holes - b.par) * 100) / 100 }))
+      byPar: byPar.filter((b) => b.holes).map((b) => ({ ...b, average: Math.round((b.strokes / b.holes) * 100) / 100,
+        toPar: Math.round((b.strokes / b.holes - b.par) * 100) / 100 }))
     },
+    matchPlay,
     rounds: rounds.map(({ nums, par, ...r }) => r)
   });
 });
@@ -4192,8 +4282,8 @@ const tourCoursesJson = (f) => JSON.stringify(f.courses), tourStaysJson = (f) =>
 route("POST", "/tours", async ({ me, body }) => {
   need(me, "organiser");
   const f = await tourFields(body);
-  const rows = await db().sql`WITH t AS (INSERT INTO tours (name, start_date, end_date, cost_cents, max_players, notes, created_by)
-      VALUES (${f.name}, ${f.startDate}, ${f.endDate}, ${f.costCents}, ${f.maxPlayers}, ${f.notes}, ${me.id}) RETURNING id),
+  const rows = await db().sql`WITH t AS (INSERT INTO tours (name, start_date, end_date, cost_cents, max_players, notes, bookings_open_on, created_by)
+      VALUES (${f.name}, ${f.startDate}, ${f.endDate}, ${f.costCents}, ${f.maxPlayers}, ${f.notes}, ${f.bookingsOpenOn}, ${me.id}) RETURNING id),
     c AS (INSERT INTO tour_courses (tour_id, position, course_id, course, play_date, tee_time, address, maps_url)
       SELECT t.id, x.position, x.course_id, x.course, x.play_date, x.tee_time, x.address, x.maps_url
       FROM t, jsonb_to_recordset(${tourCoursesJson(f)}::jsonb) AS x(position int, course_id int, course text, play_date date, tee_time text, address text, maps_url text) RETURNING 1),
@@ -4209,7 +4299,7 @@ route("PUT", "/tours/:id", async ({ me, body }, id) => {
   const f = await tourFields(body);
   // The old courses and places to stay go, and the ones sent come in (the statement's deletes don't see its inserts)
   await db().sql`WITH t AS (UPDATE tours SET name = ${f.name}, start_date = ${f.startDate}, end_date = ${f.endDate}, cost_cents = ${f.costCents},
-        max_players = ${f.maxPlayers}, notes = ${f.notes} WHERE id = ${t.id} RETURNING id),
+        max_players = ${f.maxPlayers}, notes = ${f.notes}, bookings_open_on = ${f.bookingsOpenOn} WHERE id = ${t.id} RETURNING id),
     dc AS (DELETE FROM tour_courses WHERE tour_id = ${t.id} RETURNING 1),
     ds AS (DELETE FROM tour_stays WHERE tour_id = ${t.id} RETURNING 1),
     c AS (INSERT INTO tour_courses (tour_id, position, course_id, course, play_date, tee_time, address, maps_url)
@@ -4241,6 +4331,11 @@ route("PUT", "/tours/:id/me", async ({ me, body }, id) => {
   const cur = (await db().sql`SELECT answer, last_team FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${me.id}`)[0];
   let answer = body.answer === undefined ? (cur ? cur.answer : fail(400, "Say whether you’re joining the tour first.")) : vTourAnswer(body.answer);
   const lastTeam = body.lastTeam === undefined ? (cur ? cur.last_team : "") : vTeam(body.lastTeam, "the team you played for last year");
+  // Before bookings open (migration 0046), Yes and Maybe wait for the day; someone an organiser already put in keeps their answer
+  if (t.bookings_open_on && today < t.bookings_open_on && (answer === "yes" || answer === "maybe") && !(cur && cur.answer === answer)) {
+    const day = new Date(t.bookings_open_on + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    fail(400, `Bookings for this tour open on ${day}. You can answer then.`);
+  }
   if (answer === "yes" && today >= t.start_date && !(cur && (cur.answer === "yes" || cur.answer === "wait")))
     fail(400, "The tour has started, so you can’t join it here. Ask an organiser.");
   if (body.answer === "maybe" && today >= t.start_date && !(cur && cur.answer === "maybe"))

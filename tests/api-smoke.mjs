@@ -336,7 +336,7 @@ await step("A member books with a cart and owes the game plus the cart", async (
   expect(await mem.put(`/games/${gameId}/booking`, { answer: "yes", cart: true }), 200);
   const d = expect(await mem.get("/games/" + gameId), 200);
   assert.deepEqual(d.mine, { answer: "yes", cart: true, paid: false, owesCents: 5550, team: "", matchNo: 0, waitingPlace: null, roundClosed: false, sentPoints: null });
-  assert.deepEqual(d.going, [{ key: "m" + memId, name: "Mike", cart: true, guest: false, team: "", matchNo: 0, knockout: "", me: true }]);
+  assert.deepEqual(d.going, [{ key: "m" + memId, name: "Mike", cart: true, guest: false, team: "", matchNo: 0, groupPos: null, knockout: "", me: true }]);
   assert.equal(d.bookings, undefined, "members shouldn't see the booking table");
 });
 await step("Saying No drops the cart", async () => {
@@ -382,7 +382,7 @@ await step("The organiser places players in matches and teams, and members see w
   expect(await org.patch(`/games/${gameId}/guests/${guestId}`, { team: "red", matchNo: 1 }), 200);
   const d = expect(await mem.get("/games/" + gameId), 200);
   assert.equal(d.mine.team, "blue"); assert.equal(d.mine.matchNo, 1); assert.equal(d.mine.paid, true, "placing someone kept paid");
-  assert.deepEqual(d.going.find((p) => p.guest), { key: "g" + guestId, name: "Gus Guest", cart: true, guest: true, team: "red", matchNo: 1, knockout: "", me: false });
+  assert.deepEqual(d.going.find((p) => p.guest), { key: "g" + guestId, name: "Gus Guest", cart: true, guest: true, team: "red", matchNo: 1, groupPos: 1, knockout: "", me: false });
   assert.ok(!JSON.stringify(d.going).includes("0.4"), "members' game page shouldn't show handicaps");
 });
 await step("A place must be Blue or Red in a match from 1 to 8", async () => {
@@ -400,10 +400,10 @@ await step("A playing member gets the line-up with handicaps and tees, for the s
   const d = expect(await mem.get(`/games/${gameId}/lineup`), 200);
   assert.equal(d.game.format, "two_stc"); assert.equal(d.players.length, 3);
   assert.equal(d.course.name, "Wainui", "a new game is at Wainui, with its card"); assert.equal(d.course.si.length, 18);
-  assert.deepEqual(d.players.find((p) => p.name === "Mike"), { key: "m" + memId, name: "Mike", handicapIndex: "18.2", tee: "59", team: "blue", matchNo: 1, guest: false, cart: true, me: true, closed: false, adjust: 0, knockout: "" });
+  assert.deepEqual(d.players.find((p) => p.name === "Mike"), { key: "m" + memId, name: "Mike", handicapIndex: "18.2", tee: "59", team: "blue", matchNo: 1, groupPos: 1, guest: false, cart: true, me: true, closed: false, adjust: 0, knockout: "" });
   assert.deepEqual(d.you, { key: "m" + memId, role: "member" }, "the scoring app knows who's asking");
   assert.equal(d.players.find((p) => p.name === "Fran").tee, "55", "the tee chosen for this game wins over the usual tee");
-  assert.deepEqual(d.players.find((p) => p.guest), { key: "g" + guestId, name: "Gus Guest", handicapIndex: "+0.4", tee: "65", team: "red", matchNo: 1, guest: true, cart: true, me: false, closed: false, adjust: 0, knockout: "" });
+  assert.deepEqual(d.players.find((p) => p.guest), { key: "g" + guestId, name: "Gus Guest", handicapIndex: "+0.4", tee: "65", team: "red", matchNo: 1, groupPos: 1, guest: true, cart: true, me: false, closed: false, adjust: 0, knockout: "" });
   expect(await stranger.get(`/games/${gameId}/lineup`), 401);
 });
 await step("Saying No takes a member out of the line-up and its handicaps; a cart change keeps their place", async () => {
@@ -790,6 +790,36 @@ await step("The draw needs an organiser, 1 to 4 a side, 2 players, and no more t
   const lone = expect(await org.post("/games", { playDate: nzDate(13), format: "singles" }), 200).game.id;
   expect(await org.post(`/games/${lone}/draw`, { perSide: 1 }), 400);
   expect(await delGame(lone), 200);
+});
+await step("Each team keeps the organiser's order: the draw's, a swap within a team, a new player at the end", async () => {
+  const lineup = async () => expect(await org.get(`/games/${capId}/lineup`), 200).players;
+  const team = (list, m, t) => list.filter((p) => p.matchNo === m && p.team === t).map((p) => p.key);
+  let ps = await lineup();
+  // A team with two players from the draw: they come numbered 1 and 2, in the line-up and on the event page
+  const [m, t] = [1, 2, 3].flatMap((n) => [[n, "blue"], [n, "red"]]).find(([n, c]) => team(ps, n, c).length >= 2);
+  const [first, second] = team(ps, m, t);
+  assert.deepEqual(ps.filter((p) => p.matchNo === m && p.team === t).map((p) => p.groupPos), [1, 2]);
+  const going = async () => team(expect(await org.get("/games/" + capId), 200).going, m, t);
+  assert.deepEqual(await going(), [first, second]);
+  // Swapping the two changes the order, everywhere
+  expect(await org.post(`/games/${capId}/swap-players`, { a: first, b: second }), 200);
+  ps = await lineup();
+  assert.deepEqual(team(ps, m, t), [second, first]);
+  assert.deepEqual(await going(), [second, first]);
+  // A guest not in a group, put in that team, goes at its end
+  const out = ps.find((p) => p.guest && !p.team);
+  expect(await org.patch(`/games/${capId}/guests/${out.key.slice(1)}`, { team: t, matchNo: m }), 200);
+  assert.deepEqual(team(await lineup(), m, t), [second, first, out.key]);
+  // A player not in a group swapped with one in it takes their place in the order, and the other comes out
+  const out2 = (await lineup()).find((p) => p.guest && !p.team && p.key !== out.key);
+  expect(await org.post(`/games/${capId}/swap-players`, { a: out2.key, b: second }), 200);
+  ps = await lineup();
+  assert.deepEqual(team(ps, m, t), [out2.key, first, out.key]);
+  assert.equal(ps.find((p) => p.key === second).team, "");
+  // Only organisers; two different players in the game
+  expect(await mem.post(`/games/${capId}/swap-players`, { a: first, b: out.key }), FORBIDDEN);
+  for (const bad of [{ a: first, b: first }, { a: first }, { a: "x1", b: first }]) expect(await org.post(`/games/${capId}/swap-players`, bad), 400);
+  expect(await org.post(`/games/${capId}/swap-players`, { a: first, b: "g999999" }), NOT_FOUND);
 });
 await step("Swapping two matches changes the tee-off order", async () => {
   const before = await placesIn(capId), inMatch = (list, m) => list.filter((p) => p.matchNo === m).map((p) => p.name + p.team).sort();
@@ -1817,6 +1847,9 @@ await step("Closing the round for everyone closes the rounds no phone closed, wi
   assert.deepEqual([an.member.id, an.member.me, "members" in an], [orgId, true, false]);
   const mine = an.rounds.find((x) => x.id === g.id);
   assert.ok(mine && mine.points === 30 && mine.card, "Olivia's round, with her card, is in her analysis");
+  // The phone app's My Golf: tour rounds counted, and their match play (the singles here are two guests', not hers)
+  assert.equal(an.stats.tourRounds, 0);
+  assert.deepEqual(an.matchPlay, { ko: { won: 0, lost: 0 }, singles: { won: 0, halved: 0, lost: 0 } });
   assert.equal(expect(await org.get("/analysis?member=" + memId), 200).member.id, orgId, "asking for someone else shows your own");
   const ad = expect(await admin.get(`/analysis?member=${orgId}&year=all`), 200);
   assert.ok(ad.members.length > 0 && ad.member.id === orgId && !ad.member.me && ad.year === "all" && ad.rounds.some((x) => x.id === g.id));
@@ -2040,6 +2073,22 @@ await step("Once the tour starts, members can't join here, but can still say the
   const over = expect(await org.post("/tours", tourBody({ name: "Over", startDate: nzDate(-5), endDate: nzDate(-2), courses: [], stays: [] })), 200).tour.id;
   expect(await mem.put(`/tours/${over}/me`, { answer: "no" }), 400);
   for (const x of [s, over]) expect(await org.del("/tours/" + x), 200);
+});
+await step("Before a tour's bookings open, members can't say Yes or Maybe; an organiser can still add them", async () => {
+  expect(await org.post("/tours", tourBody({ name: "Later", bookingsOpenOn: nzDate(41), courses: [], stays: [] })), 400); // after it starts
+  const d = expect(await org.post("/tours", tourBody({ name: "Later", bookingsOpenOn: nzDate(10), courses: [], stays: [], maxPlayers: "" })), 200);
+  const s = d.tour.id;
+  assert.deepEqual([d.tour.bookingsOpenOn, d.tour.bookingsOpen], [nzDate(10), false]);
+  assert.equal(expect(await mem.get("/tours"), 200).tours.find((t) => t.id === s).bookingsOpen, false);
+  expect(await mem.put(`/tours/${s}/me`, { answer: "yes" }), 400);
+  expect(await mem.put(`/tours/${s}/me`, { answer: "maybe" }), 400);
+  assert.equal(expect(await mem.put(`/tours/${s}/me`, { answer: "no" }), 200).answer, "no");
+  expect(await org.put(`/tours/${s}/players/${memId}`, { answer: "yes" }), 200);
+  assert.equal(expect(await mem.put(`/tours/${s}/me`, { lastTeam: "red" }), 200).mine.answer, "yes", "put in by an organiser, they keep it");
+  const open = expect(await org.put("/tours/" + s, tourBody({ name: "Later", bookingsOpenOn: nzDate(0), courses: [], stays: [], maxPlayers: "" })), 200).tour;
+  assert.deepEqual([open.bookingsOpenOn, open.bookingsOpen], [nzDate(0), true], "open from today");
+  assert.equal(expect(await org.put("/tours/" + s, tourBody({ name: "Later", courses: [], stays: [] })), 200).tour.bookingsOpenOn, null, "left out: open now");
+  expect(await org.del("/tours/" + s), 200);
 });
 await step("An organiser deletes the tour, with its players", async () => {
   expect(await mem.del("/tours/" + tripId), FORBIDDEN);
@@ -2320,6 +2369,17 @@ await step("The phone app's banner: the admin uploads pictures and chooses the o
   expect(await admin.del(`/banners/${two.id}`), NOT_FOUND);
   assert.equal(expect(await stranger.get("/status"), 200).banner, null, "deleting the one in use brings back the app's own");
   expect(await admin.del(`/banners/${one.id}`), 200);
+});
+await step("The phone app's payment places: all shown to start with, and only the admin changes them", async () => {
+  const all = { fees: true, games: true, tours: true };
+  assert.deepEqual(expect(await org.get("/status"), 200).appPay, all);
+  assert.equal(expect(await stranger.get("/status"), 200).appPay, undefined, "signed out: not sent");
+  expect(await org.put("/app-settings", { games: false }), FORBIDDEN);
+  expect(await admin.put("/app-settings", { games: "no" }), 400);
+  assert.deepEqual(expect(await admin.put("/app-settings", { games: false }), 200).appPay, { ...all, games: false });
+  assert.deepEqual(expect(await admin.put("/app-settings", { fees: false, tours: false }), 200).appPay, { fees: false, games: false, tours: false }, "one left out stays");
+  assert.deepEqual(expect(await org.get("/status"), 200).appPay, { fees: false, games: false, tours: false });
+  assert.deepEqual(expect(await admin.put("/app-settings", all), 200).appPay, all);
 });
 await step("Vendors: the admin keeps the club's vendors, and Money out offers them without needing one", async () => {
   const v = { name: "Wainui Golf Club", address: "1 Wainui Road", location: "Silverdale", contactName: "Jane Pro", contactNumber: "09 555 0101", gstNumber: "123456789" };

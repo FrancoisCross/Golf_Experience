@@ -1018,6 +1018,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     <a class="sl" href="#adminmp" data-side="adminmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 19L19 5M5 5l4 4M15 15l4 4"/></svg>Match play points</a>
     <a class="sl" href="#passwords" data-side="passwords"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Passwords</a>
     <a class="sl" href="#banner" data-side="banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>App banner</a>
+    <a class="sl" href="#adminapp" data-side="adminapp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/></svg>Phone app</a>
   </nav>
   <nav class="side-group" aria-label="You"><span>You</span>
     <a class="sl" href="#analysis" data-side="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Golf analysis</a>
@@ -1220,7 +1221,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     courses: "courses", course: "courses", newcourse: "courses", editcourse: "courses", members: "members", member: "members", handicaps: "handicaps",
     memberships: "memberships", finance: "finance", finout: "finout", finoutrep: "finout", finevents: "finevents", finevent: "finevents",
     fintours: "fintours", fintour: "fintours", finbank: "finbank", finfees: "finfees", finhcp: "finhcp", admin: "admin", vendors: "vendors",
-    adminpoints: "adminpoints", challenges: "challenges", adminmp: "adminmp", passwords: "passwords", banner: "banner", me: "me", analysis: "analysis" };
+    adminpoints: "adminpoints", challenges: "challenges", adminmp: "adminmp", passwords: "passwords", banner: "banner", adminapp: "adminapp", me: "me", analysis: "analysis" };
   function markSide(tab) {
     const key = location.hash.slice(1).split("=")[0];
     let k = SIDE_OF[key] ?? tab ?? "";
@@ -1460,6 +1461,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if (h === "vendors") return await showVendors();
       if (h === "passwords") return await showPasswords();
       if (h === "banner") return await showAdmin();
+      if (h === "adminapp") return await showAdminApp();
       if ((m = h.match(/^finfees(?:=(\d{4}))?$/))) return await showFinFees(m[1] ? +m[1] : null);
       if ((m = h.match(/^finhcp(?:=(\d{4}))?$/))) return await showFinFees(m[1] ? +m[1] : null, "handicap");
       if (h === "members") return await showMembers();
@@ -2062,7 +2064,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const tourRow = (t) => `<tr data-href="#tour=${t.id}"><td class="d">${dblock(t.startDate)}</td>
       <td><a href="#tour=${t.id}">${esc(t.name)}</a><span class="tag tour">Golf tour</span><small>${esc(tourWhen(t))}</small></td>
       <td>${esc(plural(t.courseCount, "course"))}</td><td>${bookedCell(t.yesCount, t.maxPlayers)}</td><td class="n">${t.waitCount || "–"}</td><td class="n">${t.maybeCount || "–"}</td>
-      <td class="n">${t.costCents ? money(t.costCents) : "–"}</td><td>${t.startDate <= today ? '<span class="chip flag">On now</span>' : '<span class="chip ok">Open</span>'}</td><td class="go" aria-hidden="true">›</td></tr>`;
+      <td class="n">${t.costCents ? money(t.costCents) : "–"}</td><td>${t.startDate <= today ? '<span class="chip flag">On now</span>' : !t.bookingsOpen ? `<span class="chip">Opens ${esc(dayMonth(t.bookingsOpenOn))}</span>` : '<span class="chip ok">Open</span>'}</td><td class="go" aria-hidden="true">›</td></tr>`;
     const playedRow = (g) => `<tr data-href="#game=${g.id}"><td class="d">${dblock(g.playDate)}</td><td><a href="#game=${g.id}">${esc(gameTitle(g))}</a>${kindTag(g)}</td>
       <td>${esc(g.course)}</td><td class="n">${players(g)}</td><td>Close the round on its page</td><td class="go" aria-hidden="true">›</td></tr>`;
     const real = up.filter((g) => g.status !== "cancelled"), next = real[0], nextTour = tup[0];
@@ -2816,7 +2818,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   function matchesOf(players) {
     const by = {};
     players.filter(isPlaced).forEach((p) => { (by[p.matchNo] = by[p.matchNo] || { m: p.matchNo, blue: [], red: [] })[p.team].push(p); });
-    return Object.values(by).sort((a, b) => a.m - b.m);
+    // Each team in the order the organiser put its players in (groupPos, migration 0044), not by name
+    const pos = (p) => (p.groupPos === null || p.groupPos === undefined ? 1e6 : p.groupPos);
+    const inOrder = (list) => list.slice().sort((a, b) => pos(a) - pos(b));
+    return Object.values(by).sort((a, b) => a.m - b.m).map((mt) => ({ m: mt.m, blue: inOrder(mt.blue), red: inOrder(mt.red) }));
   }
   // Every match needs the same number on both teams, as many as the game format needs. Returns "" when it's fine.
   function sideProblem(mt, format) {
@@ -3014,10 +3019,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
 
   // Everyone playing in a game, for organisers: members who said Yes, then guests. key is "m12" for member 12, "g3" for guest 3.
   const playingIn = (d) => [
-    ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, tee: r.tee,
+    ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, groupPos: r.groupPos, tee: r.tee,
       handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, countback: r.countback,
       knockout: r.knockout })),
-    ...d.guests.map((x) => ({ key: "g" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, tee: x.tee,
+    ...d.guests.map((x) => ({ key: "g" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, groupPos: x.groupPos, tee: x.tee,
       handicapIndex: x.handicapIndex, cart: x.cart, points: x.points, closed: x.roundClosed, sent: x.sentPoints, position: null }))
   ];
 
@@ -3063,7 +3068,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const carts = players.filter((p) => p.cart).length;
     let html = `<section class="panel" id="lineup"><h3>Line-up (${players.length} playing${carts ? `, ${plural(carts, "cart")}` : ""})</h3>
       <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. Matches tee off in order, Match 1 first: use ↑ and ↓ to change the order.
-        ${canDrag && players.length ? "You can also drag a player onto a team, or onto another player to swap them. " : ""}Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
+        ${canDrag && players.length ? "You can also drag a player onto a team (they go at its end), or onto another player to swap them, in the same team too to change the order. " : ""}Each team keeps the order you put it in: in singles match play, Blue’s first player plays Red’s first. Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
     if (players.length >= 2) html += `<div class="actions"><button type="button" class="btn btn-primary" data-act="draw">Random draw</button></div>
       <p class="hint">Puts everyone playing into ${GROUP_WORD[drawSide(g.format)]}, at random.${g.knockoutId ? " Knockout opponents who are both playing go first, in the same group, one on each team." : ""}
         Players who asked for a cart are paired up as partners. You can move anyone afterwards.</p>`;
@@ -3640,9 +3645,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       const from = placeOf(key);
       const same = (a, b) => a.team === b.team && a.matchNo === b.matchNo;
       if (t.dataset.key) {
-        const other = t.dataset.key, to = placeOf(other);
-        if (other === key || same(from, to)) return;
-        return act(async () => { await putPlace(key, to); await putPlace(other, from); }, `${nameOf(key)} and ${nameOf(other)} have swapped places.`);
+        // Onto another player: they swap places, in the same team too (that changes the order)
+        const other = t.dataset.key;
+        if (other === key) return;
+        return act(() => api("POST", `/games/${id}/swap-players`, { a: key, b: other }), `${nameOf(key)} and ${nameOf(other)} have swapped places.`);
       }
       const [m, team] = t.dataset.drop ? t.dataset.drop.split("-") : ["0", ""];
       const to = { team, matchNo: +m };
@@ -3878,6 +3884,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     if (a === "wait") return '<span class="pill ask">Waiting list</span>';
     if (a === "maybe") return '<span class="pill ask">Maybe</span>';
     if (a === "no") return '<span class="pill">Not joining</span>';
+    if (!t.bookingsOpen) return `<span class="pill">Bookings open ${esc(dayMonth(t.bookingsOpenOn))}</span>`;
     return t.startDate > today ? '<span class="pill ask">Not answered</span>' : "";
   }
   const dirLink = (url) => (url ? `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Directions</a>` : "");
@@ -3898,6 +3905,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   function tourAnswerHtml(d) {
     const t = d.tour, mine = d.mine, a = mine ? mine.answer : null, sp = d.spots;
     if (d.today > t.endDate) return mine ? `<section class="panel"><h3>Your answer</h3><p>${a === "yes" ? "You joined this tour." : a === "wait" ? "You were on the waiting list." : "You didn’t join this tour."}</p></section>` : "";
+    // Before bookings open (the tour's bookingsOpenOn), members can't answer yet; the app's tourAnswer() is the same
+    if (!t.bookingsOpen && !a) return `<section class="panel"><h3>Are you joining?</h3><p class="tour-wait"><b>Bookings open ${esc(longDate(t.bookingsOpenOn))}.</b></p>
+      <p class="hint">You can say whether you’re joining from then.</p></section>`;
     const started = d.today >= t.startDate;
     const toWait = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
     const yesBtn = a === "wait" ? '<button type="button" class="waiting" aria-pressed="true" disabled>On the waiting list</button>'
@@ -4123,7 +4133,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const [d, members] = await Promise.all([api("GET", "/tours/" + id), org ? api("GET", "/members").then((r) => r.members) : []]);
     const t = d.tour;
     tourPick = 0;
-    const facts = [["Dates", tourWhen(t)], t.costCents ? ["Cost", money(t.costCents)] : null, ["Players", tourCount(d.players.length, t.maxPlayers) + (d.waiting.length ? `, ${d.waiting.length} waiting` : "")]].filter(Boolean);
+    const facts = [["Dates", tourWhen(t)], !t.bookingsOpen ? ["Bookings open", longDate(t.bookingsOpenOn)] : null, t.costCents ? ["Cost", money(t.costCents)] : null, ["Players", tourCount(d.players.length, t.maxPlayers) + (d.waiting.length ? `, ${d.waiting.length} waiting` : "")]].filter(Boolean);
     const courses = d.courses.length ? `<ul class="mlist tlist">${d.courses.map((c) => `<li><div><b>${esc(c.course)}</b>
         <small>${esc(longDate(c.playDate))}${c.teeTime ? ", first tee " + esc(fmtTime(c.teeTime)) : ""}</small>${c.address ? `<small>${esc(c.address)}</small>` : ""}</div>${dirLink(c.directions)}</li>`).join("")}</ul>`
       : '<p class="empty">No courses added yet.</p>';
@@ -4635,8 +4645,8 @@ ended: "Resigned" }
   }
 
   /* ---------- Admin (the admin only, from the Admin button in the header) ----------
-     Tabs: Fees (#admin=YYYY), Points table (#adminpoints=YYYY), Challenges (#challenges), Match play (#adminmp=YYYY), Vendors (#vendors), Passwords (#passwords) and App banner (#banner). */
-  const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["adminpoints", "Points table", "points"], ["challenges", "Challenges", "challenges"], ["adminmp", "Match play", "mp"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"]]
+     Tabs: Fees (#admin=YYYY), Points table (#adminpoints=YYYY), Challenges (#challenges), Match play (#adminmp=YYYY), Vendors (#vendors), Passwords (#passwords), App banner (#banner) and Phone app (#adminapp). */
+  const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["adminpoints", "Points table", "points"], ["challenges", "Challenges", "challenges"], ["adminmp", "Match play", "mp"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"], ["adminapp", "Phone app", "app"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
 
   // Fees: AGA Subs and the AGC Handicap fee for a calendar year (moved here from Finance, December 2026, the
@@ -4777,6 +4787,25 @@ ended: "Resigned" }
     });
   }
 
+  /* Phone app (December 2026, the owner asked): which payment places the AGA Golf app shows members (PUT /app-settings,
+     /status's appPay). Only the phone app follows it: this website and organisers' screens in the app are unchanged. */
+  const APP_PAY = [["fees", "Payments on Home", "The Payments button on Home, for AGA Subs and the AGC Handicap fee"],
+    ["games", "Your payments on an event", "On each event’s screen, under the member’s booking"],
+    ["tours", "Your payments on a tour", "On each golf tour’s screen, under the member’s answer"]];
+  async function showAdminApp() {
+    if (!isAdmin()) return go("games");
+    const pay = (await api("GET", "/status")).appPay || {};
+    render(`${adminHead("app")}<section class="panel"><h3>Payments in the phone app</h3>
+      <p class="hint" style="margin-top:0">Choose where the AGA Golf app shows members their payments, with where to pay and Add a payment. Untick one to hide it in the app.
+        This website stays as it is, and organisers still see the payments they look after.</p>
+      <form class="form" id="appForm">${APP_PAY.map(([k, l, h]) => `<label class="check"><input type="checkbox" name="${k}"${pay[k] !== false ? " checked" : ""}> <span><b>${l}</b><br><small class="hint">${h}</small></span></label>`).join("")}
+        ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button><a class="btn" href="app.html" target="_blank" rel="noopener">Open the app</a></div></form></section>`, null);
+    wire("appForm", async (v) => {
+      await api("PUT", "/app-settings", { fees: !!v.fees, games: !!v.games, tours: !!v.tours });
+      flash("Saved. The app shows the change the next time a screen opens."); refresh();
+    });
+  }
+
   /* App banner: the phone app's banner picture (December 2026, the owner asked): pictures the admin added, the one in use, which
      part of it shows, and the app's own picture (img/course.webp). */
   const BANNER_POS = [[0, "Top"], [25, "Near the top"], [55, "Middle"], [75, "Near the bottom"], [100, "Bottom"]];
@@ -4871,7 +4900,7 @@ ended: "Resigned" }
   async function showTourForm(id) {
     if (!isOrg()) return go("tours");
     const [d, { courses: list }] = await Promise.all([
-      id ? api("GET", "/tours/" + id) : { tour: { name: "AGA Golf Tour", startDate: "", endDate: "", costCents: 0, maxPlayers: null, notes: "" }, courses: [], stays: [] },
+      id ? api("GET", "/tours/" + id) : { tour: { name: "AGA Golf Tour", startDate: "", endDate: "", costCents: 0, maxPlayers: null, notes: "", bookingsOpenOn: null }, courses: [], stays: [] },
       api("GET", "/courses")]);
     const t = d.tour;
     const courseOpts = (v) => list.map((c) => `<option value="${c.id}"${String(v) === String(c.id) ? " selected" : ""}>${esc(c.name)}</option>`).join("") +
@@ -4893,6 +4922,7 @@ ended: "Resigned" }
       <form class="form" id="f">
         ${input("Name", "name", t.name, 'required maxlength="80" autocomplete="off"')}
         <div class="row2">${input("From", "startDate", t.startDate, 'type="date" required')}${input("To", "endDate", t.endDate, 'type="date" required')}</div>
+        ${input("Bookings open", "bookingsOpenOn", t.bookingsOpenOn || "", 'type="date"', "Optional: the day members can start saying whether they’re joining. Until then the tour shows among the events with this day. Leave it empty to open bookings now.")}
         <div class="row2">${input("Cost (NZ$)", "cost", centsText(t.costCents), 'inputmode="decimal" placeholder="0"', "What the tour costs each player. Leave empty if it isn’t set yet.")}
           ${input("Number of players", "maxPlayers", t.maxPlayers === null ? "" : String(t.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
             "Optional. Once this many are joining, anyone else who says Yes goes on a waiting list.")}</div>
@@ -4930,9 +4960,9 @@ ended: "Resigned" }
       if (m) form.querySelector(`[data-crow="${m[1]}"] [data-cname]`).hidden = !!e.target.value;
     });
     wire("f", async (v) => {
-      const body = { name: v.name, startDate: v.startDate, endDate: v.endDate, cost: v.cost, maxPlayers: v.maxPlayers, notes: v.notes, courses: readCourses(), stays: readStays() };
+      const body = { name: v.name, startDate: v.startDate, endDate: v.endDate, bookingsOpenOn: v.bookingsOpenOn, cost: v.cost, maxPlayers: v.maxPlayers, notes: v.notes, courses: readCourses(), stays: readStays() };
       const r = id ? await api("PUT", "/tours/" + id, body) : await api("POST", "/tours", body);
-      flash(id ? "Tour saved." : "Tour created. Members can now say whether they’re joining.");
+      flash(id ? "Tour saved." : r.tour.bookingsOpen ? "Tour created. Members can now say whether they’re joining." : `Tour created. Members can say whether they’re joining from ${longDate(r.tour.bookingsOpenOn)}.`);
       go("tour=" + r.tour.id);
     });
   }
