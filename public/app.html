@@ -806,7 +806,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     setTabs(!!status.me);
     if (!status.me) { meNow = null; showSignIn(status); return null; }
     showMe(status.me);
-    meNow = status.me;
+    meNow = status.me; payShown(status);
     return status.me;
   }
   // The tab bar, hidden while someone isn't signed in
@@ -877,7 +877,7 @@ nav.tabs svg { width: 28px; height: 28px; }
         (tour ? `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>`
           : "<small>No tour coming up yet</small>") + `</a></div>` +
       // Payments (December 2026, the owner asked): your AGA yearly fee, and the handicap fee for an AGA Handicap Member
-      `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>`);
+      (appPay.fees ? `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>` : ""));
   }
   const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/><path d="M10.5 18.5h3"/></svg>';
   // Home's cards (the owner's design, December 2026): the next event with your answer and a picture of a hole, the last
@@ -935,7 +935,10 @@ nav.tabs svg { width: 28px; height: 28px; }
   function matchesOf(players) {
     const by = {};
     players.filter(isPlaced).forEach((p) => { (by[p.matchNo] = by[p.matchNo] || { m: p.matchNo, blue: [], red: [] })[p.team].push(p); });
-    return Object.values(by).sort((a, b) => a.m - b.m);
+    // Each team in the order the organiser put its players in (groupPos, migration 0044), not by name
+    const pos = (p) => (p.groupPos === null || p.groupPos === undefined ? 1e6 : p.groupPos);
+    const inOrder = (list) => list.slice().sort((a, b) => pos(a) - pos(b));
+    return Object.values(by).sort((a, b) => a.m - b.m).map((mt) => ({ m: mt.m, blue: inOrder(mt.blue), red: inOrder(mt.red) }));
   }
   // Each group's tee time: the event's, then TEE_GAP minutes apart (the same as the club page and the scoring app)
   const TEE_GAP = 8;
@@ -1150,7 +1153,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     // Organisers and the admin can edit the game (its own screen)
     const edit = isOrganiser() ? `<a class="btn ghost editgame" href="#manage=${g.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit game</a>` : "";
     // Your payments for this event (Money in, migration 0032), under your booking
-    const pay = d.myPayments && g.status !== "cancelled" ? payPanel(d, d.myPayments, "GAME", g.playDate, !!(d.mine && d.mine.answer === "yes")) : "";
+    const pay = appPay.games && d.myPayments && g.status !== "cancelled" ? payPanel(d, d.myPayments, "GAME", g.playDate, !!(d.mine && d.mine.answer === "yes")) : "";
     if (chOpen !== null && !(d.challenges || []).some((c) => c.id === chOpen && c.canEnter)) chOpen = null;
     if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players + challengePanel(d), when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); wireChallenges(d); }
   }
@@ -1787,7 +1790,7 @@ nav.tabs svg { width: 28px; height: 28px; }
   // they count, and they can delete one while it waits. The club page's tourMyMoneyHtml(), kept in step.
   function tourMyMoney(d) {
     const a = d.myPayments;
-    if (!a || !((d.mine && d.mine.answer !== "no") || a.payments.length)) return "";
+    if (!appPay.tours || !a || !((d.mine && d.mine.answer !== "no") || a.payments.length)) return "";
     return '<div class="tgap"></div>' + payPanel(d, a, "TOUR", d.tour.startDate, !!d.mine);
   }
   const bankWord = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
@@ -1887,6 +1890,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       who: "the admin", reference: String(y), intro: (k.sub ? `<p class="hint" style="margin:0 0 10px"><i>${esc(k.sub)}</i></p>` : "") + intro });
   }
   async function showPayments(draw, y) {
+    if (!appPay.fees) return draw("Payments", '<section class="panel"><p style="margin:0">Payments aren’t shown in the app at the moment.</p><p class="hint">Ask the club’s admin how to pay your AGA Subs or AGC Handicap.</p></section>', "");
     const q = /^\d{4}$/.test(y || "") ? "?year=" + y : "";
     const fees = await Promise.all(["fee", "handicap"].map((path) => api(`/me/${path}${q}`)));
     const year = fees[0].year, years = new Set([...fees[0].years, ...fees[1].years]), shown = fees.filter(feeShown);
@@ -2266,6 +2270,10 @@ nav.tabs svg { width: 28px; height: 28px; }
   /* ---------- Edit game (organisers and the admin, from the Event screen): the bookings, the event, cancelling it,
      closing the scoring for everyone, adding players, and the groups (drag a player onto another to swap them) ---------- */
   let meNow = null; // who is signed in (signedIn())
+  // Which payment places the app shows (December 2026, the owner asked; the admin chooses on the club page's Admin › Phone
+  // app, /status's appPay): Home's Payments button (fees), an event's Your payments (games), a tour's (tours)
+  let appPay = { fees: true, games: true, tours: true };
+  const payShown = (st) => { if (st && st.appPay) appPay = st.appPay; };
   const isOrganiser = () => !!meNow && meNow.role !== "member";
   // Players a side in the draw: the club page's FORMAT_SIDE and drawSide() (keep in step); a group holds two sides
   const FORMAT_SIDE = {
@@ -2286,8 +2294,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
   // Everyone playing (members who said Yes, and guests), with the key the server and the scoring app use (m12, g3)
   const playersOf = (d) => [
-    ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, cart: r.cart, knockout: r.knockout, closed: r.roundClosed })),
-    ...d.guests.map((x) => ({ key: "g" + x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, cart: x.cart, knockout: "", closed: x.roundClosed }))
+    ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, groupPos: r.groupPos, cart: r.cart, knockout: r.knockout, closed: r.roundClosed })),
+    ...d.guests.map((x) => ({ key: "g" + x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, groupPos: x.groupPos, cart: x.cart, knockout: "", closed: x.roundClosed }))
   ];
   const placeOf = (p) => (isPlaced(p) ? { team: p.team, matchNo: p.matchNo } : { team: "", matchNo: 0 });
   const samePlace = (a, b) => a.team === b.team && a.matchNo === b.matchNo;
@@ -2333,7 +2341,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       const list = mt.blue.concat(mt.red), t = groupTime(g.teeTime, mt.m);
       return `<div class="grp" data-drop="${mt.m}"><div class="g-head">${t ? `<b>${t}</b>` : ""}Group ${mt.m}<small>${list.length} of ${cap}</small></div><ul>${list.map(row).join("")}</ul></div>`;
     };
-    const help = fixed ? "" : `<p class="ge-help">Drag a player by ⠿ onto someone in another group to swap them, or onto a group with room to move them there. Or tap a player, then tap where they go.</p>`;
+    const help = fixed ? "" : `<p class="ge-help">Drag a player by ⠿ onto someone else to swap them (in the same group too, to change the order), or onto a group with room to move them there. Or tap a player, then tap where they go. In singles match play, Blue’s first player plays Red’s first.</p>`;
     return `<section class="groups ged" id="gedit"><div class="ge-top"><p class="g-sum">${plural(ps.length, "player")} · ${plural(ms.length, "group")}</p>` +
       (fixed || ps.length < 2 ? "" : `<button type="button" class="btn small" data-act="draw">${ms.length ? "Draw again" : "Draw the groups"}</button>`) + "</div>" + help +
       `<div class="ggrid">${ms.map(card).join("")}` +
@@ -2366,14 +2374,15 @@ nav.tabs svg { width: 28px; height: 28px; }
       box.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
     const putPlace = (key, place) => (key[0] === "m" ? api(`/games/${g.id}/bookings/${key.slice(1)}`, "PUT", place) : api(`/games/${g.id}/guests/${key.slice(1)}`, "PATCH", place));
-    // A player dropped onto another swaps places with them (the one replaced takes the first one's place); dropped onto a
-    // group with room, they join the side with fewer players (Blue when level); onto Not in a group, they come out
+    // A player dropped onto another swaps places with them, in the same team too (that changes the order: the server's
+    // swap-players); dropped onto a group with room, they join the end of the side with fewer players (Blue when level);
+    // onto Not in a group, they come out
     const moveTo = (key, t) => {
       const p = ps.find((x) => x.key === key), from = placeOf(p);
       if (t.key) {
-        const o = ps.find((x) => x.key === t.key), to = placeOf(o);
-        if (!o || o.key === key || samePlace(from, to)) return;
-        return run(async () => { await putPlace(key, to); await putPlace(o.key, from); }, `${p.name} and ${o.name} have swapped places.`);
+        const o = ps.find((x) => x.key === t.key);
+        if (!o || o.key === key || (!isPlaced(p) && !isPlaced(o))) return;
+        return run(() => api(`/games/${g.id}/swap-players`, "POST", { a: key, b: o.key }), `${p.name} and ${o.name} have swapped places.`);
       }
       const m = +t.drop;
       if (m === 0) { if (!isPlaced(p)) return; return run(() => putPlace(key, { team: "", matchNo: 0 }), `${p.name} is out of their group.`); }
@@ -2499,7 +2508,7 @@ nav.tabs svg { width: 28px; height: 28px; }
   async function nowSignedIn() {
     const status = await api("/status");
     if (!status.me) throw new Error("Your details were right, but this browser didn’t keep the sign-in. Check that cookies aren’t blocked for this site, then try again.");
-    meNow = status.me; showMe(status.me); setTabs(true);
+    meNow = status.me; showMe(status.me); setTabs(true); payShown(status);
     return status.me;
   }
   // Kept for this tab like the club page's keepReset(), so its My details can set a new password too
@@ -2718,7 +2727,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     try {
       if (ACCOUNT[key]) { // a link: signed in or not
         const st = await api("/status"); setBanner(st.banner);
-        meNow = st.me || null; setTabs(!!st.me); if (st.me) showMe(st.me);
+        meNow = st.me || null; setTabs(!!st.me); if (st.me) showMe(st.me); payShown(st);
         if (n === seq) await ACCOUNT[key](draw, arg);
         return;
       }
