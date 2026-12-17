@@ -321,6 +321,11 @@ details.addbox > summary { cursor: pointer; font-family: var(--font-head); font-
 details.addbox[open] > summary { margin-bottom: 12px; }
 .linkbox { border-left: 6px solid var(--flag); }
 .linkbox input { width: 100%; margin: 4px 0 10px; font-size: 0.85rem; }
+/* The link in a member's row on Members: under their name, across the row */
+.mlist li .linkbox.inrow { grid-column: 1 / -1; border-left: 6px solid var(--flag); background: var(--flag-soft); border-radius: 10px; padding: 12px 14px;
+  scroll-margin: 16px 0 96px; /* clear of the phone's tab bar when it's scrolled into view */ }
+.linkbox.inrow p { margin: 6px 0; }
+.linkbox.inrow .hint { margin-bottom: 0; }
 
 /* Line-up: players in matches and teams */
 .t-blue { color: var(--a); font-weight: 700; }
@@ -5204,16 +5209,20 @@ ended: "Resigned" }
   }
 
   /* ---------- Members ---------- */
-  function linkBoxHtml(L) {
+  // An invite or sign-in link to send. inRow: in the member's own row on Members (December 2026, the owner asked:
+  // the box at the top meant scrolling up to send each one and down again to the next), with WhatsApp first.
+  function linkBoxHtml(L, inRow) {
     const msg = L.kind === "invite"
       ? `Kia ora ${L.name}, here’s your invite to the AGA golf app. It works once and lasts 14 days: ${L.link}`
       : `Kia ora ${L.name}, here’s your link to sign in to the AGA golf app. It works once and lasts 24 hours: ${L.link}`;
-    return `<section class="panel linkbox"><h3>${L.kind === "invite" ? "Invite link" : "Sign-in link"} for ${esc(L.name)}</h3>
-      <p>${esc(L.note)}</p>
+    const wa = `<a class="btn${inRow ? " btn-primary" : ""}" href="${esc(waUrl(L.phone, msg))}" target="_blank" rel="noopener">Send by WhatsApp</a>`;
+    const copy = `<button type="button" class="btn${inRow ? "" : " btn-primary"}" data-copy="${esc(L.link)}">Copy link</button>`;
+    const body = `<p>${esc(L.note)}${inRow && !L.phone ? " There’s no phone number for them, so WhatsApp will ask who to send it to." : ""}</p>
       <input readonly value="${esc(L.link)}" aria-label="The link">
-      <div class="actions"><button type="button" class="btn btn-primary" data-copy="${esc(L.link)}">Copy link</button>
-        <a class="btn" href="${esc(waUrl(L.phone, msg))}" target="_blank" rel="noopener">Send by WhatsApp</a></div>
-      <p class="hint">Only send it to ${esc(L.name)}: anyone with this link can ${L.kind === "invite" ? "set up their account" : "sign in as them"}.</p></section>`;
+      <div class="actions">${inRow ? wa + copy + '<button type="button" class="btn" data-linkdone>Done</button>' : copy + wa}</div>
+      <p class="hint">Only send it to ${esc(L.name)}: anyone with this link can ${L.kind === "invite" ? "set up their account" : "sign in as them"}.</p>`;
+    return inRow ? `<div class="linkbox inrow" id="rowlink"><b>${L.kind === "invite" ? "Invite link" : "Sign-in link"} ready</b>${body}</div>`
+      : `<section class="panel linkbox"><h3>${L.kind === "invite" ? "Invite link" : "Sign-in link"} for ${esc(L.name)}</h3>${body}</section>`;
   }
   // The club join link: one link people use to add themselves
   function joinLinkPanel(link) {
@@ -5236,20 +5245,21 @@ ended: "Resigned" }
   async function makeLink(m, kind) {
     if (kind === "invite") {
       const r = await api("POST", `/members/${m.id}/invite`, { sendEmail: false });
-      linkNotice = { kind, name: m.name, phone: m.phone, link: r.link, note: "A new invite link. Any older invite link for them no longer works." };
+      linkNotice = { kind, id: m.id, name: m.name, phone: m.phone, link: r.link, note: "A new invite link. Any older invite link for them no longer works." };
     } else {
       const r = await api("POST", `/members/${m.id}/signin-link`);
-      linkNotice = { kind, name: m.name, phone: m.phone, link: r.link, note: "It signs them in on whichever phone opens it." };
+      linkNotice = { kind, id: m.id, name: m.name, phone: m.phone, link: r.link, note: "It signs them in on whichever phone opens it." };
     }
   }
-  function memberRow(m) {
+  // box: the link just made for them, shown in their row
+  function memberRow(m, box) {
     const facts = [m.email, m.phone, m.handicapIndex && "Index " + m.handicapIndex, m.suburb,
       [m.title, m.company].filter(Boolean).join(", "), m.joinedByLink && "joined with the link"].filter(Boolean);
     return `<li><div><b>${esc(m.name)}</b> ${m.role !== "member" ? `<span class="pill">${ROLE_NAME[m.role]}</span>` : ""} ${m.status === "invited" ? '<span class="pill ask">Invited</span>' : ""}
         <small>${facts.map(esc).join(" · ")}</small></div>
       <div class="actions">${canManage(m) ? `<a class="btn" href="#member=${m.id}">Edit</a>` +
         (m.status === "invited" ? `<button type="button" class="btn" data-link="invite" data-id="${m.id}">Invite link</button>`
-          : `<button type="button" class="btn" data-link="signin" data-id="${m.id}">Sign-in link</button>`) : ""}</div></li>`;
+          : `<button type="button" class="btn" data-link="signin" data-id="${m.id}">Sign-in link</button>`) : ""}</div>${box || ""}</li>`;
   }
 
   /* ---------- Reading spreadsheets (.xlsx or CSV): adding members, and past results ---------- */
@@ -5552,6 +5562,9 @@ ended: "Resigned" }
     const [{ members }, join] = await Promise.all([api("GET", "/members"), api("GET", "/join-link")]);
     const setUp = members.filter((m) => m.status === "active").length;
     const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
+    // A link made from a member's row shows in that row; a new member's (from the form) at the top, by the form
+    const rowLink = linkNotice && linkNotice.id && members.some((m) => m.id === linkNotice.id) ? linkNotice : null;
+    if (rowLink) linkNotice = null;
     render(`<div class="head-row"><h2 class="section-h">Members</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}, ${setUp} set up</span></div>
       ${members.length ? `<p class="hint" style="margin-top:0">${esc(kinds.join(" · "))}</p>
         <div class="actions" style="margin-bottom:14px"><a class="btn btn-primary" href="#handicaps">Update handicaps</a><a class="btn btn-primary" href="#memberships">Update memberships</a></div>` : ""}
@@ -5571,7 +5584,10 @@ ended: "Resigned" }
       </details>
       ${MEMBERSHIPS.map(([k]) => [k, members.filter((m) => m.membership === k)]).filter(([, list]) => list.length).map(([k, list]) =>
         `<div class="mgroup" id="members-${k}"><h2 class="section-h">${MEMBERSHIP_GROUP[k]}</h2><span class="count">${list.length}</span></div>
-        <ul class="mlist panel">${list.map(memberRow).join("")}</ul>`).join("")}`, "members");
+        <ul class="mlist panel">${list.map((m) => memberRow(m, rowLink && rowLink.id === m.id ? linkBoxHtml(rowLink, true) : "")).join("")}</ul>`).join("")}`, "members");
+    // The row's link in view (the page stays where it was; this only moves it if the box would be off the screen)
+    const rl = document.getElementById("rowlink");
+    if (rl) rl.scrollIntoView({ block: "nearest", behavior: "smooth" });
     document.getElementById("importFile").onchange = (e) => { const file = e.target.files[0]; if (file) importMembers(file, document.getElementById("importOut")); };
     wire("f", async (v) => {
       if (!status.emailEnabled) v.sendEmail = false;
@@ -5584,6 +5600,7 @@ ended: "Resigned" }
     view.onclick = (e) => {
       const c = e.target.closest("[data-copy]");
       if (c) return copyText(c.dataset.copy, c);
+      if (e.target.closest("[data-linkdone]")) return refresh();
       const b = e.target.closest("[data-link]");
       if (b) { const m = members.find((x) => x.id === +b.dataset.id); return act(() => makeLink(m, b.dataset.link)); }
       const j = e.target.closest("[data-join]");
