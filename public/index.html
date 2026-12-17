@@ -321,6 +321,11 @@ details.addbox > summary { cursor: pointer; font-family: var(--font-head); font-
 details.addbox[open] > summary { margin-bottom: 12px; }
 .linkbox { border-left: 6px solid var(--flag); }
 .linkbox input { width: 100%; margin: 4px 0 10px; font-size: 0.85rem; }
+/* The link in a member's row on Members: under their name, across the row */
+.mlist li .linkbox.inrow { grid-column: 1 / -1; border-left: 6px solid var(--flag); background: var(--flag-soft); border-radius: 10px; padding: 12px 14px;
+  scroll-margin: 16px 0 96px; /* clear of the phone's tab bar when it's scrolled into view */ }
+.linkbox.inrow p { margin: 6px 0; }
+.linkbox.inrow .hint { margin-bottom: 0; }
 
 /* Line-up: players in matches and teams */
 .t-blue { color: var(--a); font-weight: 700; }
@@ -1671,9 +1676,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   const playingText = (g) =>String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
   // Would a new Yes go on the waiting list? When the game is full, or others are already waiting
   const joinsWaiting = (g) => !!g.maxPlayers && (g.yesCount + g.guestCount >= g.maxPlayers || g.waitCount > 0);
-  function yesButton(answer, toWaitingList, notYet) {
+  function yesButton(answer, toWaitingList) {
     if (answer === "wait") return '<button type="button" data-ans="yes" class="waiting" aria-pressed="true">On the waiting list</button>';
-    return `<button type="button" data-ans="yes" aria-pressed="${answer === "yes"}"${notYet ? " disabled" : ""}>${answer !== "yes" && toWaitingList ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
+    return `<button type="button" data-ans="yes" aria-pressed="${answer === "yes"}">${answer !== "yes" && toWaitingList ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
   }
   // A member's own answer. When the game is full, a Yes puts them on the waiting list, and the message says so.
   // Saying No on the day, after saying Yes, takes them out of the line-up: they're asked first.
@@ -1694,10 +1699,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
   // Answers can't change once your own round is closed, or the round is closed for everyone
   const answerLocked = (g) => !!(g.roundClosed || (g.mine && g.mine.roundClosed));
-  // Members can say Yes from 30 days before an event (bookingsOpenOn, from the server; golf tour events any time).
-  // Someone already playing or on the waiting list can still change their booking.
-  const yesWaits = (g, today, mine) => !!g.bookingsOpenOn && today < g.bookingsOpenOn && mine !== "yes" && mine !== "wait";
-  const yesFromText = (g) => `You can say you’re playing from ${longDate(g.bookingsOpenOn)}, 30 days before the event.`;
+  // Bookings open the day after the event before it (bookingsOpenOn, from the server; golf tour events any time). Before
+  // then members can't answer at all, Yes or No (December 2026, the owner's rules; the server refuses it too).
+  const yesWaits = (g, today) => !!g.bookingsOpenOn && today < g.bookingsOpenOn;
+  const yesFromText = (g) => `Bookings open on ${longDate(g.bookingsOpenOn)}, the day after the event before it. You can say whether you’re playing from then.`;
+  // What a member is down as before bookings open (someone an organiser put in), or "" with no answer
+  const notYetSaid = (m) => (!m ? "" : m.answer === "yes" ? "You’re down as playing" + (m.cart ? ", with a cart." : ".")
+    : m.answer === "wait" ? `You’re number ${m.waitingPlace} on the waiting list.` : m.answer === "no" ? "You said you’re not playing." : "");
   // The scoring app can start an event's round from the day before, at the tee time (startsFrom, from the server)
   const canStart = (g) => !g.startsFrom || Date.now() >= Date.parse(g.startsFrom);
   const dayBefore = (d) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
@@ -1719,11 +1727,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const fact =(label, value) => (value ? `<div><small>${label}</small><b>${esc(value)}</b></div>` : "");
     const when = `${d.toLocaleDateString("en-NZ", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-NZ", { month: "short" })}`;
     const more = [g.name ? formatName(g) : "", g.course, priceText(g)].filter(Boolean).join(" · ");
-    const notYet = yesWaits(g, today, mine);
-    const answer = g.status === "open" && !answerLocked(g)
+    const notYet = yesWaits(g, today);
+    const answer = g.status === "open" && !answerLocked(g) && notYet
+      ? `<div><p class="ask-h">Are you playing?</p><p class="small">${esc([notYetSaid(g.mine), yesFromText(g)].filter(Boolean).join(" "))}</p></div>`
+      : g.status === "open" && !answerLocked(g)
       ? `<div><p class="ask-h">Are you playing?</p><div class="seg" role="group" aria-label="Are you playing in ${esc(title)}?">
-          ${yesButton(mine, joinsWaiting(g), notYet)}
-          <button type="button" data-ans="no" aria-pressed="${mine === "no"}">No, not this time</button></div>${notYet ? `<p class="small" style="margin-top:8px">${esc(yesFromText(g))}</p>` : ""}</div>`
+          ${yesButton(mine, joinsWaiting(g))}
+          <button type="button" data-ans="no" aria-pressed="${mine === "no"}">No, not this time</button></div></div>`
       : `<div>${gamePill(g, today)}</div>`;
     return `<section class="nextcard" aria-labelledby="next-h">
       <p class="eyebrow">${g.playDate === today ? "Today’s event" : "Next event"}${kindTag(g)}</p>
@@ -2080,7 +2090,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       <div class="filters"><div class="lbtabs" role="group" aria-label="Show">
           <button type="button" data-evf="all" aria-pressed="true">All · ${up.length + tup.length}</button><button type="button" data-evf="event" aria-pressed="false">Events · ${up.length}</button><button type="button" data-evf="tour" aria-pressed="false">Golf tours · ${tup.length}</button></div>
         <span class="hint">Members say whether they’re playing in the AGA Golf phone app.</span></div>
-      <section class="panel" data-evsec="event"><div class="panel-h"><div><h3>Events</h3><p>Bookings open 30 days before each event</p></div><a href="#year">Year calendar ›</a></div>
+      <section class="panel" data-evsec="event"><div class="panel-h"><div><h3>Events</h3><p>Bookings open the day after the event before</p></div><a href="#year">Year calendar ›</a></div>
         ${up.length ? `<div class="scroll"><table class="dt evtable" style="min-width:820px"><thead><tr><th>Date</th><th>Event</th><th>Course</th><th>Booked</th><th class="n">Waiting</th><th class="n">Cart seats</th><th class="n">Price</th><th>Bookings</th><th><span class="sr">Open</span></th></tr></thead>
           <tbody>${up.map(evRow).join("")}</tbody></table></div>` : `<p class="empty">No events coming up yet.${isOrg() ? " Press New event to add one." : ""}</p>`}</section>
       <section class="panel" data-evsec="tour"><div class="panel-h"><div><h3>Golf tours</h3><p>Trips of a few days, Blue v Red</p></div><a href="#tours">All tours ›</a></div>
@@ -3401,7 +3411,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const where = (g.teeTime ? fmtTime(g.teeTime) + " at " : "") + g.course;
     // A new Yes goes on the waiting list when the game is full, or others are already waiting
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
-    const notYet = yesWaits(g, d.today, mine && mine.answer);
+    const notYet = yesWaits(g, d.today);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
       : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
@@ -3432,9 +3442,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const headEnd = html.length;
     if (g.status !== "cancelled") {
       html += `<section class="panel"><h3>${open ? "Are you playing?" : "Your booking"}</h3>`;
-      if (open) {
+      // Before bookings open: the day they open, and no Yes or No
+      if (open && notYet) html += (notYetSaid(mine) ? `<p>${esc(notYetSaid(mine))}</p>` : "") +
+        `<p class="hint">${esc(yesFromText(g))}${notYetSaid(mine) ? " Ask an organiser if you need a change before then." : ""}</p>`;
+      else if (open) {
         html += `<div class="seg" role="group" aria-label="Are you playing?">
-          ${yesButton(mine && mine.answer, toWaitingList, notYet)}
+          ${yesButton(mine && mine.answer, toWaitingList)}
           <button type="button" data-ans="no" aria-pressed="${!!(mine && mine.answer === "no")}">No, not this time</button></div>`;
         if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart && !mine.cart ? " disabled" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>` +
           (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.seats} cart seats are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
@@ -3444,8 +3457,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
           html += `<p class="owe">You’re number ${mine.waitingPlace} on the waiting list.</p>` + (canTake
             ? '<p>A spot is free, and you’re first on the waiting list.</p><div class="actions"><button type="button" class="btn btn-primary" data-ans="yes">Take the spot</button></div>'
             : `<p class="hint">If a spot comes up, an organiser can move you in${mine.waitingPlace === 1 ? ", or you can take it yourself here" : ""}.</p>`);
-        } else if (notYet) html += `<p class="hint">${esc(yesFromText(g))} You can say No now if you won’t be playing.</p>`;
-        else if ((!mine || mine.answer === "no") && toWaitingList) html += `<p class="hint">${sp.left === 0 ? "The event is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
+        } else if ((!mine || mine.answer === "no") && toWaitingList) html += `<p class="hint">${sp.left === 0 ? "The event is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
         else if (!mine) html += '<p class="hint">Let the organisers know either way.</p>';
       } else {
         html += `<p>${mine ? (mine.answer === "yes" ? "You’re playing" + (mine.cart ? ", with a cart." : ".")
@@ -3699,11 +3711,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     g.knockoutId && !ks.some((k) => k.id === g.knockoutId) ? [[String(g.knockoutId), g.knockoutName || "Match play knockout"]] : []);
   async function showGameForm(id) {
     if (!isOrg()) return go("games");
-    const [g, { courses }, { challenges: chList }] = await Promise.all([
+    const [g, { courses }, { challenges: chList }, near] = await Promise.all([
       id ? api("GET", "/games/" + id).then((r) => ({ ...r.game, challenges: r.challenges || [] }))
         : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null, maxCarts: null,
           divisions: [{ name: "Division A", from: null, to: "18.0" }, { name: "Division B", from: "18.1", to: null }], challenges: [] },
-      api("GET", "/courses"), api("GET", "/challenges")]);
+      api("GET", "/courses"), api("GET", "/challenges"),
+      // The events around now, for the preview's day bookings open (left out if they can't be read)
+      api("GET", "/games").catch((e) => { if (e.stale || e.status === 401) throw e; return { games: [], today: "" }; })]);
     // The course: one from the list (Wainui for a new game). An older game's course typed by hand stays as "Other".
     if (g.courseId === undefined) { const w = courses.find((c) => c.name === "Wainui") || courses[0]; g.courseId = w ? w.id : null; }
     let koYear = (g.playDate || String(new Date().getFullYear())).slice(0, 4);
@@ -3727,7 +3741,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     // a preview of the event beside it, kept up to date as the form changes (updPreview())
     const card = (n, title, sub, body) => `<fieldset class="fcard"><legend><span class="n">${n}</span>${title}${sub ? ` <small>· ${sub}</small>` : ""}</legend>${body}</fieldset>`;
     render(`<a class="back" href="${id ? "#game=" + id : "#games"}">‹ ${id ? "Back to the event" : "All events"}</a>
-      <div class="dash-h"><div><h2>${id ? "Edit event" : "New event"}</h2><p>${id ? "Changes show to members straight away." : "Members can say they’re playing from 30 days before the event."}</p></div></div>
+      <div class="dash-h"><div><h2>${id ? "Edit event" : "New event"}</h2><p>${id ? "Changes show to members straight away." : "Members can say whether they’re playing from the day after the event before it."}</p></div></div>
       <div class="fwrap"><form class="form" id="f">
         ${card(1, "The event", "", `<div class="fgrid c3">${input("Event name", "name", g.name, 'maxlength="80" autocomplete="off" placeholder="For example Christmas Stableford"', "Optional. Without a name, the event is shown by its format.")}
           ${select("Type of event", "kind", [["normal", "Normal event"], ["major", "Major"], ["tour", "Golf tour"]], g.tour ? "tour" : g.major ? "major" : "normal",
@@ -3762,12 +3776,17 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         ${errP}<div class="actions"><button class="btn btn-primary" type="submit">${id ? "Save changes" : "Create event"}</button><a class="btn" href="${id ? "#game=" + id : "#games"}">Cancel</a></div>
       </form>
       <aside class="fpreview" aria-label="Preview"><div class="pv"><div class="pv-top"><small id="pvWhen"></small><b id="pvName"></b><span id="pvKind"></span></div><dl class="evdl" id="pvList"></dl></div>
-        <section class="panel"><h3>What happens next</h3><ol><li>The event shows under Events and in the phone app.</li><li>Members say whether they’re playing in the AGA Golf app, from 30 days before.</li>
+        <section class="panel"><h3>What happens next</h3><ol><li>The event shows under Events and in the phone app.</li><li>Members say whether they’re playing in the AGA Golf app, from the day after the event before it.</li>
           <li>You draw the groups on the event’s page, from the day before.</li><li>After the round, close it for everyone and give the positions.</li></ol></section></aside></div>`, "games");
     // A new course has other tees: offer them, starting from its usual tee. Singles match play goes with the individual games.
     const form = document.getElementById("f");
     // The preview beside the form, and under the date when bookings open and the round can start (the server's
-    // BOOKING_DAYS, 30, and the day before at the first tee)
+    // bookingsOpenOn(): the day after the latest earlier event that isn't cancelled or a golf tour event, from the events
+    // of the last 90 days and to come; and the day before at the first tee)
+    const opensFor = (date) => {
+      const prev = near.games.filter((x) => x.id !== g.id && x.status !== "cancelled" && !x.tour && x.playDate < date).map((x) => x.playDate).sort().pop();
+      return prev ? addDays(prev, 1) : null;
+    };
     const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
     const updPreview = () => {
       const v = values(form), date = /^\d{4}-\d\d-\d\d$/.test(v.playDate) ? v.playDate : "", opt = (n) => (form[n] && form[n].selectedOptions[0] ? form[n].selectedOptions[0].text : "");
@@ -3783,7 +3802,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       const open = document.getElementById("pvOpen"), start = document.getElementById("pvStart");
       open.hidden = start.hidden = !date;
       if (date) {
-        open.textContent = v.kind === "tour" ? "Members can answer any time" : `Bookings open ${longDate(addDays(date, -30))}`;
+        const opens = v.kind === "tour" ? null : opensFor(date);
+        open.textContent = v.kind === "tour" ? "Members can answer any time" : opens && opens > near.today ? `Bookings open ${longDate(opens)}, the day after the event before it` : "Bookings open straight away";
         start.textContent = `The round can start from ${longDate(addDays(date, -1))}${v.teeTime ? " at " + fmtTime(v.teeTime) : ""}`;
       }
     };
@@ -5189,16 +5209,20 @@ ended: "Resigned" }
   }
 
   /* ---------- Members ---------- */
-  function linkBoxHtml(L) {
+  // An invite or sign-in link to send. inRow: in the member's own row on Members (December 2026, the owner asked:
+  // the box at the top meant scrolling up to send each one and down again to the next), with WhatsApp first.
+  function linkBoxHtml(L, inRow) {
     const msg = L.kind === "invite"
       ? `Kia ora ${L.name}, here’s your invite to the AGA golf app. It works once and lasts 14 days: ${L.link}`
       : `Kia ora ${L.name}, here’s your link to sign in to the AGA golf app. It works once and lasts 24 hours: ${L.link}`;
-    return `<section class="panel linkbox"><h3>${L.kind === "invite" ? "Invite link" : "Sign-in link"} for ${esc(L.name)}</h3>
-      <p>${esc(L.note)}</p>
+    const wa = `<a class="btn${inRow ? " btn-primary" : ""}" href="${esc(waUrl(L.phone, msg))}" target="_blank" rel="noopener">Send by WhatsApp</a>`;
+    const copy = `<button type="button" class="btn${inRow ? "" : " btn-primary"}" data-copy="${esc(L.link)}">Copy link</button>`;
+    const body = `<p>${esc(L.note)}${inRow && !L.phone ? " There’s no phone number for them, so WhatsApp will ask who to send it to." : ""}</p>
       <input readonly value="${esc(L.link)}" aria-label="The link">
-      <div class="actions"><button type="button" class="btn btn-primary" data-copy="${esc(L.link)}">Copy link</button>
-        <a class="btn" href="${esc(waUrl(L.phone, msg))}" target="_blank" rel="noopener">Send by WhatsApp</a></div>
-      <p class="hint">Only send it to ${esc(L.name)}: anyone with this link can ${L.kind === "invite" ? "set up their account" : "sign in as them"}.</p></section>`;
+      <div class="actions">${inRow ? wa + copy + '<button type="button" class="btn" data-linkdone>Done</button>' : copy + wa}</div>
+      <p class="hint">Only send it to ${esc(L.name)}: anyone with this link can ${L.kind === "invite" ? "set up their account" : "sign in as them"}.</p>`;
+    return inRow ? `<div class="linkbox inrow" id="rowlink"><b>${L.kind === "invite" ? "Invite link" : "Sign-in link"} ready</b>${body}</div>`
+      : `<section class="panel linkbox"><h3>${L.kind === "invite" ? "Invite link" : "Sign-in link"} for ${esc(L.name)}</h3>${body}</section>`;
   }
   // The club join link: one link people use to add themselves
   function joinLinkPanel(link) {
@@ -5221,20 +5245,21 @@ ended: "Resigned" }
   async function makeLink(m, kind) {
     if (kind === "invite") {
       const r = await api("POST", `/members/${m.id}/invite`, { sendEmail: false });
-      linkNotice = { kind, name: m.name, phone: m.phone, link: r.link, note: "A new invite link. Any older invite link for them no longer works." };
+      linkNotice = { kind, id: m.id, name: m.name, phone: m.phone, link: r.link, note: "A new invite link. Any older invite link for them no longer works." };
     } else {
       const r = await api("POST", `/members/${m.id}/signin-link`);
-      linkNotice = { kind, name: m.name, phone: m.phone, link: r.link, note: "It signs them in on whichever phone opens it." };
+      linkNotice = { kind, id: m.id, name: m.name, phone: m.phone, link: r.link, note: "It signs them in on whichever phone opens it." };
     }
   }
-  function memberRow(m) {
+  // box: the link just made for them, shown in their row
+  function memberRow(m, box) {
     const facts = [m.email, m.phone, m.handicapIndex && "Index " + m.handicapIndex, m.suburb,
       [m.title, m.company].filter(Boolean).join(", "), m.joinedByLink && "joined with the link"].filter(Boolean);
     return `<li><div><b>${esc(m.name)}</b> ${m.role !== "member" ? `<span class="pill">${ROLE_NAME[m.role]}</span>` : ""} ${m.status === "invited" ? '<span class="pill ask">Invited</span>' : ""}
         <small>${facts.map(esc).join(" · ")}</small></div>
       <div class="actions">${canManage(m) ? `<a class="btn" href="#member=${m.id}">Edit</a>` +
         (m.status === "invited" ? `<button type="button" class="btn" data-link="invite" data-id="${m.id}">Invite link</button>`
-          : `<button type="button" class="btn" data-link="signin" data-id="${m.id}">Sign-in link</button>`) : ""}</div></li>`;
+          : `<button type="button" class="btn" data-link="signin" data-id="${m.id}">Sign-in link</button>`) : ""}</div>${box || ""}</li>`;
   }
 
   /* ---------- Reading spreadsheets (.xlsx or CSV): adding members, and past results ---------- */
@@ -5537,6 +5562,9 @@ ended: "Resigned" }
     const [{ members }, join] = await Promise.all([api("GET", "/members"), api("GET", "/join-link")]);
     const setUp = members.filter((m) => m.status === "active").length;
     const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
+    // A link made from a member's row shows in that row; a new member's (from the form) at the top, by the form
+    const rowLink = linkNotice && linkNotice.id && members.some((m) => m.id === linkNotice.id) ? linkNotice : null;
+    if (rowLink) linkNotice = null;
     render(`<div class="head-row"><h2 class="section-h">Members</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}, ${setUp} set up</span></div>
       ${members.length ? `<p class="hint" style="margin-top:0">${esc(kinds.join(" · "))}</p>
         <div class="actions" style="margin-bottom:14px"><a class="btn btn-primary" href="#handicaps">Update handicaps</a><a class="btn btn-primary" href="#memberships">Update memberships</a></div>` : ""}
@@ -5556,7 +5584,10 @@ ended: "Resigned" }
       </details>
       ${MEMBERSHIPS.map(([k]) => [k, members.filter((m) => m.membership === k)]).filter(([, list]) => list.length).map(([k, list]) =>
         `<div class="mgroup" id="members-${k}"><h2 class="section-h">${MEMBERSHIP_GROUP[k]}</h2><span class="count">${list.length}</span></div>
-        <ul class="mlist panel">${list.map(memberRow).join("")}</ul>`).join("")}`, "members");
+        <ul class="mlist panel">${list.map((m) => memberRow(m, rowLink && rowLink.id === m.id ? linkBoxHtml(rowLink, true) : "")).join("")}</ul>`).join("")}`, "members");
+    // The row's link in view (the page stays where it was; this only moves it if the box would be off the screen)
+    const rl = document.getElementById("rowlink");
+    if (rl) rl.scrollIntoView({ block: "nearest", behavior: "smooth" });
     document.getElementById("importFile").onchange = (e) => { const file = e.target.files[0]; if (file) importMembers(file, document.getElementById("importOut")); };
     wire("f", async (v) => {
       if (!status.emailEnabled) v.sendEmail = false;
@@ -5569,6 +5600,7 @@ ended: "Resigned" }
     view.onclick = (e) => {
       const c = e.target.closest("[data-copy]");
       if (c) return copyText(c.dataset.copy, c);
+      if (e.target.closest("[data-linkdone]")) return refresh();
       const b = e.target.closest("[data-link]");
       if (b) { const m = members.find((x) => x.id === +b.dataset.id); return act(() => makeLink(m, b.dataset.link)); }
       const j = e.target.closest("[data-join]");
