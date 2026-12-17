@@ -1049,14 +1049,14 @@ nav.tabs svg { width: 28px; height: 28px; }
       : a === "no" ? "You said you’re not playing." : "";
     const day = dateOf(d.game.bookingsOpenOn).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" });
     return `<section class="panel book" id="book"><h2>Are you playing?</h2>${said ? `<p>${esc(said)}</p>` : ""}
-      <p class="hint">Bookings open on ${esc(day)}, 30 days before the event. You can say whether you’re playing from then.${said ? " Ask an organiser if you need a change before then." : ""}</p></section>`;
+      <p class="hint">Bookings open on ${esc(day)}, the day after the event before it. You can say whether you’re playing from then.${said ? " Ask an organiser if you need a change before then." : ""}</p></section>`;
   }
   function bookingPanel(d) {
     const g = d.game, mine = d.mine, a = mine ? mine.answer : null, sp = d.spots;
     if (g.status === "cancelled") return "";
     if (!canAnswer(d)) return bookingDone(d);
-    // Bookings open 30 days before (bookingsOpenOn): before then nobody answers, Yes or No (December 2026, the owner's
-    // rule; the server refuses it too). Someone an organiser has already put in sees their booking.
+    // Bookings open the day after the event before it (bookingsOpenOn, from the server): before then nobody answers,
+    // Yes or No (December 2026, the owner's rules; the server refuses it too). Someone an organiser has already put in sees their booking.
     if (g.bookingsOpenOn && d.today < g.bookingsOpenOn) return bookingNotYet(d);
     // A new Yes goes on the waiting list when the event is full, or others are already waiting
     const toWait = !!sp.max && (sp.left === 0 || d.waiting.length > 0);

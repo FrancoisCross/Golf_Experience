@@ -1694,10 +1694,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
   // Answers can't change once your own round is closed, or the round is closed for everyone
   const answerLocked = (g) => !!(g.roundClosed || (g.mine && g.mine.roundClosed));
-  // Bookings open 30 days before an event (bookingsOpenOn, from the server; golf tour events any time). Before then
-  // members can't answer at all, Yes or No (December 2026, the owner's rule; the server refuses it too).
+  // Bookings open the day after the event before it (bookingsOpenOn, from the server; golf tour events any time). Before
+  // then members can't answer at all, Yes or No (December 2026, the owner's rules; the server refuses it too).
   const yesWaits = (g, today) => !!g.bookingsOpenOn && today < g.bookingsOpenOn;
-  const yesFromText = (g) => `Bookings open on ${longDate(g.bookingsOpenOn)}, 30 days before the event. You can say whether you’re playing from then.`;
+  const yesFromText = (g) => `Bookings open on ${longDate(g.bookingsOpenOn)}, the day after the event before it. You can say whether you’re playing from then.`;
   // What a member is down as before bookings open (someone an organiser put in), or "" with no answer
   const notYetSaid = (m) => (!m ? "" : m.answer === "yes" ? "You’re down as playing" + (m.cart ? ", with a cart." : ".")
     : m.answer === "wait" ? `You’re number ${m.waitingPlace} on the waiting list.` : m.answer === "no" ? "You said you’re not playing." : "");
@@ -2085,7 +2085,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       <div class="filters"><div class="lbtabs" role="group" aria-label="Show">
           <button type="button" data-evf="all" aria-pressed="true">All · ${up.length + tup.length}</button><button type="button" data-evf="event" aria-pressed="false">Events · ${up.length}</button><button type="button" data-evf="tour" aria-pressed="false">Golf tours · ${tup.length}</button></div>
         <span class="hint">Members say whether they’re playing in the AGA Golf phone app.</span></div>
-      <section class="panel" data-evsec="event"><div class="panel-h"><div><h3>Events</h3><p>Bookings open 30 days before each event</p></div><a href="#year">Year calendar ›</a></div>
+      <section class="panel" data-evsec="event"><div class="panel-h"><div><h3>Events</h3><p>Bookings open the day after the event before</p></div><a href="#year">Year calendar ›</a></div>
         ${up.length ? `<div class="scroll"><table class="dt evtable" style="min-width:820px"><thead><tr><th>Date</th><th>Event</th><th>Course</th><th>Booked</th><th class="n">Waiting</th><th class="n">Cart seats</th><th class="n">Price</th><th>Bookings</th><th><span class="sr">Open</span></th></tr></thead>
           <tbody>${up.map(evRow).join("")}</tbody></table></div>` : `<p class="empty">No events coming up yet.${isOrg() ? " Press New event to add one." : ""}</p>`}</section>
       <section class="panel" data-evsec="tour"><div class="panel-h"><div><h3>Golf tours</h3><p>Trips of a few days, Blue v Red</p></div><a href="#tours">All tours ›</a></div>
@@ -3706,11 +3706,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     g.knockoutId && !ks.some((k) => k.id === g.knockoutId) ? [[String(g.knockoutId), g.knockoutName || "Match play knockout"]] : []);
   async function showGameForm(id) {
     if (!isOrg()) return go("games");
-    const [g, { courses }, { challenges: chList }] = await Promise.all([
+    const [g, { courses }, { challenges: chList }, near] = await Promise.all([
       id ? api("GET", "/games/" + id).then((r) => ({ ...r.game, challenges: r.challenges || [] }))
         : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null, maxCarts: null,
           divisions: [{ name: "Division A", from: null, to: "18.0" }, { name: "Division B", from: "18.1", to: null }], challenges: [] },
-      api("GET", "/courses"), api("GET", "/challenges")]);
+      api("GET", "/courses"), api("GET", "/challenges"),
+      // The events around now, for the preview's day bookings open (left out if they can't be read)
+      api("GET", "/games").catch((e) => { if (e.stale || e.status === 401) throw e; return { games: [], today: "" }; })]);
     // The course: one from the list (Wainui for a new game). An older game's course typed by hand stays as "Other".
     if (g.courseId === undefined) { const w = courses.find((c) => c.name === "Wainui") || courses[0]; g.courseId = w ? w.id : null; }
     let koYear = (g.playDate || String(new Date().getFullYear())).slice(0, 4);
@@ -3734,7 +3736,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     // a preview of the event beside it, kept up to date as the form changes (updPreview())
     const card = (n, title, sub, body) => `<fieldset class="fcard"><legend><span class="n">${n}</span>${title}${sub ? ` <small>· ${sub}</small>` : ""}</legend>${body}</fieldset>`;
     render(`<a class="back" href="${id ? "#game=" + id : "#games"}">‹ ${id ? "Back to the event" : "All events"}</a>
-      <div class="dash-h"><div><h2>${id ? "Edit event" : "New event"}</h2><p>${id ? "Changes show to members straight away." : "Members can say they’re playing from 30 days before the event."}</p></div></div>
+      <div class="dash-h"><div><h2>${id ? "Edit event" : "New event"}</h2><p>${id ? "Changes show to members straight away." : "Members can say whether they’re playing from the day after the event before it."}</p></div></div>
       <div class="fwrap"><form class="form" id="f">
         ${card(1, "The event", "", `<div class="fgrid c3">${input("Event name", "name", g.name, 'maxlength="80" autocomplete="off" placeholder="For example Christmas Stableford"', "Optional. Without a name, the event is shown by its format.")}
           ${select("Type of event", "kind", [["normal", "Normal event"], ["major", "Major"], ["tour", "Golf tour"]], g.tour ? "tour" : g.major ? "major" : "normal",
@@ -3769,12 +3771,17 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         ${errP}<div class="actions"><button class="btn btn-primary" type="submit">${id ? "Save changes" : "Create event"}</button><a class="btn" href="${id ? "#game=" + id : "#games"}">Cancel</a></div>
       </form>
       <aside class="fpreview" aria-label="Preview"><div class="pv"><div class="pv-top"><small id="pvWhen"></small><b id="pvName"></b><span id="pvKind"></span></div><dl class="evdl" id="pvList"></dl></div>
-        <section class="panel"><h3>What happens next</h3><ol><li>The event shows under Events and in the phone app.</li><li>Members say whether they’re playing in the AGA Golf app, from 30 days before.</li>
+        <section class="panel"><h3>What happens next</h3><ol><li>The event shows under Events and in the phone app.</li><li>Members say whether they’re playing in the AGA Golf app, from the day after the event before it.</li>
           <li>You draw the groups on the event’s page, from the day before.</li><li>After the round, close it for everyone and give the positions.</li></ol></section></aside></div>`, "games");
     // A new course has other tees: offer them, starting from its usual tee. Singles match play goes with the individual games.
     const form = document.getElementById("f");
     // The preview beside the form, and under the date when bookings open and the round can start (the server's
-    // BOOKING_DAYS, 30, and the day before at the first tee)
+    // bookingsOpenOn(): the day after the latest earlier event that isn't cancelled or a golf tour event, from the events
+    // of the last 90 days and to come; and the day before at the first tee)
+    const opensFor = (date) => {
+      const prev = near.games.filter((x) => x.id !== g.id && x.status !== "cancelled" && !x.tour && x.playDate < date).map((x) => x.playDate).sort().pop();
+      return prev ? addDays(prev, 1) : null;
+    };
     const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
     const updPreview = () => {
       const v = values(form), date = /^\d{4}-\d\d-\d\d$/.test(v.playDate) ? v.playDate : "", opt = (n) => (form[n] && form[n].selectedOptions[0] ? form[n].selectedOptions[0].text : "");
@@ -3790,7 +3797,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       const open = document.getElementById("pvOpen"), start = document.getElementById("pvStart");
       open.hidden = start.hidden = !date;
       if (date) {
-        open.textContent = v.kind === "tour" ? "Members can answer any time" : `Bookings open ${longDate(addDays(date, -30))}`;
+        const opens = v.kind === "tour" ? null : opensFor(date);
+        open.textContent = v.kind === "tour" ? "Members can answer any time" : opens && opens > near.today ? `Bookings open ${longDate(opens)}, the day after the event before it` : "Bookings open straight away";
         start.textContent = `The round can start from ${longDate(addDays(date, -1))}${v.teeTime ? " at " + fmtTime(v.teeTime) : ""}`;
       }
     };

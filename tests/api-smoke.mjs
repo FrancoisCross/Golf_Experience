@@ -637,7 +637,9 @@ let capId;
 const capGame = (who) => who.get("/games/" + capId).then((r) => expect(r, 200));
 await step("A game can have a number of players; empty means no limit", async () => {
   for (const bad of ["0", "201", "abc", "2.5"]) expect(await org.post("/games", { playDate: nzDate(12), format: "stableford", maxPlayers: bad }), 400);
-  capId = expect(await org.post("/games", { name: "Capped", playDate: nzDate(12), format: "stableford", maxPlayers: "2" }), 200).game.id;
+  // Today: bookings for an event open the day after the event before it, so today's is always open (other steps leave
+  // events in the days ahead)
+  capId = expect(await org.post("/games", { name: "Capped", playDate: nzDate(0), format: "stableford", maxPlayers: "2" }), 200).game.id;
   assert.equal((await capGame(mem)).game.maxPlayers, 2);
   assert.equal(expect(await org.patch("/games/" + capId, { maxPlayers: "" }), 200).game.maxPlayers, null);
   expect(await org.patch("/games/" + capId, { maxPlayers: 2 }), 200);
@@ -686,7 +688,7 @@ await step("Saying No leaves the waiting list; without a number of players nobod
   assert.equal((await capGame(admin)).spots.left, null);
 });
 await step("Two members saying Yes at the same moment for the last spot: one gets it, the other waits", async () => {
-  const g = expect(await org.post("/games", { name: "Last spot", playDate: nzDate(12), format: "stableford", maxPlayers: 2 }), 200).game;
+  const g = expect(await org.post("/games", { name: "Last spot", playDate: nzDate(0), format: "stableford", maxPlayers: 2 }), 200).game;
   expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes" }), 200);
   for (let round = 1; round <= 5; round++) {
     const answers = await Promise.all([org, mem].map((p) => p.put(`/games/${g.id}/booking`, { answer: "yes" }).then((r) => expect(r, 200).answer)));
@@ -706,7 +708,7 @@ await step("Two members saying Yes at the same moment for the last spot: one get
   expect(await delGame(g.id), 200);
 });
 await step("Over the number of players, those who said Yes last go first on the waiting list, and the draw leaves them out", async () => {
-  const g = expect(await org.post("/games", { name: "Too many", playDate: nzDate(12), format: "stableford", maxPlayers: 3 }), 200).game;
+  const g = expect(await org.post("/games", { name: "Too many", playDate: nzDate(0), format: "stableford", maxPlayers: 3 }), 200).game;
   expect(await admin.put(`/games/${g.id}/booking`, { answer: "yes" }), 200);
   expect(await org.put(`/games/${g.id}/booking`, { answer: "yes" }), 200);
   assert.equal(expect(await org.put(`/games/${g.id}/bookings/${memId}`, { answer: "yes" }), 200).answer, "yes");
@@ -727,7 +729,7 @@ await step("Over the number of players, those who said Yes last go first on the 
 });
 await step("An event can have a number of carts, two seats each: once the seats are taken, members can't ask for one, but organisers can give one", async () => {
   for (const bad of ["-1", "201", "abc", "1.5"]) expect(await org.post("/games", { playDate: nzDate(12), format: "stableford", maxCarts: bad }), 400);
-  const g = expect(await org.post("/games", { name: "Carts", playDate: nzDate(12), format: "stableford", maxCarts: "1" }), 200).game;
+  const g = expect(await org.post("/games", { name: "Carts", playDate: nzDate(0), format: "stableford", maxCarts: "1" }), 200).game;
   assert.equal(g.maxCarts, 1);
   // One cart is two seats. A guest's seat counts; one member gets the last seat, the next can't, but can still play without one
   expect(await org.post(`/games/${g.id}/guests`, { name: "Cart guest", cart: true }), 200);
@@ -943,7 +945,7 @@ await step("A player closes a round once all 18 holes have a score, on the day o
   for (const bad of [100, -1, 30.5, "30", null]) expect(await close(mem, roundId, "m" + memId, bad), 400);
   expect(await close(mem, roundId, "m99999", 30), NOT_FOUND);
   soonId = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford" }), 200).game.id;
-  expect(await mem.put(`/games/${soonId}/booking`, { answer: "yes" }), 200);
+  expect(await org.put(`/games/${soonId}/bookings/${memId}`, { answer: "yes" }), 200); // its bookings may not be open yet
   expect(await close(mem, soonId, "m" + memId, 30), 400);
   assert.deepEqual(expect(await close(mem, roundId, "m" + memId, 33, card("P")), 200), { ok: true, final: false });
   const d = await roundGame(mem);
@@ -1320,21 +1322,29 @@ await step("Admin recovery needs ADMIN_RECOVERY_KEY in Netlify; with it, the adm
 });
 
 console.log("\nWhen members can say Yes, and when a round can start");
-await step("Members answer from 30 days before an event (neither Yes nor No before), can change a No back to Yes, and answer a golf tour event any time", async () => {
-  const far = expect(await org.post("/games", { playDate: nzDate(40), teeTime: "08:30", format: "stableford" }), 200).game;
-  assert.equal(far.bookingsOpenOn, nzDate(10));
-  assert.match(expect(await mem.put(`/games/${far.id}/booking`, { answer: "yes" }), 400).error, /open on .*30 days before/);
-  assert.match(expect(await mem.put(`/games/${far.id}/booking`, { answer: "no" }), 400).error, /open on/); // No waits too (the owner's rule)
-  expect(await org.put(`/games/${far.id}/bookings/${memId}`, { answer: "yes" }), 200); // an organiser can still put them in
-  expect(await mem.put(`/games/${far.id}/booking`, { answer: "no" }), 400); // ... and the member still can't answer before then
-  const tour = expect(await org.post("/games", { playDate: nzDate(40), format: "stableford", tour: true }), 200).game;
-  assert.equal(tour.bookingsOpenOn, null);
+await step("Bookings open the day after the event before (not a cancelled or golf tour event); members can't answer before, can change a No to Yes after", async () => {
+  // Far ahead, so the other steps' events don't come between them
+  const first = expect(await org.post("/games", { playDate: "2032-03-10", teeTime: "08:30", format: "stableford" }), 200).game;
+  const next = expect(await org.post("/games", { playDate: "2032-04-14", teeTime: "08:30", format: "stableford" }), 200).game;
+  assert.equal(next.bookingsOpenOn, "2032-03-11"); // the day after 10 March
+  const off = expect(await org.post("/games", { playDate: "2032-04-01", format: "stableford" }), 200).game;
+  assert.equal(expect(await mem.get(`/games/${next.id}`), 200).game.bookingsOpenOn, "2032-04-02"); // now the event before is 1 April
+  expect(await org.patch("/games/" + off.id, { status: "cancelled" }), 200);
+  const tour = expect(await org.post("/games", { playDate: "2032-04-07", format: "stableford", tour: true }), 200).game;
+  assert.equal(tour.bookingsOpenOn, null); // members answer a golf tour event any time
+  assert.equal(expect(await mem.get(`/games/${next.id}`), 200).game.bookingsOpenOn, "2032-03-11"); // cancelled and tour events don't count
+  assert.match(expect(await mem.put(`/games/${next.id}/booking`, { answer: "yes" }), 400).error, /open on .*day after the event before/);
+  assert.match(expect(await mem.put(`/games/${next.id}/booking`, { answer: "no" }), 400).error, /open on/); // No waits too (the owner's rule)
+  expect(await org.put(`/games/${next.id}/bookings/${memId}`, { answer: "yes" }), 200); // an organiser can still put them in
+  expect(await mem.put(`/games/${next.id}/booking`, { answer: "no" }), 400); // ... and the member still can't answer before then
   expect(await mem.put(`/games/${tour.id}/booking`, { answer: "yes" }), 200);
-  const soon = expect(await org.post("/games", { playDate: nzDate(30), format: "stableford" }), 200).game;
-  expect(await mem.put(`/games/${soon.id}/booking`, { answer: "no" }), 200); // exactly 30 days before: open
-  expect(await mem.put(`/games/${soon.id}/booking`, { answer: "yes" }), 200); // changed their mind after a No
-  assert.equal(expect(await mem.get(`/games/${soon.id}`), 200).mine.answer, "yes");
-  for (const id of [far.id, tour.id, soon.id]) expect(await delGame(id), 200);
+  // Today's event: the event before it was on an earlier day, so it's open; a No can change to Yes
+  const today = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford" }), 200).game;
+  assert.ok(!today.bookingsOpenOn || today.bookingsOpenOn <= nzDate(0));
+  expect(await mem.put(`/games/${today.id}/booking`, { answer: "no" }), 200);
+  expect(await mem.put(`/games/${today.id}/booking`, { answer: "yes" }), 200); // changed their mind after a No
+  assert.equal(expect(await mem.get(`/games/${today.id}`), 200).mine.answer, "yes");
+  for (const id of [first.id, next.id, off.id, tour.id, today.id]) expect(await delGame(id), 200);
 });
 await step("Each event says when its round can be started: the day before, at the tee time, New Zealand time", async () => {
   const summer = expect(await org.post("/games", { playDate: "2030-12-14", teeTime: "08:30", format: "stableford" }), 200).game;
@@ -2103,7 +2113,7 @@ await step("An organiser deletes the tour, with its players", async () => {
 console.log("\nMoney in: payments for events, and the Finance page");
 let finGame;
 await step("A member adds their payment for an event: it counts once an organiser confirms it", async () => {
-  const gid = expect(await org.post("/games", { playDate: nzDate(10), format: "stableford", priceGame: "25", priceCart: "30" }), 200).game.id;
+  const gid = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", priceGame: "25", priceCart: "30" }), 200).game.id;
   expect(await mem.post(`/games/${gid}/me/payments`, { amount: "25" }), 400); // not playing yet
   expect(await mem.put(`/games/${gid}/booking`, { answer: "yes", cart: true }), 200);
   expect(await mem.post(`/games/${gid}/me/payments`, { amount: "55", particulars: "x".repeat(13) }), 400); // 12 characters at most
