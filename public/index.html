@@ -1671,9 +1671,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   const playingText = (g) =>String(g.yesCount + g.guestCount) + (g.maxPlayers ? ` of ${g.maxPlayers}` : "");
   // Would a new Yes go on the waiting list? When the game is full, or others are already waiting
   const joinsWaiting = (g) => !!g.maxPlayers && (g.yesCount + g.guestCount >= g.maxPlayers || g.waitCount > 0);
-  function yesButton(answer, toWaitingList, notYet) {
+  function yesButton(answer, toWaitingList) {
     if (answer === "wait") return '<button type="button" data-ans="yes" class="waiting" aria-pressed="true">On the waiting list</button>';
-    return `<button type="button" data-ans="yes" aria-pressed="${answer === "yes"}"${notYet ? " disabled" : ""}>${answer !== "yes" && toWaitingList ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
+    return `<button type="button" data-ans="yes" aria-pressed="${answer === "yes"}">${answer !== "yes" && toWaitingList ? "Join the waiting list" : "Yes, I’m playing"}</button>`;
   }
   // A member's own answer. When the game is full, a Yes puts them on the waiting list, and the message says so.
   // Saying No on the day, after saying Yes, takes them out of the line-up: they're asked first.
@@ -1694,10 +1694,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
   // Answers can't change once your own round is closed, or the round is closed for everyone
   const answerLocked = (g) => !!(g.roundClosed || (g.mine && g.mine.roundClosed));
-  // Members can say Yes from 30 days before an event (bookingsOpenOn, from the server; golf tour events any time).
-  // Someone already playing or on the waiting list can still change their booking.
-  const yesWaits = (g, today, mine) => !!g.bookingsOpenOn && today < g.bookingsOpenOn && mine !== "yes" && mine !== "wait";
-  const yesFromText = (g) => `You can say you’re playing from ${longDate(g.bookingsOpenOn)}, 30 days before the event.`;
+  // Bookings open 30 days before an event (bookingsOpenOn, from the server; golf tour events any time). Before then
+  // members can't answer at all, Yes or No (December 2026, the owner's rule; the server refuses it too).
+  const yesWaits = (g, today) => !!g.bookingsOpenOn && today < g.bookingsOpenOn;
+  const yesFromText = (g) => `Bookings open on ${longDate(g.bookingsOpenOn)}, 30 days before the event. You can say whether you’re playing from then.`;
+  // What a member is down as before bookings open (someone an organiser put in), or "" with no answer
+  const notYetSaid = (m) => (!m ? "" : m.answer === "yes" ? "You’re down as playing" + (m.cart ? ", with a cart." : ".")
+    : m.answer === "wait" ? `You’re number ${m.waitingPlace} on the waiting list.` : m.answer === "no" ? "You said you’re not playing." : "");
   // The scoring app can start an event's round from the day before, at the tee time (startsFrom, from the server)
   const canStart = (g) => !g.startsFrom || Date.now() >= Date.parse(g.startsFrom);
   const dayBefore = (d) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
@@ -1719,11 +1722,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const fact =(label, value) => (value ? `<div><small>${label}</small><b>${esc(value)}</b></div>` : "");
     const when = `${d.toLocaleDateString("en-NZ", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-NZ", { month: "short" })}`;
     const more = [g.name ? formatName(g) : "", g.course, priceText(g)].filter(Boolean).join(" · ");
-    const notYet = yesWaits(g, today, mine);
-    const answer = g.status === "open" && !answerLocked(g)
+    const notYet = yesWaits(g, today);
+    const answer = g.status === "open" && !answerLocked(g) && notYet
+      ? `<div><p class="ask-h">Are you playing?</p><p class="small">${esc([notYetSaid(g.mine), yesFromText(g)].filter(Boolean).join(" "))}</p></div>`
+      : g.status === "open" && !answerLocked(g)
       ? `<div><p class="ask-h">Are you playing?</p><div class="seg" role="group" aria-label="Are you playing in ${esc(title)}?">
-          ${yesButton(mine, joinsWaiting(g), notYet)}
-          <button type="button" data-ans="no" aria-pressed="${mine === "no"}">No, not this time</button></div>${notYet ? `<p class="small" style="margin-top:8px">${esc(yesFromText(g))}</p>` : ""}</div>`
+          ${yesButton(mine, joinsWaiting(g))}
+          <button type="button" data-ans="no" aria-pressed="${mine === "no"}">No, not this time</button></div></div>`
       : `<div>${gamePill(g, today)}</div>`;
     return `<section class="nextcard" aria-labelledby="next-h">
       <p class="eyebrow">${g.playDate === today ? "Today’s event" : "Next event"}${kindTag(g)}</p>
@@ -3401,7 +3406,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const where = (g.teeTime ? fmtTime(g.teeTime) + " at " : "") + g.course;
     // A new Yes goes on the waiting list when the game is full, or others are already waiting
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
-    const notYet = yesWaits(g, d.today, mine && mine.answer);
+    const notYet = yesWaits(g, d.today);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
       : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
@@ -3432,9 +3437,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const headEnd = html.length;
     if (g.status !== "cancelled") {
       html += `<section class="panel"><h3>${open ? "Are you playing?" : "Your booking"}</h3>`;
-      if (open) {
+      // Before bookings open: the day they open, and no Yes or No
+      if (open && notYet) html += (notYetSaid(mine) ? `<p>${esc(notYetSaid(mine))}</p>` : "") +
+        `<p class="hint">${esc(yesFromText(g))}${notYetSaid(mine) ? " Ask an organiser if you need a change before then." : ""}</p>`;
+      else if (open) {
         html += `<div class="seg" role="group" aria-label="Are you playing?">
-          ${yesButton(mine && mine.answer, toWaitingList, notYet)}
+          ${yesButton(mine && mine.answer, toWaitingList)}
           <button type="button" data-ans="no" aria-pressed="${!!(mine && mine.answer === "no")}">No, not this time</button></div>`;
         if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart && !mine.cart ? " disabled" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>` +
           (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.seats} cart seats are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
@@ -3444,8 +3452,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
           html += `<p class="owe">You’re number ${mine.waitingPlace} on the waiting list.</p>` + (canTake
             ? '<p>A spot is free, and you’re first on the waiting list.</p><div class="actions"><button type="button" class="btn btn-primary" data-ans="yes">Take the spot</button></div>'
             : `<p class="hint">If a spot comes up, an organiser can move you in${mine.waitingPlace === 1 ? ", or you can take it yourself here" : ""}.</p>`);
-        } else if (notYet) html += `<p class="hint">${esc(yesFromText(g))} You can say No now if you won’t be playing.</p>`;
-        else if ((!mine || mine.answer === "no") && toWaitingList) html += `<p class="hint">${sp.left === 0 ? "The event is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
+        } else if ((!mine || mine.answer === "no") && toWaitingList) html += `<p class="hint">${sp.left === 0 ? "The event is full" : "Others are waiting for a spot"}: if you say Yes, you go on the waiting list.</p>`;
         else if (!mine) html += '<p class="hint">Let the organisers know either way.</p>';
       } else {
         html += `<p>${mine ? (mine.answer === "yes" ? "You’re playing" + (mine.cart ? ", with a cart." : ".")

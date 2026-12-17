@@ -1320,18 +1320,20 @@ await step("Admin recovery needs ADMIN_RECOVERY_KEY in Netlify; with it, the adm
 });
 
 console.log("\nWhen members can say Yes, and when a round can start");
-await step("A member can say Yes from 30 days before an event, No any time, and Yes to a golf tour event any time", async () => {
+await step("Members answer from 30 days before an event (neither Yes nor No before), can change a No back to Yes, and answer a golf tour event any time", async () => {
   const far = expect(await org.post("/games", { playDate: nzDate(40), teeTime: "08:30", format: "stableford" }), 200).game;
   assert.equal(far.bookingsOpenOn, nzDate(10));
-  assert.match(expect(await mem.put(`/games/${far.id}/booking`, { answer: "yes" }), 400).error, /30 days before/);
-  expect(await mem.put(`/games/${far.id}/booking`, { answer: "no" }), 200);
+  assert.match(expect(await mem.put(`/games/${far.id}/booking`, { answer: "yes" }), 400).error, /open on .*30 days before/);
+  assert.match(expect(await mem.put(`/games/${far.id}/booking`, { answer: "no" }), 400).error, /open on/); // No waits too (the owner's rule)
   expect(await org.put(`/games/${far.id}/bookings/${memId}`, { answer: "yes" }), 200); // an organiser can still put them in
-  expect(await mem.put(`/games/${far.id}/booking`, { answer: "yes", cart: true }), 200); // already playing: they can change it
+  expect(await mem.put(`/games/${far.id}/booking`, { answer: "no" }), 400); // ... and the member still can't answer before then
   const tour = expect(await org.post("/games", { playDate: nzDate(40), format: "stableford", tour: true }), 200).game;
   assert.equal(tour.bookingsOpenOn, null);
   expect(await mem.put(`/games/${tour.id}/booking`, { answer: "yes" }), 200);
   const soon = expect(await org.post("/games", { playDate: nzDate(30), format: "stableford" }), 200).game;
-  expect(await mem.put(`/games/${soon.id}/booking`, { answer: "yes" }), 200); // exactly 30 days before
+  expect(await mem.put(`/games/${soon.id}/booking`, { answer: "no" }), 200); // exactly 30 days before: open
+  expect(await mem.put(`/games/${soon.id}/booking`, { answer: "yes" }), 200); // changed their mind after a No
+  assert.equal(expect(await mem.get(`/games/${soon.id}`), 200).mine.answer, "yes");
   for (const id of [far.id, tour.id, soon.id]) expect(await delGame(id), 200);
 });
 await step("Each event says when its round can be started: the day before, at the tee time, New Zealand time", async () => {

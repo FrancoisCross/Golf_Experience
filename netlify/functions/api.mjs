@@ -1585,11 +1585,13 @@ route("PUT", "/games/:id/booking", async ({ me, body }, id) => {
   if (g.round_closed_at) fail(400, "The round has been closed, so answers can’t change now. Ask an organiser if yours needs to.");
   let answer = vAnswer(body.answer);
   const cur = (await db().sql`SELECT answer, cart, round_closed_at FROM bookings WHERE game_id = ${g.id} AND member_id = ${me.id}`)[0];
-  // Yes opens 30 days before the event (golf tour events any time); someone already playing or waiting can still change their booking
+  // Bookings open 30 days before the event (golf tour events any time). Before then members can't answer at all, Yes or
+  // No (December 2026, the owner's rule); organisers can still put anyone in. Once open, someone who said No can change
+  // their mind.
   const opens = g.tour ? null : addDays(g.play_date, -BOOKING_DAYS);
-  if (answer === "yes" && opens && nzToday() < opens && !(cur && (cur.answer === "yes" || cur.answer === "wait"))) {
+  if (opens && nzToday() < opens) {
     const day = new Date(opens + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-    fail(400, `You can say you’re playing from ${day}, ${BOOKING_DAYS} days before the event. You can say No now if you won’t be playing.`);
+    fail(400, `Bookings for this event open on ${day}, ${BOOKING_DAYS} days before. You can say whether you’re playing from then.`);
   }
   if (cur && cur.round_closed_at && answer !== "yes") fail(400, "Your round is closed, so you’re down as playing. Ask an organiser if that needs to change.");
   const waitingNow = async () => waitingOrder(await db().sql`SELECT member_id, waiting_since FROM bookings WHERE game_id = ${g.id} AND answer = 'wait'`);
