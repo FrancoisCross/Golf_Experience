@@ -169,7 +169,7 @@ In `netlify/database/migrations/0002_games_and_bookings.sql`:
 
 ### The line-up
 - Everyone playing is in the game's line-up: members who said Yes, and guests.
-- An organiser puts each player in a match (1 to 8) and a team (Blue or Red) with one choice, for example "Match 2 · Red", and can choose a tee for this game (otherwise the event's tee, else the course's usual tee; it was the member's usual tee until December 2026).
+- An organiser puts each player in a match (1 to 18) and a team (Blue or Red) with one choice, for example "Match 2 · Red", and can choose a tee for this game (otherwise the event's tee, else the course's usual tee; it was the member's usual tee until December 2026).
 - The club page warns when a match doesn't suit the game format, for example "2 scores to count (pairs) needs 2 players on each team". The team sizes copy the scoring app's.
 - Members see the line-up on the game page (names only, by match) and which match they're in.
 - A member who says No leaves the line-up. Changing a Yes (adding a cart) keeps their place.
@@ -278,7 +278,7 @@ Database: `netlify/database/migrations/0009_players_and_waiting_list.sql` adds `
 |---|---|---|
 | `PUT /api/games/:id/booking` | member | Now answers `{ answer: "yes" }` or `{ answer: "wait", waitingPlace }` |
 | `PUT /api/games/:id/bookings/:memberId` | organiser | `answer` can also be `"wait"`; `"yes"` moves someone in, even over the number of players |
-| `POST /api/games/:id/draw` | organiser | `{ perSide }` (1 to 4): the random draw, saved for everyone at once. Refused if it needs more than 8 matches |
+| `POST /api/games/:id/draw` | organiser | `{ perSide }` (1 to 4): the random draw, saved for everyone at once. Refused if it needs more than 18 matches |
 | `POST /api/games/:id/swap-matches` | organiser | `{ a, b }`: everyone in match a moves to match b and the other way round |
 
 ## Courses, closing rounds and final results (December 2026)
@@ -385,6 +385,11 @@ Database: `netlify/database/migrations/0012_password_reset.sql` lets the `tokens
 - **Membership:** each member is a **Full member** (everyone to start with), **Waiting to join** or a **Guest member**. Organisers set it when adding a member or on the member's page; the Members list shows it, with a count of each. It's for the club's records only: it doesn't change bookings, the line-up or the leaderboard.
 - **Dragging the groups (computers):** in the line-up, organisers can drag a player onto a team in a match, onto another player to swap the two, onto "Not in a match yet", or onto the box that starts the next match. Phones and tablets without a mouse don't drag (dragging and scrolling fight on a touch screen), so they keep the Match and team list on each player, which also stays on computers.
 - **Carts in the line-up:** players who asked for a cart have a **Cart** label in the line-up, for organisers and members, and the line-up heading and each match count the carts.
+- **Bigger events (later in December 2026):** up to 72 players in 18 groups (it was 32 in 8), on the club page, the phone app and the scoring app.
+- **Club champs rules (later in December 2026, migration 0050):** the admin sets, for a year, how many best games count, how many games a member needs to qualify, and the Pink Scooter's points (Admin › Club champs). Earlier years keep theirs.
+- **Stableford set up on the phone (later in December 2026):** it plays off 100% and the club's own course card, as a club event does. In a club event the format, allowance and singles match play come from the event and can't be changed on the phone.
+- **Tie-breaks (later in December 2026, migration 0049):** the admin chooses how players level on points are split (Admin › Tie-breaks): a countback, the hardest holes by stroke index, the lower handicap, a sudden-death playoff, and splitting the points. Every one ticked is used, in the order chosen. An event keeps the ones it was closed with, so past results don’t move.
+- **Two-tee and shotgun starts (later in December 2026, migration 0047):** an event’s groups start from hole 1, from two holes (1 and 10 unless the organiser chooses others), or in a shotgun start, each group on its own hole. The app fills in each group’s tee time and starting hole, and organisers can change any of them. The scoring app starts each group on its own hole, and their scorecards come up once all 18 holes have a score. Cards still read 1 to 18.
 - **Tee times:** an event's tee time is chosen from a list, every 5 minutes from 6:00 am to 5:00 pm (or no tee time). The server refuses other times; an event saved earlier with another time keeps it.
 - **Match play off the lowest handicap** (Andries's request): in match play (team games won on holes, and Nassau) the lowest handicap in the match plays off 0 and everyone else gets the difference, as the rules of handicapping say. 18 against 20 gives the 20 two strokes, on stroke index 1 and 2; 10 against 30 gives the 30 twenty strokes (two on stroke index 1 and 2, one on the rest), where before each player got their own strokes and some fell on different holes. Shared-ball games compare the two team handicaps the same way. Stableford points, team totals, Skins and Vegas still use each player's own handicap.
 - **Countback** (Andries's request): players level on Stableford points are split by a countback: the most points on the last 9 holes, then the last 6, the last 3 and the last hole. The phone sends each hole's points when a round is closed. On the club page the positions from the points use it (an organiser can still change any position); it's used only when everyone on those points has a card from a phone whose points still add up to theirs, otherwise they share the higher place. The scoring app's Stableford leaderboard uses it once everyone level has finished 18 holes.

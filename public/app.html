@@ -145,6 +145,41 @@ main.home { padding-top: 22px; } /* the same curve over the banner as the other 
 .paybtn > svg { flex: none; width: 40px; height: 40px; padding: 8px; border-radius: 12px; background: var(--green-soft); color: var(--green); }
 .paybtn .l { flex: 1; }
 .paybtn .chev { font-size: 1.6rem; line-height: 1; color: var(--muted); }
+/* A round in play (December 2026, the owner asked): Home's card for organisers and the events list's tag */
+.hbox.livebtn { margin: 0 0 12px; border: 2px solid var(--green); }
+.hbox.livebtn > svg { background: var(--green); color: var(--on-green); }
+.livedot { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #22C55E; vertical-align: 1px; animation: livepulse 1.6s ease-out infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); } 100% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); } }
+@media (prefers-reduced-motion: reduce) { .livedot { animation: none; } }
+.pill.live { background: var(--green); color: var(--on-green); }
+.pill.live .livedot { width: 7px; height: 7px; margin-right: 5px; }
+/* Home's Match Play Knockout and Call Outs cards (December 2026, the owner asked): the leaderboard tab's icon in white on
+   its colour (LB_TABS, lbIcon()) */
+.hbox > svg.lbico, svg.lbico { flex: none; width: 40px; height: 40px; padding: 9px; border-radius: 12px; box-sizing: border-box; background: var(--c); color: #FFFFFF; }
+/* Call Outs (#callouts, December 2026, the owner asked): Home's card, the "You've been called out!" alert, the list and a call out */
+.hbox.coalert { margin: 0 0 12px; border: 2px solid var(--flag); background: var(--flag-soft); }
+.hbox.coalert > svg { background: var(--flag); color: var(--ink); }
+.cocard .vs { overflow-wrap: anywhere; }
+.cocard small.stake { color: var(--ink); }
+.cohead { text-align: center; }
+.cohead .vs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: 4px 0 8px; font-size: 1.3rem; font-weight: 700; }
+.cohead .vs i { font-style: normal; font-size: 0.9rem; color: var(--muted); }
+.cohead .vs span.me { background: var(--flag-soft); padding: 2px 8px; border-radius: 8px; }
+.cohead .hint { margin: 0 !important; }
+.cofacts { display: grid; gap: 12px; margin: 0; }
+.cofacts small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.cofacts b { font-size: 1.1rem; }
+.cofacts a { color: var(--green); }
+.cofacts .sub { display: block; color: var(--muted); font-size: 0.92rem; }
+.corules { white-space: pre-wrap; margin: 2px 0 0 !important; }
+.costake { background: var(--flag-soft); border-radius: 12px; padding: 12px 14px; margin-top: 14px; }
+.costake small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.costake b { font-size: 1.15rem; overflow-wrap: anywhere; }
+.cores { font-size: 1.3rem; font-weight: 700; }
+.coacts { display: grid; gap: 8px; margin-top: 12px; }
+.coico { display: inline-flex; flex: none; width: 26px; height: 26px; padding: 4px; border-radius: 50%; background: var(--flag-soft); color: var(--ink); box-sizing: border-box; }
+.coico svg { width: 100%; height: 100%; }
+.btn.wa { background: #25D366; color: #073B1E; border-color: #25D366; gap: 8px; }
 /* My Golf (#mygolf, December 2026, the owner's design): a fixed card of the member's season, nothing to tap but the
    years and the rounds. Chart colours checked for colour-blind readers: the par lines and the won/halved/lost ramp */
 .mg { --s1: #257de0; --s2: #f47230; --s3: #00b894; --w1: #0A5A38; --w2: #3F8A5C; --w3: #97BCA3; --grid: #E7ECE6; --axis: #C5CFC7; display: flex; flex-direction: column; gap: 14px; }
@@ -192,6 +227,10 @@ main.home { padding-top: 22px; } /* the same curve over the banner as the other 
 .mg-bar .bar i:last-child { border-radius: 0 4px 4px 0; }
 .mg-bar .bar i:only-child { border-radius: 4px; }
 .mg-bar small { color: var(--muted); font-size: 0.82rem; }
+/* My Golf's Call Outs panel (December 2026, the owner asked) */
+.mg-co td small { display: block; }
+.mg-co td a { color: var(--green); font-weight: 600; text-decoration: none; }
+.mg-co h3 { margin: 4px 0 0; font-size: 1rem; }
 @media (max-width: 370px) { .mg-kpi b, .mg-mini b { font-size: 2rem; } .mg-t { font-size: 0.84rem; } }
 
 /* The sections under the banner */
@@ -230,6 +269,12 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 .grp.mine { box-shadow: 0 0 0 3px #F5C518; }
 .grp .g-head { background: #0A4A30; color: #FFFFFF; padding: 8px 12px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-weight: 700; font-size: 0.85rem; }
 .grp .g-head b { color: #F5C518; font-size: 1.05rem; }
+/* The hole a group starts on, in a two-tee or shotgun start */
+.grp .g-hole { margin-left: auto; background: #F5C518; color: #13261C; border-radius: 99px; padding: 1px 9px; font-size: 0.8rem; }
+/* Edit game: each group's tee time and starting hole, for organisers to change */
+.grp .g-start { display: flex; gap: 8px; padding: 8px 12px 0; }
+.grp .g-start label { flex: 1; min-width: 0; margin: 0; font-size: 0.78rem; font-weight: 600; color: #4F6157; }
+.grp .g-start select { width: 100%; margin: 2px 0 0; min-height: 40px; font-size: 16px; }
 .grp ul { list-style: none; margin: 0; padding: 8px 12px 10px; }
 .grp li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-weight: 600; font-size: 0.95rem; }
 .grp li .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -344,7 +389,16 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 .subtabs a[aria-current="page"] { background: var(--green-soft); color: var(--green); }
 .subtabs a[aria-current="page"] img { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--flag); }
 .sec-title { font-size: 1.45rem; font-weight: 700; margin: 22px 2px 10px; }
-.subtabs + .sec-title { margin-top: 4px; }
+.subtabs + .sec-title, .lbtabs + .sec-title { margin-top: 4px; }
+/* The leaderboard's tabs (the owner's design, December 2026): coloured pills, three to a row, each with a small icon */
+.lbtabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+.lbtabs a { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 6px 7px; border-radius: 999px; box-sizing: border-box;
+  background: var(--c) linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.08)); border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); color: #FFFFFF; font-size: 0.8rem; font-weight: 600; line-height: 1.1; text-align: center; text-decoration: none; }
+.lbtabs svg { flex: none; width: 16px; height: 16px; }
+.lbtabs span { min-width: 0; }
+.lbtabs a[aria-current="page"] { box-shadow: 0 0 0 2px var(--bg, #FFFFFF), 0 0 0 4px var(--flag); }
+@media (max-width: 370px) { .lbtabs { gap: 6px; } .lbtabs a { padding: 6px 6px; gap: 4px; font-size: 0.74rem; } .lbtabs svg { width: 14px; height: 14px; } }
 .you { display: inline-block; vertical-align: 2px; margin-left: 2px; border-radius: 4px; padding: 0 5px; background: var(--green); color: var(--on-green);
   font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.6; }
 .podium { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
@@ -826,7 +880,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     return `<a class="gcard${g.status === "cancelled" ? " cancelled" : ""}" href="#event=${g.id}">
       <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
       <div class="gmain"><b>${esc(gameTitle(g))}${kindTag(g)}</b><small>${esc(line2)}</small><small>${esc(line3)}</small>
-      <div class="gme">${answerPill(g, today)}</div></div></a>`;
+      <div class="gme">${answerPill(g, today)}${g.scoring ? ' <span class="pill live"><span class="livedot" aria-hidden="true"></span>Scoring</span>' : ""}</div></div></a>`;
   }
 
   // The banner: the member on Home, a back link and the screen's heading on the others
@@ -844,7 +898,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const back = document.getElementById("back");
     back.hidden = !meNow; // signing in or joining: nowhere to go back to
     back.href = "#" + backTo;
-    back.textContent = backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("mygolf") ? "‹ My Golf" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
+    back.textContent = backTo.startsWith("callouts") ? "‹ Call Outs" : backTo.startsWith("coboard") ? "‹ Leaderboard" : backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("mygolf") ? "‹ My Golf" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
       : backTo === "tours" ? "‹ All tours" : backTo.startsWith("tour") ? "‹ Tour" : "‹ Home";
     document.title = title ? `${title} · AGA Golf` : "AGA Golf";
   }
@@ -894,10 +948,10 @@ nav.tabs svg { width: 28px; height: 28px; }
   function homeData() {
     // This year's knockouts, each with its draw, to find your match
     const kos = api("/knockouts").then((r) => Promise.all(r.knockouts.map((k) => api("/knockouts/" + k.id).then((d) => ({ k, d }))))).catch(() => []); // the card still opens the knockouts
-    return Promise.all([api("/games"), api("/rounds"), kos, api("/tours").then((r) => r.tours, () => [])]);
+    return Promise.all([api("/games"), api("/rounds"), kos, api("/tours").then((r) => r.tours, () => []), api("/callouts").then((r) => r.callouts, () => [])]);
   }
   async function showHome(draw, arg, pre) {
-    const [{ today, games }, r, kos, tours] = await (pre || homeData());
+    const [{ today, games }, r, kos, tours, cos] = await (pre || homeData());
     // Previous rounds: this year's, or last year's early in the year before any have been played
     let rounds = r.rounds;
     if (!rounds.length) rounds = (await api("/rounds?year=" + (+today.slice(0, 4) - 1))).rounds;
@@ -916,22 +970,54 @@ nav.tabs svg { width: 28px; height: 28px; }
     // Not on the home screen yet (a phone, in the browser): a card that opens the help, until it's hidden on #install
     const installCard = (isIos() || isAndroid()) && !installed() && !installHidden()
       ? `<a class="hbox paybtn installbtn" href="#install">${PHONE_ICON}<div class="l"><b>Add AGA Golf to your home screen</b><small>Show me how</small></div><span class="chev" aria-hidden="true">›</span></a>` : "";
-    draw("", installCard +
+    // Call Outs (December 2026, the owner asked): someone has called you out (at the top, until you answer), and the Call Outs card
+    const toAnswer = cos.filter((c) => c.canAnswer);
+    const coAlerts = toAnswer.slice(0, 3).map((c) => `<a class="hbox paybtn coalert" href="#callout=${c.id}">${CALLOUT_ICON}<div class="l"><b>You’ve been called out!</b>` +
+      `<small>${esc(c.challenger.name)} · ${esc(c.format.name)} at ${esc(coWhere(c))}</small></div><span class="chev" aria-hidden="true">›</span></a>`).join("");
+    const coOn = cos.filter((c) => c.state === "on" && (c.challenger.me || c.opponent.me)).length;
+    const coSub = toAnswer.length ? `${plural(toAnswer.length, "call out")} for you to answer` : coOn ? `${plural(coOn, "game")} on` : "Call out another member for a game";
+    // Rounds in play (December 2026, the owner asked): an event whose scoring has started and isn't closed for everyone,
+    // for everyone (first for organisers only), opening every group's Match Play and Board (the scoring app's watch mode,
+    // where organisers also have Edit game, for closing the scoring for everyone)
+    const liveCards = games.filter((g) => g.scoring).map((g) => liveCard(g, watchHref(g.id))).join("");
+    draw("", liveCards + installCard + coAlerts +
       section("Next Event", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => homeEvent(g, today)).join("")}</div>`
         : '<p class="empty">No events coming up yet.</p>') +
       section("Previous Rounds", "#rounds", rounds.length ? `<div class="list">${rounds.slice(0, HOME_ROUNDS).map(homeRound).join("")}</div>`
         : '<p class="empty">No previous rounds yet.</p>') +
       // Tournaments: the match play knockout and the golf tour, a card each, side by side (the owner's design, December 2026)
       `<div class="sec-h"><h2>Tournaments</h2></div><div class="tgrid${tourBox ? "" : " solo"}">
-        <a class="hbox tbox" href="${ko.href}">${BRACKET_ICON}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>` +
+        <a class="hbox tbox" href="${ko.href}">${lbIcon("mpboard")}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>` +
         (!tourBox ? "" : `<a class="hbox tbox" href="${tour ? "#tour=" + tour.id : "#tour"}">${TOUR_ICON}<b>${esc(tour ? tour.name : "Golf Tour")}</b>` +
         (tour ? `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>`
           : "<small>No tour coming up yet</small>") + "</a>") + "</div>" +
       // My Golf (December 2026, the owner asked): your season's rounds, scoring and match play
+      `<a class="hbox paybtn cobtn" href="#callouts">${lbIcon("coboard")}<div class="l"><b>Call Outs</b><small>${esc(coSub)}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       `<a class="hbox paybtn" href="#mygolf">${CHART_ICON}<div class="l"><b>My Golf</b><small>Your rounds, scoring and match play</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       // Payments (December 2026, the owner asked): your AGA yearly fee, and the handicap fee for an AGA Handicap Member
       (appPay.fees ? `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>` : ""));
   }
+  // When a score came in, New Zealand time: "9:42 am", with the day when it wasn't today
+  function scoreTime(iso) {
+    const last = new Date(iso), lastDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(last);
+    return last.toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" }) + (lastDay === todayIso() ? "" : " " + shortDate(lastDay));
+  }
+  // A round in play (Home, the Event screen and Edit game): the event, its day, and how far the scoring has got, opening
+  // href (every group's Match Play and Board, watchHref()). title replaces the event's name and day (on the event's own screens).
+  function liveCard(g, href, title) {
+    const s = g.scoring;
+    const facts = [plural(s.cards, "card"), `${Math.min(s.thru, 18)} of 18 holes`, s.closedRounds ? `${plural(s.closedRounds, "round")} closed` : "", `last score ${scoreTime(s.lastAt)}`].filter(Boolean).join(" · ");
+    return `<a class="hbox paybtn livebtn" href="${href}">${FLAG_ICON}<div class="l"><b><span class="livedot" aria-hidden="true"></span>Round in play</b>` +
+      `<small>${esc(title || gameTitle(g) + " · " + shortDate(g.playDate))}</small><small>${esc(facts)}</small></div><span class="chev" aria-hidden="true">›</span></a>`;
+  }
+  // A round in play's Match Play and Board for every group, read only: the scoring app's watch mode (scoring.html?watch=ID)
+  const watchHref = (id) => `scoring.html?watch=${id}&app=1#stableford`;
+  // A leaderboard tab's icon (LB_TABS) in white on its colour: Home's Match Play Knockout and Call Outs cards
+  function lbIcon(key) {
+    const t = LB_TABS.find((x) => x[0] === key);
+    return `<svg class="lbico" style="--c:${t[2]}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t[3]}</svg>`;
+  }
+  const FLAG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></svg>';
   const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/><path d="M10.5 18.5h3"/></svg>';
   // Home's cards (the owner's design, December 2026): the next event with your answer and a picture of a hole, the last
   // previous round with its winners, and the tournaments
@@ -941,7 +1027,6 @@ nav.tabs svg { width: 28px; height: 28px; }
     '<path d="M57 14V3" stroke="#FFFFFF" stroke-width="1.4"/><path d="M57 3h7l-2 2.2 2 2.2h-7z" fill="#F5C518"/></svg>';
   const CAL_ICON = '<svg class="hico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg>';
   const TROPHY = '<svg class="trophy" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0z" fill="#E2A300"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5A3.5 3.5 0 0 1 16.5 10" fill="none" stroke="#E2A300" stroke-width="1.8"/><path d="M10.5 13h3l.5 4h-4z" fill="#E2A300"/><rect x="7.5" y="17" width="9" height="3.5" rx="1" fill="#C98F00"/></svg>';
-  const BRACKET_ICON = '<svg class="tico" viewBox="0 0 28 28" fill="none" stroke="#B7862B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h5v6M3 20h5v-6M8 14h5"/><path d="M14 9h8v3a4 4 0 0 1-8 0z" fill="#E2A300" stroke="#B7862B"/><path d="M18 16v3M15.5 21h5"/></svg>';
   const TOUR_ICON = '<svg class="tico" viewBox="0 0 28 28" aria-hidden="true"><ellipse cx="14" cy="23" rx="11" ry="3.6" fill="#5DB04A"/><path d="M11 23V4" stroke="#2F7D3B" stroke-width="2" stroke-linecap="round"/><path d="M11.8 4h10l-3 3.4 3 3.4h-10z" fill="#0C6B43"/></svg>';
   // What the Payments button says you pay: the yearly fee for a full member, the handicap fee for a handicap member
   const payWhat = (me) => {
@@ -993,13 +1078,15 @@ nav.tabs svg { width: 28px; height: 28px; }
     const inOrder = (list) => list.slice().sort((a, b) => pos(a) - pos(b));
     return Object.values(by).sort((a, b) => a.m - b.m).map((mt) => ({ m: mt.m, blue: inOrder(mt.blue), red: inOrder(mt.red) }));
   }
-  // Each group's tee time: the event's, then TEE_GAP minutes apart (the same as the club page and the scoring app)
-  const TEE_GAP = 8;
-  function groupTime(teeTime, m) {
-    if (!teeTime) return "";
-    const [h, mi] = teeTime.split(":").map(Number), t = h * 60 + mi + (m - 1) * TEE_GAP;
-    return fmtTime(`${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
-  }
+  // Each group's tee time and starting hole, worked out by the server (game.groups, migration 0047: one tee, two tees or a
+  // shotgun start, and any an organiser changed)
+  const groupStart = (g, m) => (g.groups || []).find((x) => x.group === m) || { group: m, time: "", hole: 1 };
+  // A group's heading: its tee time and number, and its starting hole when any group (all) doesn't start on hole 1 (the
+  // same as the club page and the scoring app)
+  const groupHead = (g, m, all) => { const s = groupStart(g, m), t = fmtTime(s.time);
+    return `${t ? `<b>${t}</b>` : ""}Group ${m}${all.some((n) => groupStart(g, n).hole !== 1) ? `<span class="g-hole">Hole ${s.hole}</span>` : ""}`; };
+  // "first tee 8:30 am", or "shotgun start 8:30 am"
+  const firstTee = (g) => (g.teeTime ? (g.startType === "shotgun" ? "shotgun start " : "first tee ") + fmtTime(g.teeTime) : g.startType === "shotgun" ? "shotgun start" : "");
   const CART_ICON = '<svg class="cart-i" viewBox="0 0 24 24" fill="none" stroke="#0C6B43" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Cart">' +
     '<path d="M5 4h13M7 4v7M17 4l2 7"/><path d="M3 11h18v5H3z" fill="#F5C518"/><circle cx="7" cy="18" r="2" fill="#FFFFFF"/><circle cx="17" cy="18" r="2" fill="#FFFFFF"/></svg>';
   const koPill = (p) => (p.knockout ? ` <span class="pill ko">Knockout v ${esc(p.knockout)}</span>` : "");
@@ -1013,7 +1100,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const line = (p) => `<li${p.me ? ' class="me"' : ""}><span class="tdot ${p.team}" title="${TEAM_NAME[p.team]}"></span>${nameHtml(p)}</li>`;
     return `<section class="groups">
       <p class="g-sum">${plural(placed, "player")} · ${plural(ms.length, "group")}${anyCart ? ` · ${CART_ICON} = cart` : ""}</p>
-      <div class="ggrid">${ms.map((mt) => `<div class="grp${mt.m === myGroup ? " mine" : ""}"><div class="g-head">${groupTime(g.teeTime, mt.m) ? `<b>${groupTime(g.teeTime, mt.m)}</b>` : ""}Group ${mt.m}</div>` +
+      <div class="ggrid">${ms.map((mt) => `<div class="grp${mt.m === myGroup ? " mine" : ""}"><div class="g-head">${groupHead(g, mt.m, ms.map((x) => x.m))}</div>` +
         `<ul>${mt.blue.concat(mt.red).map(line).join("")}</ul></div>`).join("")}</div>
       ${rest.length ? `<p class="g-rest">Not in a group yet: ${rest.map((p) => esc(p.name)).join(", ")}</p>` : ""}</section>`;
   }
@@ -1217,7 +1304,9 @@ nav.tabs svg { width: 28px; height: 28px; }
     // Your payments for this event (Money in, migration 0032), under your booking
     const pay = appPay.games && d.myPayments && g.status !== "cancelled" ? payPanel(d, d.myPayments, "GAME", g.playDate, !!(d.mine && d.mine.answer === "yes")) : "";
     if (chOpen !== null && !(d.challenges || []).some((c) => c.id === chOpen && c.canEnter)) chOpen = null;
-    if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players + challengePanel(d), when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); wireChallenges(d); }
+    // A round in play: every group's Match Play and Board, for everyone
+    const live = d.scoring && !g.roundClosed && g.status !== "cancelled" ? liveCard({ ...g, scoring: d.scoring }, watchHref(g.id), "See every group’s scores") : "";
+    if (draw(gameTitle(g), flash + live + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players + challengePanel(d), when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); wireChallenges(d); }
   }
 
   /* ---------- Previous Rounds (Previous rounds' View all): every event whose round is closed, a year at a time ---------- */
@@ -1333,6 +1422,31 @@ nav.tabs svg { width: 28px; height: 28px; }
       ${bar("Singles in events", sg.won, sg.halved, sg.lost, sg.won + sg.halved + sg.lost ? wl(sg.won, sg.halved, sg.lost).replace(/^w/, "W") : "")}
       <div class="mg-key" aria-hidden="true" style="font-weight:400;color:var(--muted)">${[["--w1", "Won"], ["--w2", "Halved"], ["--w3", "Lost"]].map(([c, l]) => `<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(${c})"></i>${l}</span>`).join("")}</div></section>`;
   }
+  // Call Outs (December 2026, the owner asked): /analysis's callOuts, as the club page's Golf analysis shows them: how many
+  // you made and received, won, halved and lost (the win rate counts a halved one as half), head to head, and your latest
+  const MG_CALLOUTS = 5;
+  function mgCalloutPanel(co) {
+    const head = '<h2>Call Outs</h2><p class="sub">Games you called someone out for, or were called out for</p>';
+    if (!co || !co.list.length) return `<section class="panel">${head}<p class="empty" style="margin:0">No call outs yet. <a href="#callouts">Call someone out</a>.</p></section>`;
+    const done = co.won + co.halved + co.lost, rate = done ? Math.round(((co.won + co.halved / 2) / done) * 100) : null;
+    const answers = [`${co.accepted} accepted`, `${co.declined} declined`, co.waiting ? `${co.waiting} waiting for an answer` : ""].filter(Boolean).join(" · ");
+    const bar = done ? `<div class="mg-bar"><div><b>Results</b><span>${plural(done, "game")} played</span></div><div class="bar" role="img" aria-label="${co.won} won, ${co.halved} halved, ${co.lost} lost">` +
+      [[co.won, "--w1"], [co.halved, "--w2"], [co.lost, "--w3"]].filter(([v]) => v).map(([v, c]) => `<i style="width:${(v / done) * 100}%;background:var(${c})"></i>`).join("") +
+      `</div><small>Won ${co.won}${co.halved ? `, halved ${co.halved}` : ""}, lost ${co.lost}${co.noResult ? ` · ${co.noResult} with no result` : ""}</small></div>
+      <div class="mg-key" aria-hidden="true" style="font-weight:400;color:var(--muted)">${[["--w1", "Won"], ["--w2", "Halved"], ["--w3", "Lost"]].map(([c, l]) => `<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(${c})"></i>${l}</span>`).join("")}</div>`
+      : '<p class="mg-note" style="margin:0">No results yet: a call out’s result comes from the cards once its event’s round is closed.</p>';
+    const rivals = co.rivals.length ? `<h3>Head to head</h3><table class="mg-t"><thead><tr><th>Opponent</th><th class="n">Won</th><th class="n">Halved</th><th class="n">Lost</th></tr></thead><tbody>` +
+      co.rivals.map((r) => `<tr><td>${esc(r.name)}</td><td class="n">${r.won}</td><td class="n">${r.halved}</td><td class="n">${r.lost}</td></tr>`).join("") + "</tbody></table>" : "";
+    const OUT = { won: "Won", halved: "Halved", lost: "Lost" };
+    const latest = `<h3>Latest</h3><table class="mg-t"><tbody>` + co.list.slice(0, MG_CALLOUTS).map((x) => `<tr${x.outcome === "won" ? ' class="win"' : ""}>
+      <td><a href="#callout=${x.id}">${esc(x.made ? "You v " + x.other : x.other + " v you")}</a><small>${esc(x.format)} · ${esc(shortDate(x.game.playDate))}</small></td>
+      <td class="n">${x.outcome ? `${OUT[x.outcome]}<small>${esc(x.text)}</small>` : `<small>${esc((CO_PILL[x.state] || ["", x.state])[1])}</small>`}</td></tr>`).join("") + "</tbody></table>" +
+      (co.list.length > MG_CALLOUTS ? `<a class="btn ghost" href="#callouts">All call outs</a>` : "");
+    return `<section class="panel mg-co">${head}
+      <div class="mg-minis"><div class="mg-mini"><span>Call outs</span><b>${co.made + co.received}</b><span>${co.made} made · ${co.received} received</span></div>
+        <div class="mg-mini"><span>Win rate</span><b>${rate === null ? "–" : rate + "%"}</b><span>${esc(answers)}</span></div></div>
+      ${bar}${rivals}${latest}</section>`;
+  }
   async function showMyGolf(draw, y) {
     const q = y === "all" || /^\d{4}$/.test(y || "") ? y : "";
     const d = await api("/analysis" + (q ? "?year=" + q : "")), st = d.stats, all = d.year === "all";
@@ -1346,7 +1460,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       <div class="mg-kpi"><span>Rounds</span><b>${st.rounds}</b><span>${st.tourRounds ? `incl. ${plural(st.tourRounds, "tour round")}` : st.wins ? `${plural(st.wins, "win")}` : "played"}</span></div>
       <div class="mg-kpi"><span>Highest</span><b>${best ? best.points : "–"}${best ? "<small> pts</small>" : ""}</b><span>${best ? esc(best.course + ", " + dateOf(best.playDate).toLocaleDateString("en-NZ", { day: "numeric", month: "short" })) : "No points yet"}</span></div>
       <div class="mg-kpi"><span>Average</span><b>${st.avgPoints ?? "–"}</b><span>points a round</span></div></section>`;
-    draw("My Golf", `<div class="mg">${nav}${kpis}${mgParPanel(st.byPar)}${mgRoundsPanel(d)}${mgMatchPanel(d.matchPlay)}</div>`, all ? "Every season" : `Your ${d.year} season`);
+    draw("My Golf", `<div class="mg">${nav}${kpis}${mgParPanel(st.byPar)}${mgRoundsPanel(d)}${mgMatchPanel(d.matchPlay)}${mgCalloutPanel(d.callOuts)}</div>`, all ? "Every season" : `Your ${d.year} season`);
   }
 
   /* ---------- A previous round: the results a division at a time, the singles, and each card hole by hole ---------- */
@@ -1405,21 +1519,26 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (p.holePoints) rows.push({ label: "Points", cls: "pts", cells: holesOf((h) => (p.card[h] && typeof p.holePoints[h] === "number" ? String(p.holePoints[h]) : "")),
       tots: [sumOf(p.holePoints, 0, 8), sumOf(p.holePoints, 9, 17)] });
     const item = (l, v) => `<span>${l} <b>${v}</b></span>`;
-    return cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
+    return startNote(p.start) + cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
       item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + (p.hcp !== null && p.hcp !== undefined ? item("PH", fmtHcp(p.hcp)) : "") + "</div>" +
       phWorking(c, p) + MARK_KEY;
   }
   // The match after each hole: "2UP" in the leader's colour, "AS" when level
-  function mpStandings(holes) {
+  // (in the order the holes were played, from the group's starting hole, start 1 to 18; the card still reads 1 to 18)
+  function mpStandings(holes, start) {
     let a = 0, b = 0, played = 0, over = false;
-    return holes.map((w) => {
-      if (over || !w) return "";
+    const out = Array(18).fill("");
+    for (let i = 0; i < 18; i++) {
+      const h = ((start || 1) - 1 + i) % 18, w = holes[h];
+      if (over || !w) continue;
       if (w === "A") a++; else if (w === "B") b++;
       played++;
       if (Math.abs(a - b) > 18 - played) over = true;
-      return a === b ? "AS" : `<span class="${a > b ? "va" : "vb"}">${Math.abs(a - b)}UP</span>`;
-    });
+      out[h] = a === b ? "AS" : `<span class="${a > b ? "va" : "vb"}">${Math.abs(a - b)}UP</span>`;
+    }
+    return out;
   }
+  const startNote = (start) => (start > 1 ? `<p class="cardnote">Started on hole ${start}</p>` : "");
   function singlesText(m) {
     const r = m.result, name = (t) => esc(m.names[t === "A" ? 0 : 1]);
     if (!r.played) return "No scores";
@@ -1439,10 +1558,10 @@ nav.tabs svg { width: 28px; height: 28px; }
       rows.push({ label: esc(short[i]), team: t, cells: holesOf((h) => (card[h] ? `<span class="sco${m.holes[h] === t ? " won" : ""}" data-g="${t}">${esc(card[h])}</span>` : "") + strokeDots(m.strokes[i][h])),
         tots: [grossOf(card, 0, 8), grossOf(card, 9, 17)] });
     });
-    rows.push({ label: "Status", cls: "stand", cells: mpStandings(m.holes), tots: ["", ""] });
+    rows.push({ label: "Status", cls: "stand", cells: mpStandings(m.holes, m.start), tots: ["", ""] });
     const gets = m.hcps.some((x) => x === null) ? "Not everyone had a handicap" : m.hcps[0] > 0 ? `${esc(m.names[0])} got ${m.hcps[0]} ${m.hcps[0] === 1 ? "stroke" : "strokes"}`
       : m.hcps[1] > 0 ? `${esc(m.names[1])} got ${m.hcps[1]} ${m.hcps[1] === 1 ? "stroke" : "strokes"}` : "Level handicaps";
-    return cardTables(rows, won) + `<div class="cfoot"><span><b>${singlesText(m)}</b></span></div>` +
+    return startNote(m.start) + cardTables(rows, won) + `<div class="cfoot"><span><b>${singlesText(m)}</b></span></div>` +
       `<p class="cardnote">${gets}, at full handicap off the lower of the two. A circle marks who won the hole. Dots are the strokes received. Status is the match after each hole.</p>`;
   }
 
@@ -1478,8 +1597,17 @@ nav.tabs svg { width: 28px; height: 28px; }
       const rest = res.filter((r) => !r.division);
       if (rest.length) html += panel("Not in a division", rest.map((r) => ({ ...r, place: null, champsPts: null })), "");
     } else html = panel("Results", res.map((r) => ({ ...r, champsPts: r.champs })), champs ? "Club champs" : "");
+    // Level in 1st with a sudden-death playoff to come, and how players level on points were split (Admin › Tie-breaks)
+    const level = res.filter((r) => r.playoff), broken = res.some((r) => r.tieBroken && !r.placeSet);
+    if (level.length || broken) html += `<section class="panel">${level.length ? `<p style="margin:0${broken ? " 0 8px" : ""}"><b>${esc(listText(level.map((r) => r.name)))} are level in 1st place, so a sudden-death playoff decides it.</b></p>` : ""}${broken ? `<p class="hint" style="margin:0">${esc(d.tieBreak.text)}</p>` : ""}</section>`;
     // The Pink Scooter: the full member who finished last (the club page's pinkLine(), kept in step)
     if ((d.pinkShooter || []).length) html += `<section class="panel"><p class="pinkline" style="margin:0"><span class="pinkpill">Pink Scooter</span> ${esc(listText(d.pinkShooter))}</p></section>`;
+    // Call Outs played at the event, and who won each (the club page's calloutLines(), kept in step)
+    if ((d.callOuts || []).length) html += `<section class="panel"><h2>Call Outs</h2><ul class="chl">` + d.callOuts.map((c) => {
+      const w = c.winner === "challenger" ? c.challenger : c.winner === "opponent" ? c.opponent : null;
+      return `<li><span class="chname"><span class="coico" aria-hidden="true">${CALLOUT_ICON}</span><b>${esc(c.challenger.name)} v ${esc(c.opponent.name)}</b> <small>${esc(c.format)}</small></span>` +
+        `<span class="${w && w.me ? "me" : ""}">${w ? `Winner: ${esc(w.name)}` : c.winner === "halved" ? "Halved" : "No result"}${c.text ? ` <small>${esc(c.text)}</small>` : c.why ? ` <small>${esc(c.why)}</small>` : ""}</span></li>`;
+    }).join("") + "</ul></section>";
     // The event's challenges and their winners (the club page's challengesPanel(), kept in step)
     if ((d.challenges || []).length) html += `<section class="panel"><h2>Challenges</h2><ul class="chl">` + d.challenges.map((x) =>
       `<li><span class="chname">${chIcon(x.icon, true)}<b>${esc(x.name)}</b>${x.hole ? ` <small>Hole ${x.hole}</small>` : ""}</span><span class="${x.winner && x.winner.me ? "me" : ""}">${x.winner ? esc(x.winner.name) + (x.winner.guest ? " (guest)" : "") + (x.winner.detail ? ` <small>${esc(x.winner.detail)}</small>` : "") : "No winner"}</span></li>`).join("") +
@@ -1537,7 +1665,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       <td class="n">${fmtPts(p.average)}</td>${adjust ? `<td class="n adj adjc">${p.adjust ? "+" + p.adjust : ""}</td>` : ""}</tr>`;
     return `<section class="panel stand"><h2>${esc(title)} (${players.length})</h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th>
       <th class="n">Games</th><th class="n">Total</th><th class="n">Avg</th>${adjust ? '<th class="n adjc">Final adj.</th>' : ""}</tr></thead><tbody>` + q.map(row).join("") +
-      (nq.length ? `<tr class="sep"><td colspan="${cols}">Still to qualify: fewer than ${d.minGames} games</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>";
+      (nq.length ? `<tr class="sep"><td colspan="${cols}">Still to qualify: fewer than ${plural(d.minGames, "game")}</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>";
   }
   // An event in the winners list: its day, its name or format, and what to say under it. A previous round opens its
   // results; an event still to be played opens the event.
@@ -1547,18 +1675,30 @@ nav.tabs svg { width: 28px; height: 28px; }
       <div class="gdate"><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
       <div class="gmain"><b>${esc(gameTitle(g))}${kindTag(g)}</b>${text}</div></a>`;
   }
+  // The leaderboard's tabs (the owner's design, December 2026): address, name, colour and icon. The colours are the
+  // design's, a little darker so the white writing can be read (4.5:1 or more)
+  const LB_TABS = [
+    ["leaderboard", "Overall", "#8A6A2E", '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H5v2a3 3 0 0 0 3 3M16 5h3v2a3 3 0 0 1-3 3M12 13v4M8 20h8M10 17h4"/>'],
+    ["divisions", "Divisional", "#3D6A58", '<path d="M12 3l7 3v6c0 4.2-3 7.2-7 9-4-1.8-7-4.8-7-9V6z"/><path d="M12 3l7 3v6c0 4.2-3 7.2-7 9z" fill="currentColor" stroke="none" opacity="0.45"/>'],
+    ["pinkboard", "Pink Scooter", "#D81B60", '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 18h7.2M17 15.6 14 5h3M6 15.5 8 11h6.6"/>'],
+    ["mpboard", "Match Play", "#43567A", '<path d="M5 21 15 4"/><path d="M15 4l5 2.5-4.5 2.5"/><path d="M19 21 9 4"/><path d="M9 4 4 6.5l4.5 2.5"/>'],
+    ["chboard", "Challenges", "#8C5226", '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="4"/><circle cx="11" cy="13" r="0.8" fill="currentColor"/><path d="M11 13 20 4M17 4h3v3"/>'],
+    ["coboard", "Call Outs", "#7E3340", '<path d="M3 10v4h3l6 5V5L6 10z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>']
+  ];
   async function showLeaderboard(draw, y, which) {
     const year = /^\d{4}$/.test(y || "") ? +y : null;
-    const key = ["divisions", "chboard", "mpboard", "pinkboard"].includes(which) ? which : "leaderboard";
-    const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
-    // Five tabs, each with its picture (the owner's order and pictures): Overall, Divisional and Pink Scooter, then Match Play and Challenges
+    const key = ["divisions", "chboard", "mpboard", "pinkboard", "coboard"].includes(which) ? which : "leaderboard";
+    const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : key === "coboard" ? "/callout-board" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
+    // Six tabs as coloured pills, each with a small icon (the owner's design, December 2026, replacing their round pictures):
+    // Overall, Divisional and Pink Scooter, then Match Play, Challenges and Call Outs (the owner's order, LB_TABS)
     const top = `<div class="yearnav top"><a class="btn ghost" href="#${key}=${d.year - 1}">‹ ${d.year - 1}</a>` +
       (d.year < thisYear ? `<a class="btn ghost" href="#${key}=${d.year + 1}">${d.year + 1} ›</a>` : "<span></span>") + "</div>" +
-      `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "Overall", "overall"], ["divisions", "Divisional", "divisional"], ["pinkboard", "Pink Scooter", "pink"], ["mpboard", "Match Play", "matchplay"], ["chboard", "Challenges", "challenges"]]
-        .map(([h, l, pic]) => `<a href="#${h}=${d.year}"${key === h ? ' aria-current="page"' : ""}><img src="img/lb-${pic}.webp" alt="" width="68" height="68">${l}</a>`).join("") + "</nav>";
+      `<nav class="lbtabs" aria-label="Leaderboards">` + LB_TABS
+        .map(([h, l, c, ico]) => `<a href="#${h}=${d.year}" style="--c:${c}"${key === h ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg><span>${l}</span></a>`).join("") + "</nav>";
     if (key === "chboard") return draw(`${d.year} Leaderboard`, top + challengeBoard(d));
     if (key === "mpboard") return draw(`${d.year} Leaderboard`, top + matchBoard(d));
     if (key === "pinkboard") return draw(`${d.year} Leaderboard`, top + pinkBoard(d));
+    if (key === "coboard") return draw(`${d.year} Leaderboard`, top + calloutBoard(d));
     const links = `<div class="lblinks"><a href="./#points=${d.year}">Points table ›</a>${key === "leaderboard" ? `<a href="./#adjust=${d.year}">Final adjustments ›</a>` : ""}</div>`;
     let body;
     if (key === "leaderboard") {
@@ -1569,7 +1709,7 @@ nav.tabs svg { width: 28px; height: 28px; }
           (g.tour ? " · doesn’t count for the club champs" : "");
         return winRow(g, `<small>${esc(result)}</small>`);
       }).join("");
-      body = (q.length ? podium(q) : `<section class="panel"><p class="empty" style="margin:0">Nobody has qualified for ${d.year} yet: members need ${d.minGames} games.</p></section>`) +
+      body = (q.length ? podium(q) : `<section class="panel"><p class="empty" style="margin:0">Nobody has qualified for ${d.year} yet: members need ${plural(d.minGames, "game")}.</p></section>`) +
         (d.players.length ? standingsTable("Everyone", d.players, d, true) : "") + links +
         `<h2 class="sec-title">Event winners</h2>` + (events ? `<div class="glist">${events}</div>` : `<p class="empty">No events in ${d.year}.</p>`);
     } else {
@@ -1591,8 +1731,26 @@ nav.tabs svg { width: 28px; height: 28px; }
     const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => winRow(g, `<small>Pink Scooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
     return `<section class="panel stand"><h2><span class="pinkpill">Pink Scooter</span></h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Points</th></tr></thead><tbody>` +
       d.pink.map(row).join("") + `</tbody></table></div>
-      <p class="hint">The full member who finishes last in each event, overall (not in a division), gets a point. Players level in last place each get one. Golf tour events and guests don’t count.</p></section>` +
+      <p class="hint">The full member who finishes last in each event, overall (not in a division), gets ${d.pinkPoints === 1 ? "a point" : fmtPts(d.pinkPoints) + " points"}. Players level in last place each get it. Golf tour events and guests don’t count.</p></section>` +
       (events ? `<h2 class="sec-title">Each event’s Pink Scooter</h2><div class="glist">${events}</div>` : "");
+  }
+  // A call out's result in a line: "Mike beat Olivia", "Fran and Sam halved", or "Olivia v Mike" with no result
+  const coBeat = (c) => (c.winner === "halved" ? `${c.challenger.name} and ${c.opponent.name} halved`
+    : c.winner ? `${(c.winner === "challenger" ? c.challenger : c.opponent).name} beat ${(c.winner === "challenger" ? c.opponent : c.challenger).name}` : `${c.challenger.name} v ${c.opponent.name}`);
+  // The Call Outs leaderboard (December 2026, the owner asked; the club page's showCalloutBoard(), kept in step): 1 point for a
+  // call out won and ½ for a halved one, from /callout-board; then every result, each opening its call out
+  function calloutBoard(d) {
+    if (!d.players.length) return `<section class="panel"><p class="empty" style="margin:0">No call outs played in ${d.year} yet. A result shows here once its event’s round is closed. <a href="#callouts">Call someone out</a>.</p></section>`;
+    const row = (p) => `<tr class="${p.place === 1 ? "win" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.players)}</td>
+      <td><b>${esc(p.name)}</b><small>Won ${p.won}${p.halved ? ` · halved ${p.halved}` : ""} · lost ${p.lost}</small></td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`;
+    const res = d.results.map((c) => { const dt = dateOf(c.game.playDate);
+      return `<a class="gcard" href="#callout=${c.id}"><div class="gdate"><span>${dt.getDate()}</span><small>${dt.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
+        <div class="gmain"><b>${esc(coBeat(c))}</b><small>${esc([c.text, c.format, c.game.name || c.game.course].filter(Boolean).join(" · "))}</small><small>At stake: ${esc(c.stake)}</small></div></a>`; }).join("");
+    return `<section class="panel stand"><h2>Call Outs (${d.players.length})</h2><div class="scroll"><table class="lb lbd"><thead><tr><th>Pos</th><th>Player</th><th class="n">Played</th><th class="n">Points</th></tr></thead><tbody>` +
+      d.players.map(row).join("") + `</tbody></table></div>
+      <p class="hint">1 point for a call out won and ½ for a halved one, from the cards once the event’s round is closed. Level on points, more wins go ahead.</p>
+      <div class="coacts"><a class="btn ghost" href="#callouts">All call outs</a></div></section>` +
+      (res ? `<h2 class="sec-title">Results</h2><div class="glist">${res}</div>` : "");
   }
   // The Challenges leaderboard (the club page's showChallengeBoard(), kept in step): each member's total, and under their
   // name each challenge's icon and points
@@ -1631,7 +1789,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const players = going.filter((p) => p.matchNo === m && p.team), anyCart = players.some((p) => p.cart);
     const line = (p) => `<li${p.me ? ' class="me"' : ""}><span class="tdot ${p.team}" title="${TEAM_NAME[p.team]}"></span>${nameHtml(p)}</li>`;
     return `<section class="groups"><p class="g-sum">Your group${anyCart ? ` · ${CART_ICON} = cart` : ""}</p><div class="grp mine"><div class="g-head">` +
-      `${groupTime(g.teeTime, m) ? `<b>${groupTime(g.teeTime, m)}</b>` : ""}Group ${m}</div><ul>` +
+      `${groupHead(g, m, [...new Set(going.filter(isPlaced).map((p) => p.matchNo))])}</div><ul>` +
       players.filter((p) => p.team === "blue").concat(players.filter((p) => p.team === "red")).map(line).join("") + "</ul></div></section>";
   }
   async function showPlay(draw) {
@@ -1647,7 +1805,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       return;
     }
     const d = await api("/games/" + g.id), ev = d.game;
-    const when = dateOf(ev.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + (ev.teeTime ? ", first tee " + fmtTime(ev.teeTime) : "");
+    const when = dateOf(ev.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + (firstTee(ev) ? ", " + firstTee(ev) : "");
     const placed = d.mine && d.mine.matchNo && d.going.some((p) => p.me && p.team && p.matchNo === d.mine.matchNo);
     const group = placed ? myGroupCard(ev, d.going, d.mine.matchNo)
       : '<section class="panel"><p style="margin:0">Your group shows here once an organiser has made the groups.</p></section>';
@@ -2456,7 +2614,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     nassau: [1, 2], skins: [1, 4], vegas: [2, 2]
   };
   const drawSide = (format) => { const sd = FORMAT_SIDE[format] || [1, 4]; return Math.min(Math.max(2, sd[0]), sd[1]); };
-  const MAX_MATCHES = 8; // the server's and the scoring app's
+  const MAX_MATCHES = 18; // the server's and the scoring app's
   // A short message at the foot of the screen, so a change made far down the screen is seen where it was made
   let toastTimer = 0;
   function toast(msg, bad) {
@@ -2507,16 +2665,32 @@ nav.tabs svg { width: 28px; height: 28px; }
     const g = d.game, ps = playersOf(d);
     if (g.status === "cancelled") return "";
     const ms = matchesOf(ps), rest = ps.filter((p) => !isPlaced(p)), cap = 2 * drawSide(g.format), fixed = !!g.roundClosed;
-    const used = ms.map((x) => x.m), free = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => !used.includes(n));
+    const used = ms.map((x) => x.m), free = Array.from({ length: MAX_MATCHES }, (_, i) => i + 1).find((n) => !used.includes(n));
     const row = (p) => `<li class="lp${p.key === pickKey ? " picked" : ""}" data-key="${p.key}">${fixed ? "" : '<span class="grip" aria-hidden="true">⠿</span>'}` +
       (p.team ? `<span class="tdot ${p.team}" title="${TEAM_NAME[p.team]}"></span>` : "") + nameHtml(p) + "</li>";
-    const card = (mt) => {
-      const list = mt.blue.concat(mt.red), t = groupTime(g.teeTime, mt.m);
-      return `<div class="grp" data-drop="${mt.m}"><div class="g-head">${t ? `<b>${t}</b>` : ""}Group ${mt.m}<small>${list.length} of ${cap}</small></div><ul>${list.map(row).join("")}</ul></div>`;
+    // A group's tee time: each minute from half an hour before the event's first tee to three hours after it (every 5
+    // minutes of the day when it has none), as the club page's line-up offers
+    const times = (cur) => {
+      const list = [], hm = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+      const [h, mi] = (g.teeTime || "00:00").split(":").map(Number), first = h * 60 + mi;
+      for (let t = Math.max(360, g.teeTime ? first - 30 : 360); t <= Math.min(1170, g.teeTime ? first + 180 : 1170); t += g.teeTime ? 1 : 5) list.push(hm(t));
+      if (cur && !list.includes(cur)) { list.push(cur); list.sort(); }
+      return (g.teeTime ? [] : [["", "No time"]]).concat(list.map((t) => [t, fmtTime(t)]));
     };
+    const options = (list, cur) => list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`).join("");
+    const card = (mt) => {
+      const list = mt.blue.concat(mt.red), s = groupStart(g, mt.m), t = fmtTime(s.time);
+      const start = fixed ? "" : `<div class="g-start"><label>Tee time<select data-gtime="${mt.m}">${options(times(s.time), s.time)}</select></label>
+        <label>Starts on<select data-ghole="${mt.m}">${options(Array.from({ length: 18 }, (_, k) => [k + 1, "Hole " + (k + 1)]), s.hole)}</select></label></div>`;
+      return `<div class="grp" data-drop="${mt.m}"><div class="g-head">${t ? `<b>${t}</b>` : ""}Group ${mt.m}${s.hole !== 1 || g.startType !== "one" ? ` · Hole ${s.hole}` : ""}<small>${list.length} of ${cap}</small></div>${start}<ul>${list.map(row).join("")}</ul></div>`;
+    };
+    // Two groups on the same hole at the same time: said, not refused (a shotgun can send two groups from one hole)
+    const at = (m) => { const s = groupStart(g, m); return s.time + "/" + s.hole; };
+    const clashes = fixed ? "" : ms.filter((x, i) => groupStart(g, x.m).time && ms.findIndex((y) => at(y.m) === at(x.m)) < i).map((x) => {
+      const s = groupStart(g, x.m); return `<p class="ge-help"><b>Groups ${ms.find((y) => at(y.m) === at(x.m)).m} and ${x.m} both start on hole ${s.hole} at ${fmtTime(s.time)}.</b> Change one if that isn’t what you want.</p>`; }).join("");
     const help = fixed ? "" : `<p class="ge-help">Drag a player by ⠿ onto someone else to swap them (in the same group too, to change the order), or onto a group with room to move them there. Or tap a player, then tap where they go. In singles match play, Blue’s first player plays Red’s first.</p>`;
     return `<section class="groups ged" id="gedit"><div class="ge-top"><p class="g-sum">${plural(ps.length, "player")} · ${plural(ms.length, "group")}</p>` +
-      (fixed || ps.length < 2 ? "" : `<button type="button" class="btn small" data-act="draw">${ms.length ? "Draw again" : "Draw the groups"}</button>`) + "</div>" + help +
+      (fixed || ps.length < 2 ? "" : `<button type="button" class="btn small" data-act="draw">${ms.length ? "Draw again" : "Draw the groups"}</button>`) + "</div>" + help + clashes +
       `<div class="ggrid">${ms.map(card).join("")}` +
       (rest.length || (!fixed && ms.length) ? `<div class="grp out" data-drop="0"><div class="g-head">Not in a group</div><ul>${rest.length ? rest.map(row).join("") : '<li class="dz-empty">Drop a player here to take them out of their group</li>'}</ul></div>` : "") +
       (!fixed && free && ps.length ? `<div class="grp new" data-drop="${free}"><div class="g-head">New group</div><ul><li class="dz-empty">Drop a player here to start Group ${free}</li></ul></div>` : "") +
@@ -2527,7 +2701,8 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (!isOrganiser()) { draw("Edit game", '<section class="panel"><p style="margin:0">Only organisers and the admin can edit a game.</p></section>'); return; }
     const d = await api("/games/" + encodeURIComponent(id)), g = d.game;
     const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + " · " + g.course;
-    if (!draw("Edit game", manageActions(d) + addPanel(d) + groupsEditor(d), gameTitle(g) + " · " + when)) return;
+    const live = d.scoring && !g.roundClosed && g.status !== "cancelled" ? liveCard({ ...g, scoring: d.scoring }, watchHref(g.id), "See every group’s scores") : "";
+    if (!draw("Edit game", live + manageActions(d) + addPanel(d) + groupsEditor(d), gameTitle(g) + " · " + when)) return;
     const ps = playersOf(d), cap = 2 * drawSide(g.format), nameOf = (k) => (ps.find((p) => p.key === k) || { name: "" }).name;
     // After a change: draw the screen again where it was, with a message at the foot
     const again = (msg) => { keepY = window.scrollY; pickKey = null; if (msg) toast(msg); router(); };
@@ -2564,6 +2739,14 @@ nav.tabs svg { width: 28px; height: 28px; }
       if (there.length >= cap) { toast(`Group ${m} is full. Drop ${p.name} onto a player in it to swap them.`, true); return; }
       const blue = there.filter((x) => x.team === "blue").length, red = there.length - blue;
       return run(() => putPlace(key, { team: blue <= red ? "blue" : "red", matchNo: m }), `${p.name} is now in Group ${m}.`);
+    };
+    // A group's tee time or starting hole
+    view.onchange = (e) => {
+      const t = e.target, n = t.dataset.gtime || t.dataset.ghole;
+      if (!n) return;
+      const said = t.selectedOptions[0].text;
+      return t.dataset.gtime ? run(() => api(`/games/${g.id}/groups/${n}`, "PUT", { time: t.value }), `Group ${n} now tees off at ${said}.`)
+        : run(() => api(`/games/${g.id}/groups/${n}`, "PUT", { hole: +t.value }), `Group ${n} now starts on ${said.toLowerCase()}.`);
     };
     const markPick = () => view.querySelectorAll(".lp[data-key]").forEach((el) => el.classList.toggle("picked", el.dataset.key === pickKey));
     let dragged = false; // a drag just ended: its click isn't a tap
@@ -2604,7 +2787,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       }
       // Tap a player, then tap another player (to swap) or a group (to move there); tap them again to let go
       const lp = e.target.closest(".lp[data-key]"), zone = e.target.closest(".grp[data-drop]");
-      if (g.roundClosed || (!lp && !zone)) return;
+      if (g.roundClosed || (!lp && !zone) || e.target.closest(".g-start")) return;
       if (lp && !pickKey) { pickKey = lp.dataset.key; markPick(); return toast(`Now tap where ${nameOf(pickKey)} goes: a player to swap with, or a group.`); }
       if (!pickKey) return;
       if (lp && lp.dataset.key === pickKey) { pickKey = null; return markPick(); }
@@ -2919,19 +3102,179 @@ nav.tabs svg { width: 28px; height: 28px; }
     };
   }
 
+  /* ---------- Call Outs (#callouts / #callouts=YYYY, #callout=ID, #calloutnew; December 2026, the owner asked) ----------
+     A bit of fun, apart from the tournaments: a member calls out another member for a game at a club event they'll both
+     play in, with a format from the admin's list, their own rules and what's at stake. Everyone sees every call out; only
+     the member called out can accept it, or decline it with a reason from the admin's list. The result comes from the two
+     players' cards once the event's round is closed for everyone (the server works it out, off full handicap). */
+  const CALLOUT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h3l6 5V5L6 10z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  const WA_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
+  // Where a call out stands (the server's state), as a pill
+  const CO_PILL = { open: ["ask", "Waiting for an answer"], expired: ["", "Not answered"], declined: ["no", "Declined"], withdrawn: ["", "Withdrawn"],
+    on: ["yes", "Game on"], cancelled: ["warn", "Event cancelled"], played: ["yes", "Played"], noresult: ["", "No result"] };
+  const coPill = (c) => { const [cls, t] = CO_PILL[c.state] || ["", c.state]; return `<span class="pill ${cls}">${t}</span>`; };
+  const coName = (p) => (p.me ? "You" : p.name);
+  const coWhere = (c) => `${c.game.name || c.game.course} · ${shortDate(c.game.playDate)}`;
+  // The result in words: "Sam won · 3&2", "You won · 36 to 32 points", "Halved · All square"
+  function coResultText(c) {
+    if (!c.result) return "";
+    if (c.result.winner === "halved") return `Halved · ${c.result.text}`;
+    return `${coName(c.result.winner === "challenger" ? c.challenger : c.opponent)} won · ${c.result.text}`;
+  }
+  function coCard(c) {
+    const line = c.state === "played" ? coResultText(c) : c.state === "declined" && c.reason ? `Declined: ${c.reason}` : `At stake: ${c.stake}`;
+    return `<a class="card cocard" href="#callout=${c.id}"><div class="l"><b class="vs">${esc(coName(c.challenger))} v ${esc(coName(c.opponent))}</b>
+      <small>${esc(c.format.name)} · ${esc(coWhere(c))}</small><small class="stake">${esc(line)}</small></div>
+      <div class="r">${c.canAnswer ? '<span class="pill ask">Answer it</span>' : coPill(c)}</div></a>`;
+  }
+  // The WhatsApp message the challenger sends, with a link to the call out (WhatsApp asks who to send it to)
+  const coShare = (c) => "https://wa.me/?text=" + encodeURIComponent(`${c.challenger.name} has called you out on AGA Golf! ${c.format.name} at ${c.game.name || c.game.course} on ${shortDate(c.game.playDate)}. ` +
+    `At stake: ${c.stake}. Accept or decline here: ${location.origin}/app.html#callout=${c.id}`);
+
+  async function showCallouts(draw, y) {
+    const d = await api("/callouts" + (/^\d{4}$/.test(y || "") ? "?year=" + y : ""));
+    const flash = flashMsg ? `<p class="flash" role="status">${esc(flashMsg)}</p>` : "";
+    flashMsg = "";
+    const thisYear = +d.today.slice(0, 4);
+    const groups = [["To answer", (c) => c.canAnswer], ["Waiting for an answer", (c) => c.state === "open" && !c.canAnswer], ["Game on", (c) => c.state === "on"],
+      ["Results", (c) => c.state === "played" || c.state === "noresult"], ["Declined and withdrawn", (c) => ["declined", "withdrawn", "expired", "cancelled"].includes(c.state)]];
+    const body = groups.map(([h, f]) => { const l = d.callouts.filter(f); return l.length ? `<div class="sec-h"><h2>${h}</h2></div><div class="list">${l.map(coCard).join("")}</div>` : ""; }).join("");
+    const older = d.years.some((x) => x < d.year);
+    const nav = older || d.year < thisYear ? `<div class="yearnav">${older ? `<a class="btn ghost" href="#callouts=${d.year - 1}">‹ ${d.year - 1}</a>` : "<span></span>"}${d.year < thisYear ? `<a class="btn ghost" href="#callouts=${d.year + 1}">${d.year + 1} ›</a>` : ""}</div>` : "";
+    draw("Call Outs", flash + `<a class="btn editgame" href="#calloutnew">${CALLOUT_ICON} Call someone out</a>` +
+      (body || `<p class="empty">No call outs ${d.year === thisYear ? "yet. Be the first to call someone out" : "in " + d.year}.</p>`) + nav, String(d.year));
+  }
+
+  // A member's answer to the event, in words (only when it isn't Yes)
+  function coBooked(p, a) {
+    if (a === "yes") return "";
+    const who = p.me ? "You" : p.name;
+    return a === "wait" ? `${who} ${p.me ? "are" : "is"} on the event’s waiting list.` : a === "no" ? `${who} said No to the event.` : `${who} ${p.me ? "haven’t" : "hasn’t"} said Yes to the event yet.`;
+  }
+  async function showCallout(draw, id) {
+    const d = await api("/callouts/" + encodeURIComponent(id)), c = d.callout, g = c.game, opp = c.opponent, ch = c.challenger;
+    const flash = flashMsg ? `<p class="flash" role="status">${esc(flashMsg)}</p>` : "";
+    flashMsg = "";
+    const side = (p) => `<span${p.me ? ' class="me"' : ""}>${esc(p.name)}</span>`;
+    const head = `<section class="panel cohead"><div class="vs">${side(ch)}<i>v</i>${side(opp)}</div>
+      <p class="hint">${esc(ch.me ? "You" : ch.name)} called ${esc(opp.me ? "you" : opp.name)} out · ${coPill(c)}</p></section>`;
+    const facts = `<section class="panel"><div class="cofacts">
+        <div><small>Event</small><a href="#event=${g.id}"><b>${esc(g.name || g.course)}</b></a><span class="sub">${esc([shortDate(g.playDate), fmtTime(g.teeTime), g.course].filter(Boolean).join(" · "))}</span></div>
+        <div><small>Format</small><b>${esc(c.format.name)}</b><span class="sub">${esc(c.format.methodName)}, off full handicap over 18 holes</span></div>
+        ${c.rules ? `<div><small>Rules</small><p class="corules">${esc(c.rules)}</p></div>` : ""}</div>
+        <div class="costake"><small>What’s at stake</small><b>${esc(c.stake)}</b></div></section>`;
+    // Where it stands, and what you can do
+    const notes = [coBooked(ch, c.booked.challenger), coBooked(opp, c.booked.opponent)].filter(Boolean);
+    const meNotYes = (ch.me && c.booked.challenger !== "yes") || (opp.me && c.booked.opponent !== "yes");
+    const bookNote = notes.length ? `<p class="hint">${esc(notes.join(" "))} Only cards from this event decide it.</p>` +
+      (meNotYes ? `<div class="coacts"><a class="btn ghost" href="#event=${g.id}">Open the event to say Yes</a></div>` : "") : "";
+    let st = "";
+    if (c.canAnswer) st = `<h2>Your answer</h2><p>Do you accept ${esc(ch.name)}’s call out?</p>
+      <div class="seg"><button type="button" class="btn" data-co="accept">Accept</button><button type="button" class="btn ghost" data-co="decline">Decline</button></div>
+      <p class="hint">Accepting doesn’t book you into the event: say Yes there too.</p>`;
+    else if (c.state === "open") st = `<h2>Waiting for ${esc(opp.name)}</h2><p>${esc(opp.name)} hasn’t answered yet.</p>` + (c.canWithdraw
+      ? `<div class="coacts"><a class="btn wa" href="${esc(coShare(c))}" target="_blank" rel="noopener">${WA_ICON} Let ${esc(opp.name)} know by WhatsApp</a>
+        <button type="button" class="btn ghost" data-co="withdraw">Withdraw the call out</button></div>` : "");
+    else if (c.state === "expired") st = `<h2>Not answered</h2><p>${esc(coName(opp))} didn’t answer before the event.</p>`;
+    else if (c.state === "declined") st = `<h2>Declined</h2><p>${esc(coName(opp))} declined${c.reason ? ": " + esc(c.reason) : "."}</p>`;
+    else if (c.state === "withdrawn") st = `<h2>Withdrawn</h2><p>${esc(coName(ch))} withdrew the call out.</p>`;
+    else if (c.state === "cancelled") st = `<h2>Event cancelled</h2><p>The event was cancelled, so this call out is off.</p>`;
+    else if (c.state === "on") st = `<h2>Game on!</h2><p>${esc(coName(opp))} accepted. The winner comes from your cards once the event’s round is closed for everyone.</p>`;
+    else if (c.state === "played") st = `<h2>Result</h2><p class="cores">${esc(coResultText(c))}</p><p class="hint">From the cards at the event: ${esc(c.format.methodName.toLowerCase())}, off full handicap.</p>
+      <div class="coacts"><a class="btn ghost" href="#round=${g.id}">See the round</a></div>`;
+    else if (c.state === "noresult") st = `<h2>No result</h2><p>${esc(c.why || "The cards from the event can’t decide it.")}</p>`;
+    if (c.state === "open" || c.state === "on") st += bookNote;
+    if (c.canDelete) st += `<div class="coacts"><button type="button" class="linkbtn" data-co="delete">Delete this call out (admin)</button></div>`;
+    if (!draw("Call Out", flash + head + facts + `<section class="panel" id="coState">${st}<div id="coBox"></div></section>`, `${ch.name} v ${opp.name}`)) return;
+    const box = document.getElementById("coBox");
+    const sure = (q, go, yes, no) => {
+      box.innerHTML = `<div class="confirm"><p>${q}</p><div class="seg"><button type="button" class="btn" data-co="${go}">${yes}</button><button type="button" class="btn ghost" data-co="close">${no}</button></div></div>`;
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    const post = async (b, path, body, msg) => {
+      b.disabled = true;
+      try { await api(path, "POST", body); flashMsg = msg; keepY = window.scrollY; router(); }
+      catch (x) { b.disabled = false; toast(x.message, true); }
+    };
+    view.onclick = async (e) => {
+      const b = e.target.closest("[data-co]");
+      if (!b) return;
+      const k = b.dataset.co;
+      if (k === "close") { box.innerHTML = ""; return; }
+      if (k === "accept") return post(b, `/callouts/${c.id}/answer`, { answer: "accept" }, "You’ve accepted. Game on!");
+      if (k === "decline") {
+        box.innerHTML = d.reasons.length ? `<div class="confirm"><p>Why are you declining?</p><div class="addrow"><select id="coReason" aria-label="Reason"><option value="">Choose a reason…</option>` +
+          d.reasons.map((r) => `<option value="${r.id}">${esc(r.text)}</option>`).join("") + `</select></div>
+          <div class="seg" style="margin-top:10px"><button type="button" class="btn" data-co="declinego">Decline</button><button type="button" class="btn ghost" data-co="close">Cancel</button></div></div>`
+          : '<div class="confirm"><p>The admin hasn’t added any reasons for declining yet, so it can’t be declined for now.</p></div>';
+        box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+      if (k === "declinego") {
+        const r = document.getElementById("coReason").value;
+        if (!r) { toast("Choose a reason first.", true); return; }
+        return post(b, `/callouts/${c.id}/answer`, { answer: "decline", reasonId: +r }, "You’ve declined the call out.");
+      }
+      if (k === "withdraw") return sure(`Withdraw the call out? ${esc(opp.name)} won’t be able to accept it.`, "withdrawgo", "Withdraw", "Keep it");
+      if (k === "withdrawgo") return post(b, `/callouts/${c.id}/withdraw`, {}, "Call out withdrawn.");
+      if (k === "delete") return sure("Delete this call out for everyone? This can’t be undone.", "deletego", "Delete it", "Keep it");
+      if (k === "deletego") {
+        b.disabled = true;
+        try { await api(`/callouts/${c.id}`, "DELETE"); flashMsg = "Call out deleted."; location.hash = "callouts"; }
+        catch (x) { b.disabled = false; toast(x.message, true); }
+      }
+    };
+  }
+
+  // Calling someone out: who, at which event, the format, the rules and what's at stake
+  async function showCalloutNew(draw) {
+    const d = await api("/callouts?form=1");
+    const intro = '<p class="hint" style="margin:0">Call out another member for a game at a club event you’re both playing. Everyone can see it, and only they can accept or decline. The winner comes from your cards once the event’s round is closed for everyone, off full handicap.</p>';
+    if (!d.events.length || !d.formats.length || !d.members.length) {
+      draw("Call someone out", `<section class="panel">${intro}<p class="empty" style="margin:12px 0 0">${!d.events.length ? "There are no club events coming up to play a call out at yet."
+        : !d.formats.length ? "The admin hasn’t added any formats yet." : "There’s nobody else to call out yet."}</p></section>`);
+      return;
+    }
+    const evLabel = (g) => `${shortDate(g.playDate)} · ${g.name || g.course}${g.mine === "yes" ? " (you’re playing)" : g.mine === "wait" ? " (you’re waiting)" : ""}`;
+    const html = `<form class="panel aform" id="coform" novalidate>${intro}
+      <label class="af">Who are you calling out?<select name="opponentId"><option value="">Choose a member…</option>${d.members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select></label>
+      <label class="af">At which event?<select name="gameId"><option value="">Choose an event…</option>${d.events.map((g) => `<option value="${g.id}">${esc(evLabel(g))}</option>`).join("")}</select>
+        <small>Club events still to come that are played with your own ball</small></label>
+      <label class="af">Format<select name="formatId">${d.formats.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select><small id="coMethod">${esc(d.formats[0].methodName)}</small></label>
+      <label class="af">Rules<textarea name="rules" rows="3" maxlength="500" placeholder="Optional, for example: no gimmes"></textarea></label>
+      <label class="af">What’s at stake?<input name="stake" maxlength="200" autocomplete="off" placeholder="For example: Loser buys the coffees"></label>
+      <p class="err" id="coErr" hidden></p>
+      <button type="submit" class="btn" id="coSend">Send the call out</button></form>`;
+    if (!draw("Call someone out", html)) return;
+    const form = document.getElementById("coform"), val = (n) => form.elements[n].value.trim();
+    form.onchange = (e) => {
+      if (e.target.name === "formatId") { const f = d.formats.find((x) => String(x.id) === e.target.value); document.getElementById("coMethod").textContent = f ? f.methodName : ""; }
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("coSend"), err = document.getElementById("coErr");
+      btn.disabled = true; err.hidden = true;
+      try {
+        const r = await api("/callouts", "POST", { opponentId: val("opponentId"), gameId: val("gameId"), formatId: val("formatId"), rules: val("rules"), stake: val("stake") });
+        flashMsg = `Call out sent. Everyone can see it on Call Outs, and it’s on ${r.callout.opponent.name}’s Home. Let them know by WhatsApp too.`;
+        location.hash = "callout=" + r.callout.id;
+      } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; err.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+    };
+  }
+
   // Screens by the address's #part: #events is Coming Up, #event=12 an event, anything else is Home. Each screen asked
   // for gets a number, so a slow answer for a screen the person has left doesn't draw over the one they moved to.
   // backTo is where a screen's back link goes: Coming Up when the event was opened from there, else Home.
   const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
     leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"),
-    chboard: (draw, y) => showLeaderboard(draw, y, "chboard"), mpboard: (draw, y) => showLeaderboard(draw, y, "mpboard"), pinkboard: (draw, y) => showLeaderboard(draw, y, "pinkboard"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
-    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments, install: showInstall, mygolf: showMyGolf, me: showDetails };
-  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", chboard: "Leaderboard", mpboard: "Leaderboard", pinkboard: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
-    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments", install: "Add to Home Screen", mygolf: "My Golf", me: "My details" };
+    chboard: (draw, y) => showLeaderboard(draw, y, "chboard"), mpboard: (draw, y) => showLeaderboard(draw, y, "mpboard"), pinkboard: (draw, y) => showLeaderboard(draw, y, "pinkboard"), coboard: (draw, y) => showLeaderboard(draw, y, "coboard"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
+    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments, install: showInstall, mygolf: showMyGolf, me: showDetails, callouts: showCallouts, callout: showCallout, calloutnew: showCalloutNew };
+  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", chboard: "Leaderboard", mpboard: "Leaderboard", pinkboard: "Leaderboard", coboard: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
+    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments", install: "Add to Home Screen", mygolf: "My Golf", me: "My details", callouts: "Call Outs", callout: "Call Out", calloutnew: "Call someone out" };
   // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
   // The tab bar is Home, Play and Leaderboard (the owner's choice, December 2026: no Tour tab); the tour's screens,
   // reached from Home's Golf Tour button and Coming Up, are under Home
-  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", chboard: "leaderboard", mpboard: "leaderboard", pinkboard: "leaderboard", play: "play" };
+  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", chboard: "leaderboard", mpboard: "leaderboard", pinkboard: "leaderboard", coboard: "leaderboard", play: "play" };
   function markTab(key) {
     const tab = TAB_OF[key] || "home";
     document.querySelectorAll("nav.tabs a").forEach((a) => {
@@ -2947,7 +3290,8 @@ nav.tabs svg { width: 28px; height: 28px; }
     const from = key === "event" ? (here === "events" ? "events" : here.startsWith("manage=") ? eventBack : null)
       : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") || here.startsWith("mygolf") ? here : null)
       : key === "tourform" ? (arg ? "tour=" + arg : here === "tours" ? "tours" : "tour") : key === "tourplayers" || key === "tourpay" ? "tour=" + arg
-      : key === "tour" ? (here === "tours" ? "tours" : arg && here === "events" ? "events" : null) : "home";
+      : key === "tour" ? (here === "tours" ? "tours" : arg && here === "events" ? "events" : null)
+      : key === "callout" ? (here.startsWith("callouts") || here.startsWith("mygolf") || here.startsWith("coboard") ? here : here === "calloutnew" ? "callouts" : null) : key === "calloutnew" ? "callouts" : "home";
     backTo = from || (here.startsWith(key + "=") ? backTo : "home");
     if (key === "event") eventBack = backTo;
     here = SCREENS[key] ? location.hash.slice(1) : "home";
