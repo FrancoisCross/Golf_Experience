@@ -1442,25 +1442,12 @@ route("GET", "/games", async ({ me, url }) => {
     FROM games g LEFT JOIN bookings mine ON mine.game_id = g.id AND mine.member_id = ${me.id}
     WHERE g.play_date >= ${from}::date AND g.play_date <= ${to}::date
     ORDER BY g.play_date, g.tee_time, g.id`;
-  // Rounds being played (December 2026, the owner asked, so organisers can find the round to close): events not
-  // cancelled whose round isn't closed for everyone, with scores shared from the phones. scoring: how many cards have
-  // a score, the most holes any card has, how many players' rounds are closed, and when the last score came in.
-  const open = rows.filter((g) => !g.round_closed_at && g.status !== "cancelled").map((g) => g.id);
-  const cards = open.length ? await db().sql`SELECT game_id, player_key, COUNT(*)::int AS holes, MAX(updated_at) AS last_at FROM scores
-    WHERE game_id = ANY(${open}::int[]) AND score <> '' GROUP BY game_id, player_key` : [];
-  const closedIn = cards.length ? await db().sql`SELECT game_id, COUNT(*)::int AS n FROM (
-      SELECT game_id FROM bookings WHERE answer = 'yes' AND round_closed_at IS NOT NULL AND game_id = ANY(${open}::int[])
-      UNION ALL SELECT game_id FROM guests WHERE round_closed_at IS NOT NULL AND game_id = ANY(${open}::int[])) x GROUP BY game_id` : [];
-  const scoringOf = (id) => {
-    const c = cards.filter((x) => x.game_id === id);
-    if (!c.length) return null;
-    return { cards: c.length, thru: Math.max(...c.map((x) => x.holes)), closedRounds: (closedIn.find((x) => x.game_id === id) || {}).n || 0,
-      lastAt: new Date(Math.max(...c.map((x) => new Date(x.last_at).getTime()))).toISOString() };
-  };
+  const scoring = await scoringOf(rows);
+  const scoringOfGame = (id) => scoring.get(id) || null;
   return json({
     today,
     games: rows.map((g) => ({
-      ...gameOut(g), yesCount: g.yes_count, guestCount: g.guest_count, cartCount: g.cart_count, waitCount: g.wait_count, scoring: scoringOf(g.id),
+      ...gameOut(g), yesCount: g.yes_count, guestCount: g.guest_count, cartCount: g.cart_count, waitCount: g.wait_count, scoring: scoringOfGame(g.id),
       // Paid: the organiser's tick, or confirmed payments that cover what you owe
       mine: g.my_answer ? { answer: g.my_answer, cart: g.my_cart, paid: g.my_paid || (g.my_answer === "yes" && coveredBy({ totalCents: owesFor(g, g.my_cart), paidCents: g.my_paid_cents })),
         roundClosed: !!g.my_round_closed } : null
@@ -1526,6 +1513,8 @@ route("GET", "/games/:id", async ({ me }, id) => {
   const out = {
     today: nzToday(),
     game: gameWithStarts(g),
+    // The round in play, when its scoring has started (as /games gives it), else null
+    scoring: (await scoringOf([g])).get(g.id) || null,
     mine: mine && mine.answer
       ? { answer: mine.answer, cart: mine.cart, paid: isPaid(mine.paid, acct(mine)), owesCents: owes(mine), team: mine.team, matchNo: mine.match_no, waitingPlace: waitPlace(mine),
           roundClosed: !!mine.round_closed_at, sentPoints: mine.card_points ?? null }
@@ -1623,13 +1612,16 @@ route("GET", "/games/:id", async ({ me }, id) => {
 
 // The line-up with handicaps and tees, for the scoring app: everyone playing, placed or not.
 // Organisers can see it, and so can members playing in the game, because the scoring needs everyone's handicap.
-route("GET", "/games/:id/lineup", async ({ me }, id) => {
+// ?watch=1 (December 2026, the owner asked): the scoring app's watch mode, a round in play's Match Play and Board, read
+// only, for everyone signed in; without it a member not playing is still told to say they're playing first.
+route("GET", "/games/:id/lineup", async ({ me, url }, id) => {
   need(me);
   const g = await gameById(+id);
   const rows = await db().sql`SELECT m.id, m.name, m.handicap_index, b.team, b.match_no, b.group_pos, b.tee, b.cart, b.round_closed_at
     FROM bookings b JOIN members m ON m.id = b.member_id
     WHERE b.game_id = ${g.id} AND b.answer = 'yes' ORDER BY LOWER(m.name), m.id`;
-  if (me.role === "member" && !rows.some((r) => r.id === me.id)) fail(403, "The line-up is for the players in this game. Say you’re playing first.");
+  const watch = url.searchParams.get("watch") === "1";
+  if (me.role === "member" && !watch && !rows.some((r) => r.id === me.id)) fail(403, "The line-up is for the players in this game. Say you’re playing first.");
   const guests = await guestsOf(g.id);
   // Each player's tee: the one set for them in this game, else the event's tee, else the course's usual tee
   const t = await teesFor(g);
@@ -2284,6 +2276,28 @@ async function scoresOf(gameId) {
   for (const r of await db().sql`SELECT player_key, hole, score FROM scores WHERE game_id = ${gameId}`) (out[r.player_key] ||= Array(18).fill(""))[r.hole - 1] = r.score;
   return out;
 }
+// Rounds being played (December 2026, the owner asked: first so organisers could find the round to close, then for
+// everyone to see a round has started): events (rows of games) not cancelled whose round isn't closed for everyone, with
+// scores shared from the phones. A Map of game id → { cards: how many cards have a score, thru: the most holes any card
+// has, closedRounds: how many players' rounds are closed, lastAt: when the last score came in }; an event with no
+// scores isn't in it.
+async function scoringOf(rows) {
+  const open = rows.filter((g) => !g.round_closed_at && g.status !== "cancelled").map((g) => g.id), out = new Map();
+  if (!open.length) return out;
+  const cards = await db().sql`SELECT game_id, player_key, COUNT(*)::int AS holes, MAX(updated_at) AS last_at FROM scores
+    WHERE game_id = ANY(${open}::int[]) AND score <> '' GROUP BY game_id, player_key`;
+  if (!cards.length) return out;
+  const closedIn = await db().sql`SELECT game_id, COUNT(*)::int AS n FROM (
+      SELECT game_id FROM bookings WHERE answer = 'yes' AND round_closed_at IS NOT NULL AND game_id = ANY(${open}::int[])
+      UNION ALL SELECT game_id FROM guests WHERE round_closed_at IS NOT NULL AND game_id = ANY(${open}::int[])) x GROUP BY game_id`;
+  for (const id of open) {
+    const c = cards.filter((x) => x.game_id === id);
+    if (!c.length) continue;
+    out.set(id, { cards: c.length, thru: Math.max(...c.map((x) => x.holes)), closedRounds: (closedIn.find((x) => x.game_id === id) || {}).n || 0,
+      lastAt: new Date(Math.max(...c.map((x) => new Date(x.last_at).getTime()))).toISOString() });
+  }
+  return out;
+}
 // The players in a game by key, and the asking member's own match: organisers see and change every score; a member
 // playing in the game changes the scores in their own group (as with closing rounds: once both are in a match, only
 // the same match). myMatch is null for organisers, 0 for a member the organiser hasn't put in a match.
@@ -2304,10 +2318,11 @@ function canChangeScore(g, key, players, myMatch) {
   if (!p || p.round_closed_at) return false;
   return !myMatch || !p.match_no || p.match_no === myMatch;
 }
+// Reading the scores is for everyone signed in (December 2026, the owner asked: anyone can watch a round in play, every
+// group's Match Play and Board, the scoring app's watch mode); only the players and organisers send them (POST).
 route("GET", "/games/:id/scores", async ({ me }, id) => {
   need(me);
   const g = await gameById(+id);
-  await scoreAccess(g, me);
   return json({ scores: await scoresOf(g.id), roundClosed: !!g.round_closed_at, groups: groupStarts(g), challenges: await challengesOf(g, me) });
 });
 // The scoring app's changes: { changes: [{ key, hole, score }] }, score "" to clear a hole. Changes that can't be made

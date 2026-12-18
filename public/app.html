@@ -153,8 +153,10 @@ main.home { padding-top: 22px; } /* the same curve over the banner as the other 
 @media (prefers-reduced-motion: reduce) { .livedot { animation: none; } }
 .pill.live { background: var(--green); color: var(--on-green); }
 .pill.live .livedot { width: 7px; height: 7px; margin-right: 5px; }
+/* Home's Match Play Knockout and Call Outs cards (December 2026, the owner asked): the leaderboard tab's icon in white on
+   its colour (LB_TABS, lbIcon()) */
+.hbox > svg.lbico, svg.lbico { flex: none; width: 40px; height: 40px; padding: 9px; border-radius: 12px; box-sizing: border-box; background: var(--c); color: #FFFFFF; }
 /* Call Outs (#callouts, December 2026, the owner asked): Home's card, the "You've been called out!" alert, the list and a call out */
-.paybtn.cobtn > svg { background: var(--flag-soft); color: var(--ink); }
 .hbox.coalert { margin: 0 0 12px; border: 2px solid var(--flag); background: var(--flag-soft); }
 .hbox.coalert > svg { background: var(--flag); color: var(--ink); }
 .cocard .vs { overflow-wrap: anywhere; }
@@ -878,7 +880,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     return `<a class="gcard${g.status === "cancelled" ? " cancelled" : ""}" href="#event=${g.id}">
       <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
       <div class="gmain"><b>${esc(gameTitle(g))}${kindTag(g)}</b><small>${esc(line2)}</small><small>${esc(line3)}</small>
-      <div class="gme">${answerPill(g, today)}${g.scoring && isOrganiser() ? ' <span class="pill live"><span class="livedot" aria-hidden="true"></span>Scoring</span>' : ""}</div></div></a>`;
+      <div class="gme">${answerPill(g, today)}${g.scoring ? ' <span class="pill live"><span class="livedot" aria-hidden="true"></span>Scoring</span>' : ""}</div></div></a>`;
   }
 
   // The banner: the member on Home, a back link and the screen's heading on the others
@@ -975,8 +977,9 @@ nav.tabs svg { width: 28px; height: 28px; }
     const coOn = cos.filter((c) => c.state === "on" && (c.challenger.me || c.opponent.me)).length;
     const coSub = toAnswer.length ? `${plural(toAnswer.length, "call out")} for you to answer` : coOn ? `${plural(coOn, "game")} on` : "Call out another member for a game";
     // Rounds in play (December 2026, the owner asked): an event whose scoring has started and isn't closed for everyone,
-    // for organisers and the admin, opening its Edit game, where the scoring is closed for everyone
-    const liveCards = isOrganiser() ? games.filter((g) => g.scoring).map(liveCard).join("") : "";
+    // for everyone (first for organisers only), opening every group's Match Play and Board (the scoring app's watch mode,
+    // where organisers also have Edit game, for closing the scoring for everyone)
+    const liveCards = games.filter((g) => g.scoring).map((g) => liveCard(g, watchHref(g.id))).join("");
     draw("", liveCards + installCard + coAlerts +
       section("Next Event", "#events", upcoming.length ? `<div class="list">${upcoming.map((g) => homeEvent(g, today)).join("")}</div>`
         : '<p class="empty">No events coming up yet.</p>') +
@@ -984,23 +987,35 @@ nav.tabs svg { width: 28px; height: 28px; }
         : '<p class="empty">No previous rounds yet.</p>') +
       // Tournaments: the match play knockout and the golf tour, a card each, side by side (the owner's design, December 2026)
       `<div class="sec-h"><h2>Tournaments</h2></div><div class="tgrid${tourBox ? "" : " solo"}">
-        <a class="hbox tbox" href="${ko.href}">${BRACKET_ICON}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>` +
+        <a class="hbox tbox" href="${ko.href}">${lbIcon("mpboard")}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>` +
         (!tourBox ? "" : `<a class="hbox tbox" href="${tour ? "#tour=" + tour.id : "#tour"}">${TOUR_ICON}<b>${esc(tour ? tour.name : "Golf Tour")}</b>` +
         (tour ? `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>`
           : "<small>No tour coming up yet</small>") + "</a>") + "</div>" +
       // My Golf (December 2026, the owner asked): your season's rounds, scoring and match play
-      `<a class="hbox paybtn cobtn" href="#callouts">${CALLOUT_ICON}<div class="l"><b>Call Outs</b><small>${esc(coSub)}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
+      `<a class="hbox paybtn cobtn" href="#callouts">${lbIcon("coboard")}<div class="l"><b>Call Outs</b><small>${esc(coSub)}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       `<a class="hbox paybtn" href="#mygolf">${CHART_ICON}<div class="l"><b>My Golf</b><small>Your rounds, scoring and match play</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       // Payments (December 2026, the owner asked): your AGA yearly fee, and the handicap fee for an AGA Handicap Member
       (appPay.fees ? `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>` : ""));
   }
-  // A round in play on Home: the event, its day, and how far the scoring has got
-  function liveCard(g) {
-    const s = g.scoring, last = new Date(s.lastAt), lastDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(last);
-    const when = last.toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" }) + (lastDay === todayIso() ? "" : " " + shortDate(lastDay));
-    const facts = [plural(s.cards, "card"), `${Math.min(s.thru, 18)} of 18 holes`, s.closedRounds ? `${plural(s.closedRounds, "round")} closed` : "", `last score ${when}`].filter(Boolean).join(" · ");
-    return `<a class="hbox paybtn livebtn" href="#manage=${g.id}">${FLAG_ICON}<div class="l"><b><span class="livedot" aria-hidden="true"></span>Round in play</b>` +
-      `<small>${esc(gameTitle(g))} · ${esc(shortDate(g.playDate))}</small><small>${esc(facts)}</small></div><span class="chev" aria-hidden="true">›</span></a>`;
+  // When a score came in, New Zealand time: "9:42 am", with the day when it wasn't today
+  function scoreTime(iso) {
+    const last = new Date(iso), lastDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(last);
+    return last.toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" }) + (lastDay === todayIso() ? "" : " " + shortDate(lastDay));
+  }
+  // A round in play (Home, the Event screen and Edit game): the event, its day, and how far the scoring has got, opening
+  // href (every group's Match Play and Board, watchHref()). title replaces the event's name and day (on the event's own screens).
+  function liveCard(g, href, title) {
+    const s = g.scoring;
+    const facts = [plural(s.cards, "card"), `${Math.min(s.thru, 18)} of 18 holes`, s.closedRounds ? `${plural(s.closedRounds, "round")} closed` : "", `last score ${scoreTime(s.lastAt)}`].filter(Boolean).join(" · ");
+    return `<a class="hbox paybtn livebtn" href="${href}">${FLAG_ICON}<div class="l"><b><span class="livedot" aria-hidden="true"></span>Round in play</b>` +
+      `<small>${esc(title || gameTitle(g) + " · " + shortDate(g.playDate))}</small><small>${esc(facts)}</small></div><span class="chev" aria-hidden="true">›</span></a>`;
+  }
+  // A round in play's Match Play and Board for every group, read only: the scoring app's watch mode (scoring.html?watch=ID)
+  const watchHref = (id) => `scoring.html?watch=${id}&app=1#stableford`;
+  // A leaderboard tab's icon (LB_TABS) in white on its colour: Home's Match Play Knockout and Call Outs cards
+  function lbIcon(key) {
+    const t = LB_TABS.find((x) => x[0] === key);
+    return `<svg class="lbico" style="--c:${t[2]}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t[3]}</svg>`;
   }
   const FLAG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></svg>';
   const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/><path d="M10.5 18.5h3"/></svg>';
@@ -1012,7 +1027,6 @@ nav.tabs svg { width: 28px; height: 28px; }
     '<path d="M57 14V3" stroke="#FFFFFF" stroke-width="1.4"/><path d="M57 3h7l-2 2.2 2 2.2h-7z" fill="#F5C518"/></svg>';
   const CAL_ICON = '<svg class="hico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg>';
   const TROPHY = '<svg class="trophy" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0z" fill="#E2A300"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5A3.5 3.5 0 0 1 16.5 10" fill="none" stroke="#E2A300" stroke-width="1.8"/><path d="M10.5 13h3l.5 4h-4z" fill="#E2A300"/><rect x="7.5" y="17" width="9" height="3.5" rx="1" fill="#C98F00"/></svg>';
-  const BRACKET_ICON = '<svg class="tico" viewBox="0 0 28 28" fill="none" stroke="#B7862B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h5v6M3 20h5v-6M8 14h5"/><path d="M14 9h8v3a4 4 0 0 1-8 0z" fill="#E2A300" stroke="#B7862B"/><path d="M18 16v3M15.5 21h5"/></svg>';
   const TOUR_ICON = '<svg class="tico" viewBox="0 0 28 28" aria-hidden="true"><ellipse cx="14" cy="23" rx="11" ry="3.6" fill="#5DB04A"/><path d="M11 23V4" stroke="#2F7D3B" stroke-width="2" stroke-linecap="round"/><path d="M11.8 4h10l-3 3.4 3 3.4h-10z" fill="#0C6B43"/></svg>';
   // What the Payments button says you pay: the yearly fee for a full member, the handicap fee for a handicap member
   const payWhat = (me) => {
@@ -1290,7 +1304,9 @@ nav.tabs svg { width: 28px; height: 28px; }
     // Your payments for this event (Money in, migration 0032), under your booking
     const pay = appPay.games && d.myPayments && g.status !== "cancelled" ? payPanel(d, d.myPayments, "GAME", g.playDate, !!(d.mine && d.mine.answer === "yes")) : "";
     if (chOpen !== null && !(d.challenges || []).some((c) => c.id === chOpen && c.canEnter)) chOpen = null;
-    if (draw(gameTitle(g), flash + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players + challengePanel(d), when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); wireChallenges(d); }
+    // A round in play: every group's Match Play and Board, for everyone
+    const live = d.scoring && !g.roundClosed && g.status !== "cancelled" ? liveCard({ ...g, scoring: d.scoring }, watchHref(g.id), "See every group’s scores") : "";
+    if (draw(gameTitle(g), flash + live + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players + challengePanel(d), when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); wireChallenges(d); }
   }
 
   /* ---------- Previous Rounds (Previous rounds' View all): every event whose round is closed, a year at a time ---------- */
@@ -2685,7 +2701,8 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (!isOrganiser()) { draw("Edit game", '<section class="panel"><p style="margin:0">Only organisers and the admin can edit a game.</p></section>'); return; }
     const d = await api("/games/" + encodeURIComponent(id)), g = d.game;
     const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + " · " + g.course;
-    if (!draw("Edit game", manageActions(d) + addPanel(d) + groupsEditor(d), gameTitle(g) + " · " + when)) return;
+    const live = d.scoring && !g.roundClosed && g.status !== "cancelled" ? liveCard({ ...g, scoring: d.scoring }, watchHref(g.id), "See every group’s scores") : "";
+    if (!draw("Edit game", live + manageActions(d) + addPanel(d) + groupsEditor(d), gameTitle(g) + " · " + when)) return;
     const ps = playersOf(d), cap = 2 * drawSide(g.format), nameOf = (k) => (ps.find((p) => p.key === k) || { name: "" }).name;
     // After a change: draw the screen again where it was, with a message at the foot
     const again = (msg) => { keepY = window.scrollY; pickKey = null; if (msg) toast(msg); router(); };

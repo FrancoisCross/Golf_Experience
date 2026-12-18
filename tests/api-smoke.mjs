@@ -1198,7 +1198,7 @@ await step("Players level on points are placed on a countback of the cards the p
 await step("Scores are shared between the phones in a game: each sends its changes and gets every score back", async () => {
   const gid = expect(await org.post("/games", { name: "Shared scores", playDate: nzDate(0), format: "stableford" }), 200).game.id;
   const send = (who, changes) => who.post(`/games/${gid}/scores`, { changes });
-  expect(await mem.get(`/games/${gid}/scores`), FORBIDDEN); // not playing yet
+  expect(await send(mem, []), FORBIDDEN); // not playing yet
   // Olivia and Mike in match 1, Fran in match 2
   for (const [id, team, matchNo] of [[orgId, "blue", 1], [memId, "red", 1], [adminId, "blue", 2]]) {
     expect(await org.put(`/games/${gid}/bookings/${id}`, { answer: "yes" }), 200);
@@ -1227,11 +1227,38 @@ await step("Scores are shared between the phones in a game: each sends its chang
   d = expect(await send(org, [{ key: F, hole: 3, score: "4" }]), 200);
   assert.deepEqual([d.refused, d.scores[F][2], d.roundClosed], [1, "", true], "closed for everyone: the phones stop asking");
   assert.equal(expect(await mem.get(`/games/${gid}/scores`), 200).roundClosed, true);
-  // Someone who isn't playing can't see or send them
+  // Someone who isn't playing can't send them
   expect(await org.post(`/games/${gid}/reopen-round`), 200);
   assert.equal(expect(await send(org, []), 200).roundClosed, false, "made active again: the phones ask again");
   expect(await org.put(`/games/${gid}/bookings/${memId}`, { answer: "no" }), 200);
   expect(await send(mem, []), FORBIDDEN);
+  expect(await delGame(gid), 200);
+});
+
+await step("Everyone signed in can watch a round in play: it shows as in play, and every group's scores and the line-up can be read", async () => {
+  const gid = expect(await org.post("/games", { name: "Watching", playDate: nzDate(0), format: "stableford" }), 200).game.id;
+  // Olivia and Fran in group 1 and 2; Mike isn't playing
+  for (const [id, team, matchNo] of [[orgId, "blue", 1], [adminId, "blue", 2]]) {
+    expect(await org.put(`/games/${gid}/bookings/${id}`, { answer: "yes" }), 200);
+    expect(await org.put(`/games/${gid}/bookings/${id}`, { team, matchNo }), 200);
+  }
+  const O = "m" + orgId, F = "m" + adminId;
+  assert.equal(expect(await mem.get("/games"), 200).games.find((g) => g.id === gid).scoring, null, "no scores yet: not in play");
+  expect(await org.post(`/games/${gid}/scores`, { changes: [{ key: O, hole: 1, score: "4" }, { key: O, hole: 2, score: "5" }, { key: F, hole: 1, score: "5" }] }), 200);
+  // Every member sees it's in play, in the list and on the event
+  assert.equal(expect(await mem.get("/games"), 200).games.find((g) => g.id === gid).scoring.cards, 2);
+  assert.equal(expect(await mem.get("/games/" + gid), 200).scoring.thru, 2);
+  // Mike reads every group's scores and, for watching, the line-up; he still can't send scores or load it to score
+  assert.deepEqual(Object.keys(expect(await mem.get(`/games/${gid}/scores`), 200).scores).sort(), [F, O].sort());
+  const lu = expect(await mem.get(`/games/${gid}/lineup?watch=1`), 200);
+  assert.deepEqual([lu.players.map((p) => p.key).sort(), lu.you.key], [[F, O].sort(), "m" + memId]);
+  expect(await mem.get(`/games/${gid}/lineup`), FORBIDDEN);
+  expect(await mem.post(`/games/${gid}/scores`, { changes: [] }), FORBIDDEN);
+  expect(await stranger.get(`/games/${gid}/scores`), 401);
+  // Closed for everyone: no longer in play
+  expect(await org.post(`/games/${gid}/close-round`), 200);
+  assert.equal(expect(await mem.get("/games"), 200).games.find((g) => g.id === gid).scoring, null);
+  assert.equal(expect(await mem.get(`/games/${gid}/scores`), 200).roundClosed, true);
   expect(await delGame(gid), 200);
 });
 
