@@ -375,6 +375,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .chico.pic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .pinkpill { display: inline-block; border-radius: 999px; padding: 2px 10px; background: #FCE4EC; color: #AD1457; font-weight: 700; font-size: 0.8rem; box-shadow: inset 0 0 0 1px #F48FB1; }
 .pinkline { margin: 6px 0 10px; }
+.copill { display: inline-block; border-radius: 999px; padding: 2px 10px; background: var(--flag-soft); color: var(--ink); font-weight: 700; font-size: 0.8rem; box-shadow: inset 0 0 0 1px var(--flag); }
 .lb tr.pinktop td:first-child { box-shadow: inset 4px 0 0 #EC407A; }
 .mpgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: start; }
 .icopick { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 4px 0 0; }
@@ -399,6 +400,14 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .chwin.me { color: var(--green); }
 .chinc { display: block; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
 .chrow { padding: 10px 0; border-top: 1px solid var(--line); }
+/* Call Outs (December 2026, the owner asked): Admin › Call Outs and Golf analysis's Call Outs panel */
+.corow { padding: 10px 0; border-top: 1px solid var(--line); }
+.corow h4 { margin: 0 0 6px; }
+.cokpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin: 0 0 16px; }
+.cokpis div { background: var(--surface-2); border-radius: 10px; padding: 8px 12px; }
+.cokpis small { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 600; }
+.cokpis b { font-size: 1.3rem; }
+.coh4 { margin: 16px 0 6px; font-size: 0.95rem; }
 .chrow h4 { margin: 0 0 6px; }
 .chact { align-self: end; margin: 0 0 4px; }
 /* Admin: vendors, a row each */
@@ -449,6 +458,12 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .grp { background: #F5F1E6; color: #13261C; border-radius: 12px; overflow: hidden; }
 .grp .g-head { background: #0A4A30; color: #FFFFFF; padding: 8px 12px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-weight: 700; font-size: 0.85rem; }
 .grp .g-head b { color: #F5C518; font-size: 1.05rem; }
+/* The hole a group starts on, in a two-tee or shotgun start */
+.grp .g-hole { margin-left: auto; background: #F5C518; color: #13261C; border-radius: 99px; padding: 1px 9px; font-size: 0.8rem; }
+/* The line-up: each match's tee time and starting hole, for organisers to change */
+.mstart { display: flex; gap: 8px; margin: 0 0 8px; }
+.mstart label { flex: 1; min-width: 0; font-size: 0.85rem; font-weight: 600; margin: 0; }
+.mstart select { width: 100%; margin: 2px 0 0; }
 .grp ul { list-style: none; margin: 0; padding: 8px 12px 10px; }
 .grp li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-weight: 600; font-size: 0.95rem; }
 .grp li .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -588,6 +603,9 @@ fieldset.lock:disabled { opacity: 0.7; }
 .payform.refs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .payform.refs input { text-transform: uppercase; }
 .fintabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.crlinks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tierow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.tierow .check { flex: 1; min-width: 0; align-items: flex-start; } .tierow .check input { flex: none; } .tiemv { display: flex; gap: 6px; flex: none; } .tieh { margin: 16px 0 0; }
 .finyear { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 14px; }
 .finyear b { text-align: center; }
 .finpick { display: grid; gap: 4px; font-weight: 600; }
@@ -1018,9 +1036,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   <nav class="side-group" aria-label="Admin" data-role="admin"><span>Admin</span>
     <a class="sl" href="#admin" data-side="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Fees</a>
     <a class="sl" href="#vendors" data-side="vendors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l2-5h14l2 5M3 9h18v11H3zM9 20v-6h6v6"/></svg>Vendors</a>
+    <a class="sl" href="#adminchamps" data-side="adminchamps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 13v4M8 20h8"/></svg>Club champs</a>
     <a class="sl" href="#adminpoints" data-side="adminpoints"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Change the points</a>
     <a class="sl" href="#challenges" data-side="challenges"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Challenges</a>
+    <a class="sl" href="#admincallouts" data-side="admincallouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10v4h3l6 5V5L6 10z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>Call Outs</a>
     <a class="sl" href="#adminmp" data-side="adminmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 19L19 5M5 5l4 4M15 15l4 4"/></svg>Match play points</a>
+    <a class="sl" href="#adminties" data-side="adminties"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v16M5 20h14M4 8h16M4 8l-2 6h5zM20 8l-3 6h5z"/></svg>Tie-breaks</a>
     <a class="sl" href="#passwords" data-side="passwords"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Passwords</a>
     <a class="sl" href="#banner" data-side="banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>App banner</a>
     <a class="sl" href="#adminapp" data-side="adminapp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/></svg>Phone app</a>
@@ -1099,7 +1120,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // shared-ball games have none here: their team handicaps are set on the scoring app's Game screen.
   const FORMAT_ALLOW = {
     two_stc: 100, better_ball: 90, best_balls: 85, yellow: 85, shamble: 85, singles: 100,
-    stroke: 95, stableford: 95, modsf: 95, parbogey: 95, maxscore: 95, nassau: 90, skins: 100, vegas: 100
+    stroke: 95, stableford: 100, modsf: 95, parbogey: 95, maxscore: 95, nassau: 90, skins: 100, vegas: 100
   };
   // The allowance an event plays off: the one chosen on the event form, else 100% (null for shared ball)
   const allowOf = (g) => (FORMAT_ALLOW[g.format] === undefined ? null : g.allowance ?? 100);
@@ -1221,12 +1242,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The menu link each screen marks, by the start of its address (#game=12 is "game"); a screen not listed marks the
   // link of its tab (an event marks Events, Previous rounds or Leaderboard, as its back link does)
   const SIDE_OF = { "": "", dashboard: "dashboard", games: "games", newgame: "games", editgame: "games", rounds: "rounds", year: "year",
-    leaderboard: "leaderboard", divisions: "leaderboard", pinkboard: "leaderboard", mpboard: "leaderboard", chboard: "leaderboard", adjust: "leaderboard",
+    leaderboard: "leaderboard", divisions: "leaderboard", pinkboard: "leaderboard", mpboard: "leaderboard", chboard: "leaderboard", coboard: "leaderboard", adjust: "leaderboard",
     points: "points", knockouts: "knockouts", knockout: "knockouts", tours: "tours", tour: "tours", newtour: "tours", edittour: "tours",
     courses: "courses", course: "courses", newcourse: "courses", editcourse: "courses", members: "members", member: "members", handicaps: "handicaps",
     memberships: "memberships", finance: "finance", finout: "finout", finoutrep: "finout", finevents: "finevents", finevent: "finevents",
     fintours: "fintours", fintour: "fintours", finbank: "finbank", finfees: "finfees", finhcp: "finhcp", admin: "admin", vendors: "vendors",
-    adminpoints: "adminpoints", challenges: "challenges", adminmp: "adminmp", passwords: "passwords", banner: "banner", adminapp: "adminapp", me: "me", analysis: "analysis" };
+    adminpoints: "adminpoints", adminchamps: "adminchamps", challenges: "challenges", admincallouts: "admincallouts", adminmp: "adminmp", adminties: "adminties", passwords: "passwords", banner: "banner", adminapp: "adminapp", me: "me", analysis: "analysis" };
   function markSide(tab) {
     const key = location.hash.slice(1).split("=")[0];
     let k = SIDE_OF[key] ?? tab ?? "";
@@ -1459,10 +1480,14 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if ((m = h.match(/^admin(?:=(\d{4}))?$/))) return await showAdminFees(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^chboard(?:=(\d{4}))?$/))) return await showChallengeBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^pinkboard(?:=(\d{4}))?$/))) return await showPinkBoard(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^coboard(?:=(\d{4}))?$/))) return await showCalloutBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^mpboard(?:=(\d{4}))?$/))) return await showMatchBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^adminpoints(?:=(\d{4}))?$/))) return await showPoints(m[1] ? +m[1] : new Date().getFullYear(), true);
+      if ((m = h.match(/^adminchamps(?:=(\d{4}))?$/))) return await showChampsRules(m[1] ? +m[1] : new Date().getFullYear());
       if (h === "challenges") return await showChallenges();
+      if (h === "admincallouts") return await showCalloutSetup();
       if ((m = h.match(/^adminmp(?:=(\d{4}))?$/))) return await showMatchPoints(m[1] ? +m[1] : new Date().getFullYear());
+      if (h === "adminties") return await showTies();
       if (h === "vendors") return await showVendors();
       if (h === "passwords") return await showPasswords();
       if (h === "banner") return await showAdmin();
@@ -1738,7 +1763,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     return `<section class="nextcard" aria-labelledby="next-h">
       <p class="eyebrow">${g.playDate === today ? "Today’s event" : "Next event"}${kindTag(g)}</p>
       <h2 id="next-h"><a href="#game=${g.id}">${esc(title)}</a></h2>
-      <div class="facts">${fact("Date", when)}${fact("First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}${g.maxCarts !== null && g.maxCarts !== undefined ? fact("Cart seats taken", `${g.cartCount} of ${g.maxCarts * CART_SEATS}`) : ""}</div>
+      <div class="facts">${fact("Date", when)}${fact(g.startType === "shotgun" ? "Shotgun start" : "First tee", fmtTime(g.teeTime))}${fact("Playing", playingText(g))}${g.waitCount ? fact("Waiting", String(g.waitCount)) : ""}${g.maxCarts !== null && g.maxCarts !== undefined ? fact("Cart seats taken", `${g.cartCount} of ${g.maxCarts * CART_SEATS}`) : ""}</div>
       ${more ? `<p class="small">${esc(more)}</p>` : ""}${answer}
       <a class="more" href="#game=${g.id}">Who’s playing and the event’s details ›</a>
     </section>`;
@@ -1791,7 +1816,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const foot = [d.divisions.length ? `<span><b>Division leaders</b> · ${d.divisions.map((x) => `${esc(x.name)}: ${lead(x.players).length ? esc(listText(lead(x.players).map((p) => p.name))) + " " + fmtPts(lead(x.players)[0].total) : "none yet"}`).join(" · ")}</span>` : "",
       d.pink.length ? `<span><span class="chip pink">Pink Scooter</span> ${esc(listText(d.pink.filter((p) => p.place === 1).map((p) => p.name)))} · ${fmtPts(d.pink[0].points)}</span>` : "",
       d.final ? `<span>Final game: ${esc(d.final.name || longDate(d.final.playDate))}</span>` : ""].filter(Boolean);
-    return `<section class="panel dmain"><div class="panel-h" style="flex-wrap:wrap"><div><h3>Club champs leaderboard ${y}</h3><p>Best ${d.bestOf} games count · qualify after ${d.minGames} · ${plural(counted, "event")} counted</p></div>
+    return `<section class="panel dmain"><div class="panel-h" style="flex-wrap:wrap"><div><h3>Club champs leaderboard ${y}</h3><p>Best ${plural(d.bestOf, "game")} count · qualify after ${d.minGames} · ${plural(counted, "event")} counted</p></div>
         <div class="actions"><div class="lbtabs" role="group" aria-label="Leaderboard">${panes.map(([k, l], i) => `<button type="button" data-lbtab="${k}" aria-pressed="${i === 0}">${esc(l)}</button>`).join("")}</div>
         <a href="#leaderboard=${y}">Leaderboard ›</a></div></div>
       ${panes.map(([k, , h], i) => `<div data-lbpane="${k}"${i ? " hidden" : ""}>${h}</div>`).join("")}
@@ -1895,13 +1920,29 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
             (open ? `<tr class="cx"><td colspan="7" class="ancard"><div class="cardbox">${card(r)}</div></td></tr>` : "");
         }).join("")}</tbody></table></div>` : `<p class="empty">No rounds played in ${yearName === "All years" ? "any year" : yearName} yet.</p>`}</section>`;
 
+      // Call Outs (migration 0052): made and received, answers, results, each opponent, and every call out
+      const co = d.callOuts, coDone = co.won + co.halved + co.lost, nm = who.me ? "You" : who.name;
+      const CO_OUT = { won: ["ok", "Won"], halved: ["blue", "Halved"], lost: ["bad", "Lost"] };
+      const CO_STATE = { open: "Waiting for an answer", expired: "Not answered", declined: "Declined", withdrawn: "Withdrawn", on: "Game on", cancelled: "Event cancelled", played: "Played", noresult: "No result" };
+      const coResult = (x) => (x.outcome ? `<span class="chip ${CO_OUT[x.outcome][0]}">${CO_OUT[x.outcome][1]}</span><small>${esc(x.text)}</small>`
+        : `<span class="chip">${CO_STATE[x.state] || esc(x.state)}</span>${x.reason || x.why ? `<small>${esc(x.reason || x.why)}</small>` : ""}`);
+      const callOuts = `<section class="panel"><div class="panel-h"><div><h3>Call Outs</h3><p>${yearName} · the games ${who.me ? "you" : "they"} called someone out for, or were called out for</p></div><a href="app.html#callouts">Call Outs in the app ›</a></div>
+        ${co.list.length ? `<div class="cokpis">${[["Made", co.made], ["Received", co.received], ["Accepted", co.accepted], ["Declined", co.declined], ["Won", co.won], ["Halved", co.halved], ["Lost", co.lost],
+            ["Win rate", coDone ? Math.round(((co.won + co.halved / 2) / coDone) * 100) + "%" : "–"]].map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join("")}</div>
+          ${co.rivals.length ? `<h4 class="coh4">Head to head</h4><div class="scroll"><table class="dt" style="min-width:360px"><thead><tr><th>Opponent</th><th class="n">Won</th><th class="n">Halved</th><th class="n">Lost</th></tr></thead><tbody>${co.rivals.map((r) =>
+            `<tr><td>${esc(r.name)}</td><td class="n">${r.won}</td><td class="n">${r.halved}</td><td class="n">${r.lost}</td></tr>`).join("")}</tbody></table></div>` : ""}
+          <h4 class="coh4">Every call out</h4><div class="scroll"><table class="dt" style="min-width:680px"><thead><tr><th>Date</th><th>Call out</th><th>Event</th><th>Format</th><th>At stake</th><th>Result</th></tr></thead><tbody>${co.list.map((x) =>
+            `<tr><td class="nw">${esc(longDay(x.game.playDate))}</td><td>${esc(x.made ? `${nm} v ${x.other}` : `${x.other} v ${who.me ? "you" : who.name}`)}<small>${x.made ? (who.me ? "You" : "They") + " called them out" : "Called " + (who.me ? "you" : "them") + " out"}</small></td>
+            <td><a href="#game=${x.game.id}">${esc(x.game.name || x.game.course)}</a></td><td>${esc(x.format)}</td><td>${esc(x.stake)}</td><td>${coResult(x)}</td></tr>`).join("")}</tbody></table></div>`
+          : `<p class="empty">No call outs ${yearName === "All years" ? "yet" : "in " + yearName}.</p>`}</section>`;
+
       const years = d.years.map((y) => `<option value="${y}"${String(d.year) === String(y) ? " selected" : ""}>${y}</option>`).join("");
       const filters = `<div class="actions anfilter">${d.members ? `<label>Player<select id="anMember">${d.members.map((x) =>
           `<option value="${x.id}"${x.id === who.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
         <label>Year<select id="anYear">${years}<option value="all"${d.year === "all" ? " selected" : ""}>All years</option></select></label></div>`;
       render(`<div class="dash-h"><div><h2>Golf analysis</h2><p>${esc(who.name)}${who.me ? " (you)" : ""} · ${esc(yearName)}</p></div>${filters}</div>
         <section class="kpis mini ankpis" aria-label="Key figures">${kpis.join("")}</section>
-        <div class="dgrid">${booked}${balances}</div><div class="dgrid">${byPar}${lows}</div>${roundsHtml}`, "");
+        <div class="dgrid">${booked}${balances}</div><div class="dgrid">${byPar}${lows}</div>${roundsHtml}${callOuts}`, "");
       view.onchange = (e) => {
         if (e.target.id === "anMember") location.hash = href(d.year, +e.target.value === status.me.id ? null : e.target.value);
         if (e.target.id === "anYear") location.hash = href(e.target.value, mid);
@@ -2067,7 +2108,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       : g.maxPlayers && players(g) >= g.maxPlayers ? '<span class="chip warn">Full</span>' : '<span class="chip ok">Open</span>');
     const bookedCell = (n, max) => `<div class="booked">${max ? meter(n, max) : ""}<span>${n}${max ? " / " + max : ""}</span></div>`;
     const evRow = (g) => `<tr data-href="#game=${g.id}"><td class="d">${dblock(g.playDate)}</td>
-      <td><a href="#game=${g.id}">${esc(gameTitle(g))}</a>${kindTag(g)}<small>${esc([g.name ? formatName(g) : "", g.teeTime ? "First tee " + fmtTime(g.teeTime) : ""].filter(Boolean).join(" · ") || "–")}</small></td>
+      <td><a href="#game=${g.id}">${esc(gameTitle(g))}</a>${kindTag(g)}<small>${esc([g.name ? formatName(g) : "", firstTee(g)].filter(Boolean).join(" · ") || "–")}</small></td>
       <td>${esc(g.course)}</td><td>${g.status === "cancelled" ? '<span class="hint">–</span>' : bookedCell(players(g), g.maxPlayers)}</td>
       <td class="n">${g.waitCount || "–"}</td><td class="n">${seats(g) === null ? g.cartCount || "–" : `${g.cartCount} / ${seats(g)}`}</td>
       <td class="n">${g.priceGameCents ? money(g.priceGameCents) : "–"}</td><td>${booking(g)}</td><td class="go" aria-hidden="true">›</td></tr>`;
@@ -2233,14 +2274,14 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         <td class="n">${fmtPts(p.average)}</td><td class="n adj">${p.adjust ? "+" + p.adjust : ""}</td></tr>`;
     const everyone = d.players.length ? `<section class="panel"><h3>Everyone (${d.players.length})</h3><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th>
         <th class="n">Games</th><th class="n">Total</th><th class="n">Average</th><th class="n" title="Extra strokes in the final game of the year">Final adj.</th></tr></thead><tbody>` + q.map(row).join("") +
-        (nq.length ? `<tr class="sep"><td colspan="6">Still to qualify: fewer than ${d.minGames} games</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>" : "";
+        (nq.length ? `<tr class="sep"><td colspan="6">Still to qualify: fewer than ${plural(d.minGames, "game")}</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>" : "";
     // The top three on a podium (1st in the middle, 2nd on the left, 3rd on the right), then everyone in the table
     const top = q.filter((p) => p.place <= 3).slice(0, 3);
     const step = (p, i) => `<li class="p${p.place}" style="grid-column:${[2, 1, 3][i]}"><span class="medal">${placeText(p, q)}</span>
         <b>${esc(p.name)}${p.me ? ' <span class="you">You</span>' : ""}</b><span class="avg">${fmtPts(p.average)}</span>
         <small>${p.games} ${p.games === 1 ? "game" : "games"}${p.wins ? ` · ${p.wins} ${p.wins === 1 ? "win" : "wins"}` : ""}</small></li>`;
     const table = (q.length ? `<ol class="podium" aria-label="Top of the ${y} leaderboard, by average">${top.map(step).join("")}</ol>`
-      : `<section class="panel"><p class="empty">Nobody has qualified for ${y} yet: members need ${d.minGames} games.${d.players.length ? "" : isOrg() ? " After each event, close the round on its page and give the members their positions." : " Points appear once an organiser enters the results after each event."}</p></section>`) + everyone;
+      : `<section class="panel"><p class="empty">Nobody has qualified for ${y} yet: members need ${plural(d.minGames, "game")}.${d.players.length ? "" : isOrg() ? " After each event, close the round on its page and give the members their positions." : " Points appear once an organiser enters the results after each event."}</p></section>`) + everyone;
     const games = d.games.map((g) => {
       const result = (g.winners.length ? winnersText(g.winners, g.winningPoints)
         : g.playDate > d.today ? "Coming up" : !g.roundClosed ? "Results once the round is closed" : g.entered ? "No member has 1st place" : "No positions given yet") + (g.tour ? " · doesn’t count for the club champs" : "");
@@ -2250,8 +2291,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       ${lbTabs(y, "overall")}
       <p class="hint" style="margin-top:0">Club champs: an event counts once an organiser has closed its round (it’s then under <a href="#rounds=${y}">Previous rounds</a>).
         Members earn the points for the position an organiser gives them, from the <a href="#points=${y}">points table</a> (Majors use the Major column).
-        Until positions are given, places come from Stableford points. Players on the same points are split by a countback on their cards (the most points on the last 9 holes, then the last 6, the last 3 and the last hole), or share the higher place when a card isn’t there.
-        Each member’s best ${d.bestOf} games count, and their average is that total divided by ${d.bestOf}. Members qualify after ${d.minGames} games.
+        Until positions are given, places come from Stableford points. ${esc(d.tieText)} An event keeps the tie-breaks it was closed with.
+        Each member’s best ${plural(d.bestOf, "game")} count, and their average is that total divided by ${d.bestOf}. Members qualify after ${plural(d.minGames, "game")}.
         Golf tour events and guests don’t count.</p>
       <p class="hint">Final adj.: in the final game of the year, the top 10 qualified members get extra strokes on their handicap, from the <a href="#adjust=${y}">final adjustments</a>.
         ${d.final ? `They’re from the standings before the final game (${esc(d.final.name || longDate(d.final.playDate))}).` : "Until an organiser marks the final game, they’re from today’s standings."}</p>
@@ -2263,7 +2304,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The two leaderboards, as tabs: everyone together, and each division on its own
   // (and, December 2026, the Challenges and Match Play leaderboards)
   const lbTabs = (y, which) => `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "overall", "Overall leaderboard"], ["divisions", "divisions", "Divisional leaderboard"],
-    ["pinkboard", "pink", "Pink Scooter"], ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+    ["pinkboard", "pink", "Pink Scooter"], ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"], ["coboard", "callouts", "Call Outs"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
 
   /* ---------- The Pink Scooter award: a point for each event a full member finished last in ---------- */
   async function showPinkBoard(y) {
@@ -2277,10 +2318,28 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const events = d.games.filter((g) => g.pinkShooter && g.pinkShooter.length).map((g) => dayRow(g, "month", `<small>Pink Scooter: ${esc(listText(g.pinkShooter))}</small>`)).join("");
     render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("pinkboard", y, thisYear)}</div></div>
       ${lbTabs(y, "pink")}
-      <p class="hint" style="margin-top:0">The Pink Scooter award goes to the full member who finishes last in each event, overall (not in a division), by the event’s finishing order: the positions an organiser gives, else the Stableford points. Each award is ${d.pinkPoints === 1 ? "one point" : d.pinkPoints + " points"}, and players level in last place each get one.
+      <p class="hint" style="margin-top:0">The Pink Scooter award goes to the full member who finishes last in each event, overall (not in a division), by the event’s finishing order: the positions an organiser gives, else the Stableford points. Each award is ${d.pinkPoints === 1 ? "one point" : fmtPts(d.pinkPoints) + " points"}, and players level in last place each get it.
         An event counts once its round is closed for everyone. Golf tour events, guests and members who aren’t full members don’t count.</p>
       ${table}
       ${events ? `<h2 class="section-h" style="margin-top:22px">Each event’s Pink Scooter</h2><section class="panel">${events}</section>` : ""}`, "leaderboard");
+  }
+
+  /* ---------- The Call Outs leaderboard (December 2026, the owner asked): 1 point a call out won, ½ halved ----------
+     The phone app's calloutBoard(), kept in step; members make and answer call outs in the phone app */
+  async function showCalloutBoard(y) {
+    const d = await api("GET", "/callout-board?year=" + y);
+    backTo = "coboard=" + y;
+    const thisYear = +d.today.slice(0, 4);
+    const table = d.players.length ? `<section class="panel"><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Played</th><th class="n">Won</th><th class="n">Halved</th><th class="n">Lost</th><th class="n">Points</th></tr></thead><tbody>` +
+        d.players.map((p) => `<tr class="${p.place === 1 ? "win" : ""}${p.me ? " me" : ""}"><td class="pos">${placeText(p, d.players)}</td><td><b>${esc(p.name)}</b></td>
+          <td class="n">${p.played}</td><td class="n">${p.won}</td><td class="n">${p.halved}</td><td class="n">${p.lost}</td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`).join("") + "</tbody></table></div></section>"
+      : `<section class="panel"><p class="empty">No call outs played in ${y} yet. A result shows here once its event’s round is closed.</p></section>`;
+    const rows = d.results.map((c) => dayRow({ ...c.game, tour: false, major: false }, "month", `<small>${esc(coBeat(c))}${c.text ? " · " + esc(c.text) : ""} · ${esc(c.format)} · At stake: ${esc(c.stake)}</small>`)).join("");
+    render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("coboard", y, thisYear)}</div></div>
+      ${lbTabs(y, "callouts")}
+      <p class="hint" style="margin-top:0">Members call each other out in the phone app (Home › Call Outs) for a game at a club event they’re both playing. The winner comes from their cards once the event’s round is closed for everyone, by the format’s method off full handicap. 1 point for a call out won and ½ for a halved one; level on points, more wins go ahead.</p>
+      ${table}
+      ${rows ? `<h2 class="section-h" style="margin-top:22px">Results</h2><section class="panel">${rows}</section>` : ""}`, "leaderboard");
   }
 
   /* ---------- The Challenges leaderboard: a year's challenge wins, each challenge's points and the total ---------- */
@@ -2335,14 +2394,14 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
           <td><b>${esc(p.name)}</b><small>${esc(facts(p))}</small></td><td class="n">${p.games}</td><td class="n"><b>${fmtPts(p.total)}</b></td><td class="n">${fmtPts(p.average)}</td></tr>`;
       return `<section class="panel"><h3>${esc(div.name)} (${div.players.length})</h3>${lead.length ? `<p class="winner">${lead.length > 1 ? "Leaders" : "Leader"}: ${esc(listText(lead.map((p) => p.name)))}</p>` : ""}
         <div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Games</th><th class="n">Total</th><th class="n">Average</th></tr></thead><tbody>` + q.map(row).join("") +
-        (nq.length ? `<tr class="sep"><td colspan="5">Still to qualify: fewer than ${d.minGames} games</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>";
+        (nq.length ? `<tr class="sep"><td colspan="5">Still to qualify: fewer than ${plural(d.minGames, "game")}</td></tr>` + nq.map(row).join("") : "") + "</tbody></table></div></section>";
     };
     const events = d.games.filter((g) => divWinText(g.divisionWinners)).map((g) => dayRow(g, "month",
       `<small>${esc(divWinText(g.divisionWinners))}${g.tour ? " · doesn’t count for the club champs" : ""}</small>`)).join("");
     render(`<div class="head-row"><h2 class="section-h">${y} leaderboard</h2><div class="actions">${yearNav("divisions", y, thisYear)}<a class="btn" href="#points=${y}">Points table</a></div></div>
       ${lbTabs(y, "divisions")}
       <p class="hint" style="margin-top:0">Each division has its own club champs. In an event with divisions by handicap, members are placed in the first division their Handicap Index fits (the index they played off), and earn the points for their position in that division from the <a href="#points=${y}">points table</a> (Majors use the Major column).
-        As on the overall leaderboard, an event counts once its round is closed for everyone, each member’s best ${d.bestOf} games count, their average is that total divided by ${d.bestOf}, and members qualify after ${d.minGames} games in the division. Golf tour events and guests don’t count.</p>
+        As on the overall leaderboard, an event counts once its round is closed for everyone, each member’s best ${plural(d.bestOf, "game")} count, their average is that total divided by ${d.bestOf}, and members qualify after ${plural(d.minGames, "game")} in the division. Golf tour events and guests don’t count.</p>
       ${d.divisions.length ? d.divisions.map(board).join("")
         : `<section class="panel"><p class="empty">No divisional results in ${y} yet. ${isOrg() ? "Set the divisions by handicap on the event form: once an event’s round is closed, its members are placed in their divisions here." : "They show here once an event with divisions has its round closed."}</p></section>`}
       ${events ? `<h2 class="section-h" style="margin-top:22px">Division winners</h2><section class="panel">${events}</section>` : ""}`, "leaderboard");
@@ -2726,7 +2785,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   const hiNum = (v) => { const m = String(v || "").match(/^(\+?)(\d{1,2}(?:\.\d)?)$/); return m ? (m[1] ? -1 : 1) * parseFloat(m[2]) : 99; };
 
   function shareText(g) {
-    const when = `${longDate(g.playDate)}${g.teeTime ? ", " + fmtTime(g.teeTime) : ""} at ${g.course}: ${formatName(g)}.`;
+    const when = `${longDate(g.playDate)}${g.teeTime ? ", " + fmtTime(g.teeTime) : ""}${g.startType === "shotgun" ? " (shotgun start)" : ""} at ${g.course}: ${formatName(g)}.`;
     return (g.name ? `AGA golf: ${g.name}. ${when}` : `AGA golf on ${when}`) + (g.major ? " It’s a Major." : g.tour ? " It’s part of the golf tour." : "") +
       (priceText(g) ? ` ${priceText(g)}.` : "") + ` Let us know if you’re playing: ${pageUrl("game=" + g.id)}`;
   }
@@ -2821,7 +2880,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
 
   /* ---------- Line-ups: players in matches and teams ---------- */
   const TEAM_NAME = { blue: "Blue", red: "Red" };
-  const MAX_MATCHES = 8; // the same as the scoring app
+  const MAX_MATCHES = 18; // the same as the server and the scoring app
   const teamSpan = (t) => `<span class="t-${t}">${TEAM_NAME[t]}</span>`;
   const isPlaced = (p) => !!(p.team && p.matchNo);
   // The placed players, by match: [{ m, blue: [...], red: [...] }]
@@ -2855,15 +2914,18 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
 
   // The groups as members see them once the organiser has placed players: a card a group (a match) in tee-off order,
-  // each with its tee time (the event's tee time, then TEE_GAP minutes apart), Blue's players then Red's, and carts.
-  const TEE_GAP = 8;
+  // each with its tee time and starting hole, Blue's players then Red's, and carts. The server works out each group's
+  // tee time and hole (game.groups, migration 0047: one tee, two tees or a shotgun start, and any an organiser changed).
+  const START_NAME = { one: "One tee (hole 1)", two: "Two tees (two holes)", shotgun: "Shotgun start" };
+  // "First tee 8:30 am", or "Shotgun start 8:30 am"
+  const firstTee = (g) => (g.teeTime ? (g.startType === "shotgun" ? "Shotgun start " : "First tee ") + fmtTime(g.teeTime) : g.startType === "shotgun" ? "Shotgun start" : "");
+  const groupStart = (g, m) => (g.groups || []).find((x) => x.group === m) || { group: m, time: "", hole: 1 };
+  // A group's heading: its tee time and number, and its starting hole when any group doesn't start on hole 1
+  // (the app's and the scoring app's groups show the same)
+  const groupHead = (g, m, all) => { const s = groupStart(g, m), t = fmtTime(s.time);
+    return `${t ? `<b>${t}</b>` : ""}Group ${m}${all.some((n) => groupStart(g, n).hole !== 1) ? `<span class="g-hole">Hole ${s.hole}</span>` : ""}`; };
   const CART_ICON = '<svg class="cart-i" viewBox="0 0 24 24" fill="none" stroke="#0C6B43" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Cart">' +
     '<path d="M5 4h13M7 4v7M17 4l2 7"/><path d="M3 11h18v5H3z" fill="#F5C518"/><circle cx="7" cy="18" r="2" fill="#FFFFFF"/><circle cx="17" cy="18" r="2" fill="#FFFFFF"/></svg>';
-  function groupTime(teeTime, m) {
-    if (!teeTime) return "";
-    const [h, mi] = teeTime.split(":").map(Number), t = h * 60 + mi + (m - 1) * TEE_GAP;
-    return fmtTime(`${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
-  }
   function groupsBoard(g, going, mine) {
     const ms = matchesOf(going), rest = going.filter((p) => !isPlaced(p));
     const placed = going.length - rest.length, anyCart = going.some((p) => p.cart);
@@ -2874,7 +2936,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     return `<section class="groups" id="groups"><h3>${esc(g.name || "The groups")}</h3>
       <p class="g-when">${esc(longDate(g.playDate))} · ${esc(g.course)}</p>
       <p class="g-sum">${plural(placed, "player")} · ${plural(ms.length, "group")}${anyCart ? ` · ${CART_ICON} = cart` : ""}</p>
-      <div class="ggrid">${ms.map((mt) => `<div class="grp"><div class="g-head">${groupTime(g.teeTime, mt.m) ? `<b>${groupTime(g.teeTime, mt.m)}</b>` : ""}Group ${mt.m}</div>` +
+      <div class="ggrid">${ms.map((mt) => `<div class="grp"><div class="g-head">${groupHead(g, mt.m, ms.map((x) => x.m))}</div>` +
         `<ul>${mt.blue.concat(mt.red).map((p) => line(p, mt)).join("")}</ul></div>`).join("")}</div>
       ${rest.length ? `<p class="g-rest">Not in a group yet: ${rest.map((p) => esc(p.name)).join(", ")}</p>` : ""}</section>`;
   }
@@ -2932,20 +2994,25 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     if (p.holePoints) rows.push({ label: "Points", cls: "pts", cells: holesOf((h) => (p.card[h] && typeof p.holePoints[h] === "number" ? String(p.holePoints[h]) : "")),
       tots: [sumOf(p.holePoints, 0, 8), sumOf(p.holePoints, 9, 17)] });
     const item = (l, v) => `<span>${l} <b>${v}</b></span>`;
-    return cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
+    return startNote(p.start) + cardTables(rows) + '<div class="cfoot">' + (par ? item("Par", sumOf(par, 0, 17)) : "") + item("Strokes", grossOf(p.card, 0, 17)) +
       item("Points", points === null || points === undefined ? "–" : points) + item("Position", pos) + (p.hcp !== null && p.hcp !== undefined ? item("Playing handicap", fmtHcp(p.hcp)) : "") + "</div>" + phWorking(c, p) + MARK_KEY;
   }
-  // Who won after each hole: "2UP" in the leader's colour, "AS" when level
-  function mpStandings(holes) {
+  // Who won after each hole: "2UP" in the leader's colour, "AS" when level. The holes count in the order they were
+  // played, from the group's starting hole (start, 1 to 18); the card still reads 1 to 18.
+  function mpStandings(holes, start) {
     let a = 0, b = 0, played = 0, over = false;
-    return holes.map((w) => {
-      if (over || !w) return "";
+    const out = Array(18).fill("");
+    for (let i = 0; i < 18; i++) {
+      const h = ((start || 1) - 1 + i) % 18, w = holes[h];
+      if (over || !w) continue;
       if (w === "A") a++; else if (w === "B") b++;
       played++;
       if (Math.abs(a - b) > 18 - played) over = true;
-      return a === b ? "AS" : `<span class="${a > b ? "va" : "vb"}">${Math.abs(a - b)}UP</span>`;
-    });
+      out[h] = a === b ? "AS" : `<span class="${a > b ? "va" : "vb"}">${Math.abs(a - b)}UP</span>`;
+    }
+    return out;
   }
+  const startNote = (start) => (start > 1 ? `<p class="cardnote">Started on hole ${start}</p>` : "");
   // How a singles ended: "Sam won 3&2", "Halved", or how it stood when the scores stop
   function singlesText(m) {
     const r = m.result, name = (t) => esc(m.names[t === "A" ? 0 : 1]);
@@ -2966,10 +3033,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       rows.push({ label: esc(short[i]), team: t, cells: holesOf((h) => (card[h] ? `<span class="sco${m.holes[h] === t ? " won" : ""}" data-g="${t}">${esc(card[h])}</span>` : "") + strokeDots(m.strokes[i][h])),
         tots: [grossOf(card, 0, 8), grossOf(card, 9, 17)] });
     });
-    rows.push({ label: "Status", cls: "stand", cells: mpStandings(m.holes), tots: ["", ""] });
+    rows.push({ label: "Status", cls: "stand", cells: mpStandings(m.holes, m.start), tots: ["", ""] });
     const gets = m.hcps.some((x) => x === null) ? "Not everyone had a handicap" : m.hcps[0] > 0 ? `${esc(m.names[0])} got ${m.hcps[0]} ${m.hcps[0] === 1 ? "stroke" : "strokes"}`
       : m.hcps[1] > 0 ? `${esc(m.names[1])} got ${m.hcps[1]} ${m.hcps[1] === 1 ? "stroke" : "strokes"}` : "Level handicaps";
-    return cardTables(rows, won) + `<div class="cfoot"><span><b>${singlesText(m)}</b></span></div>` +
+    return startNote(m.start) + cardTables(rows, won) + `<div class="cfoot"><span><b>${singlesText(m)}</b></span></div>` +
       `<p class="hint">${gets}, at full handicap off the lower of the two. A circle marks who won the hole. Dots are the strokes received. Status is the match after each hole.</p>`;
   }
   function cardsHtml(c, d) {
@@ -3030,7 +3097,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // Everyone playing in a game, for organisers: members who said Yes, then guests. key is "m12" for member 12, "g3" for guest 3.
   const playingIn = (d) => [
     ...d.bookings.filter((r) => r.answer === "yes").map((r) => ({ key: "m" + r.memberId, name: r.name, guest: false, team: r.team, matchNo: r.matchNo, groupPos: r.groupPos, tee: r.tee,
-      handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, countback: r.countback,
+      handicapIndex: r.handicapIndex, cart: r.cart, points: r.points, closed: r.roundClosed, sent: r.sentPoints, position: r.position, tie: r.tie,
       knockout: r.knockout })),
     ...d.guests.map((x) => ({ key: "g" + x.id, id: x.id, name: x.name, guest: true, team: x.team, matchNo: x.matchNo, groupPos: x.groupPos, tee: x.tee,
       handicapIndex: x.handicapIndex, cart: x.cart, points: x.points, closed: x.roundClosed, sent: x.sentPoints, position: null }))
@@ -3077,7 +3144,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const zone = (place, empty, list) => `<div class="dz" data-drop="${place}">` + (list.length ? list.map(row).join("") : canDrag ? `<p class="dz-empty">${esc(empty)}</p>` : "") + "</div>";
     const carts = players.filter((p) => p.cart).length;
     let html = `<section class="panel" id="lineup"><h3>Line-up (${players.length} playing${carts ? `, ${plural(carts, "cart")}` : ""})</h3>
-      <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. Matches tee off in order, Match 1 first: use ↑ and ↓ to change the order.
+      <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. ${{ one: "Matches tee off in order from hole 1, Match 1 first.", two: `Matches start two at a time: 1, 3, 5… on hole ${g.startHoleA} and 2, 4, 6… on hole ${g.startHoleB}.`, shotgun: "It’s a shotgun start: every match starts at the same time, each on its own hole." }[g.startType || "one"]}
+        The times and holes are filled in from the event: change any of them on the match. Use ↑ and ↓ to swap a match with the one before or after it.
         ${canDrag && players.length ? "You can also drag a player onto a team (they go at its end), or onto another player to swap them, in the same team too to change the order. " : ""}Each team keeps the order you put it in: in singles match play, Blue’s first player plays Red’s first. Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
     if (players.length >= 2) html += `<div class="actions"><button type="button" class="btn btn-primary" data-act="draw">Random draw</button></div>
       <p class="hint">Puts everyone playing into ${GROUP_WORD[drawSide(g.format)]}, at random.${g.knockoutId ? " Knockout opponents who are both playing go first, in the same group, one on each team." : ""}
@@ -3087,13 +3155,29 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     // The matches as cards, two side by side on a computer (the owner asked, December 2026: one under another they were
     // too large to drag players between)
     let cards = "";
+    // A match's tee time (each minute from half an hour before the event's first tee to three hours after it; every 5
+    // minutes of the day when it has none) and starting hole
+    const startTimes = (cur) => {
+      const list = [], hm = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+      const [h, mi] = (g.teeTime || "00:00").split(":").map(Number), first = h * 60 + mi;
+      for (let t = Math.max(360, g.teeTime ? first - 30 : 360); t <= Math.min(1170, g.teeTime ? first + 180 : 1170); t += g.teeTime ? 1 : 5) list.push(hm(t));
+      if (cur && !list.includes(cur)) { list.push(cur); list.sort(); }
+      return (g.teeTime ? [] : [["", "No time"]]).concat(list.map((t) => [t, fmtTime(t)]));
+    };
+    const options = (list, cur) => list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`).join("");
+    // Two matches on the same hole at the same time: said, not refused (a shotgun can send two groups from one hole)
+    const at = (m) => { const s = groupStart(g, m); return s.time + "/" + s.hole; };
+    const clashes = ms.filter((x, i) => ms.findIndex((y) => at(y.m) === at(x.m)) < i).map((x) => [ms.find((y) => at(y.m) === at(x.m)).m, x.m, groupStart(g, x.m)]).filter((c) => c[2].time);
+    if (clashes.length) html += clashes.map(([a, b, s]) => `<p class="warnbox">Matches ${a} and ${b} both start on hole ${s.hole} at ${fmtTime(s.time)}. Change one if that isn’t what you want.</p>`).join("");
     ms.forEach((mt, i) => {
+      const st = groupStart(g, mt.m);
       const why = sideProblem(mt, g.format);
       const up = i ? `<button type="button" class="btn" data-swap="${ms[i - 1].m}-${mt.m}" aria-label="Move match ${mt.m} earlier">↑</button>` : "";
       const down = i < ms.length - 1 ? `<button type="button" class="btn" data-swap="${mt.m}-${ms[i + 1].m}" aria-label="Move match ${mt.m} later">↓</button>` : "";
       const mc = mt.blue.concat(mt.red).filter((p) => p.cart).length;
       cards += `<div class="mcard"><div class="mhead"><h4>Match ${mt.m}</h4><span class="${why ? "bad" : "count"}">${why || mt.blue.length + " v " + mt.red.length}${mc ? ` · ${plural(mc, "cart")}` : ""}</span>` +
-        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + "</div>" + zone(`${mt.m}-blue`, "Drag a player here for Blue", mt.blue) + zone(`${mt.m}-red`, "Drag a player here for Red", mt.red) + "</div>";
+        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + `</div><div class="mstart"><label>Tee time <select data-gtime="${mt.m}">${options(startTimes(st.time), st.time)}</select></label>
+          <label>Starts on <select data-ghole="${mt.m}">${options(Array.from({ length: 18 }, (_, k) => [k + 1, "Hole " + (k + 1)]), st.hole)}</select></label></div>` + zone(`${mt.m}-blue`, "Drag a player here for Blue", mt.blue) + zone(`${mt.m}-red`, "Drag a player here for Red", mt.red) + "</div>";
     });
     // A new match to drag players into: the first match number not used yet
     const free = Array.from({ length: MAX_MATCHES }, (_, i) => i + 1).find((m) => !ms.some((x) => x.m === m));
@@ -3163,6 +3247,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
   // The Pink Scooter: the full member who finished last in the event (one point each on the Pink Scooter leaderboard)
   const pinkLine = (names) => ((names || []).length ? `<p class="pinkline"><span class="pinkpill">Pink Scooter</span> ${esc(listText(names))}</p>` : "");
+  // Call Outs played at the event (migration 0052), a line each with the winner (the phone app's round screen, kept in step)
+  const coBeat = (c) => (c.winner === "halved" ? `${c.challenger.name} and ${c.opponent.name} halved`
+    : c.winner ? `${(c.winner === "challenger" ? c.challenger : c.opponent).name} beat ${(c.winner === "challenger" ? c.opponent : c.challenger).name}` : `${c.challenger.name} v ${c.opponent.name}: no result`);
+  const calloutLines = (list) => (list || []).map((c) => `<p class="pinkline"><span class="copill">Call Out</span> <b>${esc(coBeat(c))}</b> <small class="hint">${esc([c.text || c.why, c.format].filter(Boolean).join(" · "))}</small></p>`).join("");
   function resultsTable(d) {
     const res = d.results, win = res.filter((r) => r.place === 1), champs = !d.game.tour;
     if (!res.length) return "";
@@ -3180,7 +3268,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         list.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, list)}</td><td>${esc(r.name)}</td>${phCell(r)}
           <td class="n"><b>${r.points === null ? "–" : r.points}</b></td>${champs ? `<td class="n">${r.divisionChamps === null ? "–" : fmtPts(r.divisionChamps)}${chInc(r)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>";
     };
-    return (win.length ? `<p class="winner">${esc(winnersText(win.map((r) => r.name), samePts(win)).replace(/^W/, divs.length ? "Overall w" : "W"))}</p>` : "") + pinkLine(d.pinkShooter) +
+    return (win.length ? `<p class="winner">${esc(winnersText(win.map((r) => r.name), samePts(win)).replace(/^W/, divs.length ? "Overall w" : "W"))}</p>` : "") + pinkLine(d.pinkShooter) + calloutLines(d.callOuts) +
       `<div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th>${phHead}<th class="n">Stableford</th>${divs.length ? "<th>Division</th>" : ""}${champs ? '<th class="n">Club champs</th>' : ""}</tr></thead><tbody>` +
       res.map((r) => `<tr class="${r.place === 1 ? "win" : ""}${r.me ? " me" : ""}"><td class="pos">${placeText(r, res)}</td>
         <td>${esc(r.name)}${r.guest ? ' <span class="pill">Guest</span>' : ""}</td>${phCell(r)}<td class="n"><b>${r.points === null ? "–" : r.points}</b></td>
@@ -3188,7 +3276,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         ${champs ? `<td class="n">${r.champs === null ? "–" : fmtPts(r.champs)}${chInc(r)}</td>` : ""}</tr>`).join("") + "</tbody></table></div>" +
       divs.map(divTable).join("") +
       (noDiv.length ? `<p class="hint">${esc(listText(noDiv.map((r) => r.name)))} ${noDiv.length === 1 ? "isn’t" : "aren’t"} in a division: no Handicap Index, or no division fits it.</p>` : "") +
-      (res.some((r) => r.onCountback && !r.placeSet) ? '<p class="hint">Players on the same points are placed on a countback: the most points on the last 9 holes, then the last 6, the last 3 and the last hole.</p>' : "") +
+      playoffLine(res) +
+      (res.some((r) => r.tieBroken && !r.placeSet) ? `<p class="hint">${esc(d.tieBreak.text)}</p>` : "") +
       (ph ? '<p class="hint">PH is each player’s playing handicap for this event: Handicap Index × Slope ÷ 113 + (Course Rating − Par) of their tee, rounded, then the event’s handicap allowance.</p>' : "") +
       (res.some((r) => r.guest) ? '<p class="hint">Guests are shown with their points, but only members get a position, win or go on the leaderboard.</p>' : "");
   }
@@ -3207,7 +3296,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     if (!g.roundClosed) {
       const done = players.filter((p) => p.closed).length;
       html += `<p class="hint" style="margin-top:0">Players close their own round in the scoring app once all 18 holes have a score, and their Stableford points come here.
-          Only you (organisers and the admin) can reopen a closed round. When everyone’s in, close the round for everyone: the event moves to Previous rounds, where you give each member their position.</p>
+          Only you (organisers and the admin) can reopen a closed round. When everyone’s in, close the round for everyone: the event moves to Previous rounds, and each member’s place is worked out from their Stableford points. You can change any of them there.</p>
         <p class="owe">${done} of ${plural(players.length, "round")} closed</p>
         <ul class="rstat">${players.map((p) => `<li><span><b>${esc(p.name)}</b>${guestTag(p)}</span>` + (p.closed
           ? `<span class="done">Round closed${p.sent === null ? "" : ` · ${p.sent} points sent`}</span><button type="button" class="btn" data-ropen="${p.key}" data-name="${esc(p.name)}">Reopen</button>`
@@ -3220,27 +3309,34 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     // points. A position given (saved, or chosen here) stays put; the others follow the points as they're typed.
     const members = players.filter((p) => !p.guest), guests = players.filter((p) => p.guest), n = members.length;
     const given = members.filter((p) => p.position !== null).length;
-    const byPoints = placesFrom(members.map((x) => x.points), members.map((x) => (x.points !== null && x.points === x.sent ? x.countback : null)));
+    const methods = d.tieBreak.methods;
+    const byPoints = placesFrom(members.map((x) => x.points), members.map((x) => tieFor(x.tie, x.points !== null && x.points === x.sent)), methods);
     const posOf = (p) => (p.position !== null ? p.position : byPoints[members.indexOf(p)]);
     const sentNote = (p) => (p.sent !== null && p.sent !== p.points ? `<small>Phone sent ${p.sent}</small>` : "");
     const ptsCell = (p) => `<input name="pts_${p.key}" value="${p.points === null ? "" : p.points}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Stableford points for ${esc(p.name)}">`;
-    // data-cb: the countback on the card the phone sent (last 9, 6, 3 and 1), used while the points are the card's
-    const posCell = (p) => `<select name="pos_${p.key}"${p.position !== null ? " data-touched" : ""} data-sent="${p.sent === null ? "" : p.sent}" data-cb="${p.countback ? p.countback.join(",") : ""}" aria-label="Position for ${esc(p.name)}"><option value="">–</option>` +
+    // data-tie: the tie-break numbers of the card the phone sent (the server's tieKeys()); the card's count while the points are the card's
+    const posCell = (p) => `<select name="pos_${p.key}"${p.position !== null ? " data-touched" : ""} data-sent="${p.sent === null ? "" : p.sent}" data-tie="${esc(JSON.stringify(p.tie))}" aria-label="Position for ${esc(p.name)}"><option value="">–</option>` +
       Array.from({ length: n }, (_, i) => i + 1).map((k) => `<option value="${k}"${posOf(p) === k ? " selected" : ""}>${k}${placeSuffix(k)}</option>`).join("") + "</select>";
-    const todo = n > 0 && given < n;
+    // Positions saved for some members but not all: the others have no place until they get one (placeInGame() on the
+    // server). With none saved, every member is placed by their points and the event's tie-breaks: nothing to do.
+    const todo = given > 0 && given < n;
+    const noPts = members.filter((p) => p.points === null);
     // Each player's playing handicap for the event, from the results (none in a shared-ball game)
     const phOf = (p) => { const r = d.results.find((x) => x.key === p.key); return r ? r.playingHcp : null; };
     const ph = players.some((p) => phOf(p) !== null && phOf(p) !== undefined), phTd = (p) => (ph ? `<td class="n">${fmtHcp(phOf(p))}</td>` : "");
     html += `<p class="hint" style="margin-top:0">The round is closed, so this is a <a href="#rounds">previous round</a>. ` +
       (n === 0 ? "No members played, so there are no positions to give." : todo
-        ? `Give each member who played the position they finished in: ${given ? `${given} of ${n} done.` : "none given yet."} Their position earns their club champs points.`
-        : "Every member who played has their position, and it earns their club champs points.") + "</p>";
+        ? `Positions have been saved for ${given} of ${n} members. Members without one have no place until they get one, so give the rest their positions below.`
+        : given ? "Every member who played has their position, and it earns their club champs points. Nothing more to do."
+        : `The results are saved: each member’s place comes from their Stableford points${methods.length ? ", with players level on points split by the tie-breaks" : ""}, and earns their club champs points. Nothing more to do, unless a position or points need correcting.`) + "</p>" +
+      (noPts.length ? `<p class="warnbox">${esc(listText(noPts.map((p) => p.name)))} ${noPts.length === 1 ? "has" : "have"} no points, because ${noPts.length === 1 ? "their card wasn’t" : "their cards weren’t"} finished, so ${noPts.length === 1 ? "has" : "have"} no place yet. Type the points from the score card under Change the positions or points.</p>` : "");
     if (!todo) html += resultsTable(d);
     // Until every position is given, the Pink Scooter follows the places so far
     else if ((d.pinkShooter || []).length) html += pinkLine(d.pinkShooter).replace("</p>", " <small class=\"hint\">(from the places so far)</small></p>");
-    html += `<details class="addbox" style="margin-top:12px"${todo ? " open" : ""}><summary>${todo ? "Give the positions" : "Change the positions or points"}</summary>
-      <form class="form" id="resForm" data-keep><p class="hint" style="margin:0">The positions start from the Stableford points, and follow the points as you type them. Players on the same points are placed on a countback of the cards the phones sent:
-        the most points on the last 9 holes, then the last 6, the last 3 and the last hole. If that doesn’t split them (or there’s no card from a phone, or their points were changed), they share the higher place.
+    if (todo) html += playoffLine(d.results);
+    html += `<details class="addbox" style="margin-top:12px"${todo ? " open" : ""}><summary>${todo ? "Give the remaining positions" : "Change the positions or points"}</summary>
+      <form class="form" id="resForm" data-keep data-methods="${esc(methods.join(","))}"><p class="hint" style="margin:0">The positions start from the Stableford points, and follow the points as you type them. ${esc(d.tieBreak.text)}
+        ${methods.some((m) => m !== "handicap") ? "A card from a phone is needed to compare holes, with its points unchanged; without one for everyone who is level, that tie-break is skipped." : ""}
         You can change any position: a position you choose stays put. Players who tie can share a position.
         The points the phones sent are filled in; type the points for anyone else from their score card. Guests have points but no position.</p>
         <div class="scroll"><table class="lb resform"><thead><tr><th>Player</th>${ph ? '<th class="n" title="Playing handicap">PH</th>' : ""}<th class="n">Points</th><th>Position</th></tr></thead><tbody>` +
@@ -3251,27 +3347,41 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       ${reopenBtn}`;
     return html + "</section>";
   }
-  // Does countback a beat countback b? ([last 9, last 6, last 3, last hole] points.) The first that differs decides.
-  function winsCountback(a, b) {
-    if (!a || !b) return false;
-    const i = a.findIndex((x, k) => x !== b[k]);
-    return i >= 0 && a[i] > b[i];
+  // Level in 1st place, and the admin chose a sudden-death playoff (Admin › Tie-breaks): an organiser gives the positions
+  function playoffLine(res) {
+    const p = res.filter((r) => r.playoff);
+    return p.length ? `<p class="warnbox">${esc(listText(p.map((r) => r.name)))} are level in 1st place, so a sudden-death playoff decides it. An organiser then gives the positions.</p>` : "";
   }
-  // Places from points, best first; equal points are split by the countbacks (cbs, null where there's none) when
-  // everyone on those points has one, and otherwise share the higher place; null for no points
-  const placesFrom = (pts, cbs) => {
-    const cbFor = (p) => pts.every((x, j) => x !== p || !!(cbs && cbs[j]));
-    return pts.map((p, i) => (p === null ? null
-      : 1 + pts.filter((x, j) => x !== null && (x > p || (x === p && cbFor(p) && winsCountback(cbs[j], cbs[i])))).length));
+  // A player's tie-break numbers, without the card's when their points aren't the card's any more
+  const tieFor = (tie, cardCounts) => (cardCounts ? tie || {} : { handicap: (tie || {}).handicap });
+  // Players level on points in groups from the best, split by each method in turn (the server's tieGroups(), kept in step):
+  // a method is skipped for a group when it can't be used for everyone in it
+  function tieGroups(list, methods) {
+    if (list.length < 2 || !methods.length) return [list];
+    const [m, ...rest] = methods;
+    if (list.some((r) => !r.tie[m])) return tieGroups(list, rest);
+    const cmp = (a, b) => { const x = a.tie[m], y = b.tie[m], i = x.findIndex((v, k) => v !== y[k]); return i < 0 ? 0 : y[i] - x[i]; };
+    const groups = [];
+    for (const r of list.slice().sort(cmp)) { const g = groups[groups.length - 1]; if (g && cmp(g[0], r) === 0) g.push(r); else groups.push([r]); }
+    return groups.flatMap((g) => tieGroups(g, rest));
+  }
+  // Places from points, best first; equal points are split by the tie-breaks, and otherwise share the higher place;
+  // null for no points
+  const placesFrom = (pts, ties, methods) => {
+    const out = pts.map(() => null);
+    let place = 1;
+    for (const p of [...new Set(pts.filter((x) => x !== null))].sort((a, b) => b - a)) {
+      for (const g of tieGroups(pts.map((x, i) => ({ i, x, tie: ties[i] })).filter((r) => r.x === p), methods)) { for (const r of g) out[r.i] = place; place += g.length; }
+    }
+    return out;
   };
   // The results form's positions: those not chosen by hand follow the points typed (all of them with all = true),
   // and a note says when a player with more points has a lower position
   function syncPositions(form, all) {
     const sels = [...form.querySelectorAll('select[name^="pos_"]')];
     const pts = sels.map((s) => { const t = form.elements["pts_" + s.name.slice(4)].value.trim(); return /^\d{1,2}$/.test(t) ? +t : null; });
-    // A card's countback counts while the points are still the card's
-    const cbs = sels.map((s, i) => (s.dataset.cb && pts[i] !== null && s.dataset.sent !== "" && +s.dataset.sent === pts[i] ? s.dataset.cb.split(",").map(Number) : null));
-    const places = placesFrom(pts, cbs);
+    const ties = sels.map((s, i) => tieFor(JSON.parse(s.dataset.tie || "{}"), pts[i] !== null && s.dataset.sent !== "" && +s.dataset.sent === pts[i]));
+    const places = placesFrom(pts, ties, form.dataset.methods ? form.dataset.methods.split(",") : []);
     sels.forEach((s, i) => {
       if (all) delete s.dataset.touched;
       if (!s.dataset.touched) s.value = places[i] === null ? "" : String(places[i]);
@@ -3320,7 +3430,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const cs = d.carts || { max: null, taken: 0, seats: 0, left: null }, groups = matchesOf(d.going).length;
     const state = cancelled ? "Cancelled" : g.roundClosed ? "Round closed" : past ? "Played" : g.status === "closed" ? "Bookings closed"
       : yesWaits(g, d.today, null) ? `Bookings open ${dayMonth(g.bookingsOpenOn)}` : "Bookings open";
-    const meta = [longDate(g.playDate), g.teeTime ? "First tee " + fmtTime(g.teeTime) : "", g.course, formatName(g),
+    const meta = [longDate(g.playDate), firstTee(g), g.course, formatName(g),
       eventTeeName(d) ? "off " + eventTeeName(d) : "", allowOf(g) !== null ? allowOf(g) + "% handicap" : ""].filter(Boolean).join(" · ");
     const canEmail = status.emailEnabled && !cancelled && g.playDate >= d.today;
     const top = `<a class="back" href="#${back}">‹ ${backName}</a>
@@ -3414,8 +3524,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const notYet = yesWaits(g, d.today);
     const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
-      : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
-    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
+      : back.startsWith("coboard") ? "Call Outs" : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
+    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") || back.startsWith("coboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
       : back.startsWith("dashboard") ? "dashboard" : "games";
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="panel evhead">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
@@ -3684,6 +3794,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       }
       if (t.dataset.cart) return act(() => api("PUT", `/games/${id}/bookings/${t.dataset.cart}`, { cart: t.checked }));
       if (t.dataset.paid) return act(() => api("PUT", `/games/${id}/bookings/${t.dataset.paid}`, { paid: t.checked }));
+      // A match's tee time or starting hole
+      if (t.dataset.gtime) return act(() => api("PUT", `/games/${id}/groups/${t.dataset.gtime}`, { time: t.value }), `Match ${t.dataset.gtime} now tees off at ${t.selectedOptions[0].text}.`);
+      if (t.dataset.ghole) return act(() => api("PUT", `/games/${id}/groups/${t.dataset.ghole}`, { hole: +t.value }), `Match ${t.dataset.ghole} now starts on hole ${t.value}.`);
       if (t.dataset.gcart) return act(() => api("PATCH", `/games/${id}/guests/${t.dataset.gcart}`, { cart: t.checked }));
       if (t.dataset.gpaid) return act(() => api("PATCH", `/games/${id}/guests/${t.dataset.gpaid}`, { paid: t.checked }));
       // A player in the line-up: "m12" is member 12, "g3" is guest 3
@@ -3713,7 +3826,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     if (!isOrg()) return go("games");
     const [g, { courses }, { challenges: chList }, near] = await Promise.all([
       id ? api("GET", "/games/" + id).then((r) => ({ ...r.game, challenges: r.challenges || [] }))
-        : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null, maxCarts: null,
+        : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", startType: "one", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null, maxCarts: null,
           divisions: [{ name: "Division A", from: null, to: "18.0" }, { name: "Division B", from: "18.1", to: null }], challenges: [] },
       api("GET", "/courses"), api("GET", "/challenges"),
       // The events around now, for the preview's day bookings open (left out if they can't be read)
@@ -3748,8 +3861,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
             "Majors use the Major column of the points table. Golf tour events don’t count for the club champs.")}
           <div><label class="check" style="margin-top:22px"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
             <span class="hint">Ranked members get extra strokes, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>`)}
-        ${card(2, "When and where", "", `<div class="fgrid c4">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("First tee", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}
-          ${courseField}${teeField}</div><div class="fchips"><span class="chip ok" id="pvOpen" hidden></span><span class="chip blue" id="pvStart" hidden></span></div>`)}
+        ${card(2, "When and where", "", `<div class="fgrid c3">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("How the groups start", "startType", Object.entries(START_NAME), g.startType || "one",
+            id ? "Changing this fills in every group’s tee time and starting hole again." : "Once the groups are made, you can change any group’s tee time and starting hole.")}
+          <div id="holesBox" class="row2"${g.startType === "two" ? "" : " hidden"}>${["A", "B"].map((x) => select(x === "A" ? "First hole" : "Second hole", "startHole" + x,
+            Array.from({ length: 18 }, (_, k) => [String(k + 1), "Hole " + (k + 1)]), String(g["startHole" + x] || (x === "A" ? 1 : 10)))).join("")}</div>
+          ${select("First tee time", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}
+          ${courseField}${teeField}</div><div class="fchips"><span class="chip ok" id="pvOpen" hidden></span><span class="chip blue" id="pvStart" hidden></span><span class="chip" id="startHow"></span></div>`)}
         ${card(3, "Format and handicaps", "", `<div class="fgrid c3">${formatSelect(g.format)}
           <div id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.allowance), String(g.allowance ?? 100),
             "The % of their course handicap each player plays off: 100% unless you choose less.")}</div>
@@ -3768,7 +3885,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         ${card(5, "Competitions and notes", "", `<div class="fgrid"><div>${select("Match play knockout", "knockoutId", koChoices(ks, g), String(g.knockoutId || ""),
             "Players with a knockout match still to play against each other are drawn in the same group. Tick “Also play singles match play” so the scoring app scores it.")}
             <p class="hint" id="koNone"${ks.length ? " hidden" : ""}>No knockout in <span id="koYear">${koYear}</span> yet. <a href="#knockouts=${koYear}">Start one</a> to make events part of it.</p></div>
-          <label>Notes<textarea name="notes" rows="3" maxlength="1000" placeholder="For example Shotgun start, or Prizegiving after">${esc(g.notes)}</textarea></label></div>
+          <label>Notes<textarea name="notes" rows="3" maxlength="1000" placeholder="For example Meet at 7:30 am, or Prizegiving after">${esc(g.notes)}</textarea></label></div>
           <div class="evdivs"><b>Challenges</b>
             <span class="hint">Longest drive, Nearest the pin and the like, each on a hole if you choose one. A member who wins one gets its points for this event on the club champs leaderboard. ${isAdmin() ? 'You keep the list and the points under <a href="#challenges">Admin › Challenges</a>.' : "The admin keeps the list and the points."}</span>
             <div id="evChRows"></div>
@@ -3795,7 +3912,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       document.getElementById("pvKind").innerHTML = v.kind === "major" ? '<span class="tag" style="margin:0">Major</span>' : v.kind === "tour" ? '<span class="tag" style="margin:0">Golf tour</span>' : "";
       const row = (t, x) => (x ? `<dt>${t}</dt><dd>${esc(x)}</dd>` : "");
       const price = (x) => { const n = parseFloat(String(x || "").replace(/[^\d.]/g, "")); return n ? money(Math.round(n * 100)) : ""; };
-      document.getElementById("pvList").innerHTML = row("Course", form.courseId ? opt("courseId") : v.course) + row("Tee", opt("tee")) +
+      document.getElementById("startHow").textContent = { one: "Every group starts on hole 1, 8 minutes apart", two: v.startHoleA === v.startHoleB ? "Choose two different starting holes" : `Two groups at a time, on holes ${v.startHoleA} and ${v.startHoleB}, 8 minutes apart`, shotgun: "Every group starts at the first tee time, each on its own hole" }[v.startType];
+      document.getElementById("pvList").innerHTML = row("Start", { one: "Hole 1", two: `Holes ${v.startHoleA} and ${v.startHoleB}`, shotgun: "Shotgun" }[v.startType]) + row("Course", form.courseId ? opt("courseId") : v.course) + row("Tee", opt("tee")) +
         row("Format", opt("format") + (v.matchPlay && IND_FORMATS.includes(v.format) ? " + singles" : "")) + row("Handicap", document.getElementById("allowBox").hidden ? "" : opt("allowance")) +
         row("Players", v.maxPlayers ? `Up to ${v.maxPlayers}` : "No limit") + row("Carts", v.maxCarts ? `${v.maxCarts} (${v.maxCarts * CART_SEATS} seats)` : "No limit") +
         row("Price", [price(v.priceGame) ? price(v.priceGame) + " a game" : "Free", price(v.priceCart) ? price(v.priceCart) + " a cart" : ""].filter(Boolean).join(" · "));
@@ -3857,6 +3975,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         const t = teesOf(e.target.value);
         form.tee.innerHTML = teeChoices(e.target.value).map(([v, l]) => `<option value="${esc(v)}"${v === t.usual ? " selected" : ""}>${esc(l)}</option>`).join("");
       }
+      if (e.target.name === "startType") document.getElementById("holesBox").hidden = e.target.value !== "two";
       if (e.target.name === "format") {
         document.getElementById("mpBox").hidden = !IND_FORMATS.includes(e.target.value);
         // The choice stays; a shared-ball game has none
@@ -4665,8 +4784,8 @@ ended: "Resigned" }
   }
 
   /* ---------- Admin (the admin only, from the Admin button in the header) ----------
-     Tabs: Fees (#admin=YYYY), Points table (#adminpoints=YYYY), Challenges (#challenges), Match play (#adminmp=YYYY), Vendors (#vendors), Passwords (#passwords), App banner (#banner) and Phone app (#adminapp). */
-  const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["adminpoints", "Points table", "points"], ["challenges", "Challenges", "challenges"], ["adminmp", "Match play", "mp"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"], ["adminapp", "Phone app", "app"]]
+     Tabs: Fees (#admin=YYYY), Club champs (#adminchamps=YYYY), Points table (#adminpoints=YYYY), Challenges (#challenges), Call Outs (#admincallouts), Match play (#adminmp=YYYY), Tie-breaks (#adminties), Vendors (#vendors), Passwords (#passwords), App banner (#banner) and Phone app (#adminapp). */
+  const adminHead = (cur) => `<div class="head-row"><h2 class="section-h">Admin</h2></div><div class="fintabs" role="navigation" aria-label="Admin">${[["admin", "Fees", "fees"], ["adminchamps", "Club champs", "champs"], ["adminpoints", "Points table", "points"], ["challenges", "Challenges", "challenges"], ["admincallouts", "Call Outs", "callouts"], ["adminmp", "Match play", "mp"], ["adminties", "Tie-breaks", "ties"], ["vendors", "Vendors", "vendors"], ["passwords", "Passwords", "pw"], ["banner", "App banner", "banner"], ["adminapp", "Phone app", "app"]]
     .map(([h, l, k]) => `<a class="btn small${k === cur ? " btn-primary" : ""}" href="#${h}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</div>`;
 
   // Fees: AGA Subs and the AGC Handicap fee for a calendar year (moved here from Finance, December 2026, the
@@ -4730,6 +4849,71 @@ ended: "Resigned" }
     };
   }
 
+  // Call Outs (migration 0052, December 2026, the owner asked): the formats members choose from when they call someone out
+  // in the phone app, each with how the two players' cards decide the winner, and the reasons they can give for
+  // declining. Removing one keeps it in the call outs that have it.
+  async function showCalloutSetup() {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/callout-setup"), methods = Object.entries(d.methods);
+    const used = (n) => (n ? `Used in ${plural(n, "call out")}` : "Not used yet");
+    const buttons = (k, id, name) => `<div class="actions chact"><button type="submit" class="btn small btn-primary">Save</button><button type="button" class="btn small danger" data-codel="${k}${id}" data-name="${esc(name)}">Remove</button></div>`;
+    const fRow = (f) => `<form class="form corow" data-cof="${f.id}"><div class="row3">${input("Format", "name", f.name, 'required maxlength="40" autocomplete="off"')}
+        ${select("How the winner is decided", "method", methods, f.method)}${buttons("f", f.id, f.name)}</div><span class="hint">${used(f.uses)}</span>${errP}</form>`;
+    const rRow = (r) => `<form class="form corow" data-cor="${r.id}"><div class="row2">${input("Reason", "text", r.text, 'required maxlength="80" autocomplete="off"')}${buttons("r", r.id, r.text)}</div>
+        <span class="hint">${used(r.uses)}</span>${errP}</form>`;
+    render(`${adminHead("callouts")}<section class="panel"><h3>Call Out formats (${d.formats.length})</h3>
+      <p class="hint" style="margin-top:0">Members call each other out in the phone app (Home › Call Outs), for a game at a club event they’re both playing. They choose one of these formats, and it says how the two players’ cards from the event decide the winner, always off full handicap over 18 holes. A change counts for call outs made from then on.</p>
+      ${d.formats.length ? d.formats.map(fRow).join("") : '<p class="empty">No formats yet, so nobody can call anyone out.</p>'}
+      <form class="form corow" id="coFormAdd"><h4>Add a format</h4><div class="row3">${input("Format", "name", "", 'required maxlength="40" autocomplete="off" placeholder="For example Grudge match"')}
+        ${select("How the winner is decided", "method", methods, "match")}<div class="actions chact"><button type="submit" class="btn btn-primary">Add</button></div></div>${errP}</form></section>
+      <section class="panel"><h3>Reasons for declining (${d.reasons.length})</h3>
+      <p class="hint" style="margin-top:0">A member who declines a call out chooses one of these, and everyone sees it.</p>
+      ${d.reasons.length ? d.reasons.map(rRow).join("") : '<p class="empty">No reasons yet, so nobody can decline a call out.</p>'}
+      <form class="form corow" id="coReasonAdd"><h4>Add a reason</h4><div class="row2">${input("Reason", "text", "", 'required maxlength="80" autocomplete="off" placeholder="For example Saving myself for the club champs"')}
+        <div class="actions chact"><button type="submit" class="btn btn-primary">Add</button></div></div>${errP}</form></section>`, null);
+    wire("coFormAdd", async (v) => { await api("POST", "/callout-formats", v); flash(`${v.name} is added.`); refresh(); });
+    wire("coReasonAdd", async (v) => { await api("POST", "/callout-reasons", v); flash("The reason is added."); refresh(); });
+    for (const f of view.querySelectorAll("[data-cof]")) {
+      f.id = "coF" + f.dataset.cof;
+      wire(f.id, async (v) => { await api("PUT", "/callout-formats/" + f.dataset.cof, v); flash(`${v.name} is saved.`); refresh(); });
+    }
+    for (const f of view.querySelectorAll("[data-cor]")) {
+      f.id = "coR" + f.dataset.cor;
+      wire(f.id, async (v) => { await api("PUT", "/callout-reasons/" + f.dataset.cor, v); flash("The reason is saved."); refresh(); });
+    }
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-codel]");
+      if (!b) return;
+      const fmt = b.dataset.codel[0] === "f", id = b.dataset.codel.slice(1);
+      ask(`Remove ${b.dataset.name}? It won’t be offered any more. Call outs that have it keep it.`, "Remove",
+        () => act(() => api("DELETE", (fmt ? "/callout-formats/" : "/callout-reasons/") + id), fmt ? "Format removed." : "Reason removed."));
+    };
+  }
+
+  // Club champs (migration 0050, December 2026, the owner asked): how many games count, how many to qualify and the Pink
+  // Scooter's points, for a year (later years without their own use them), and links to the rest of its setup
+  async function showChampsRules(y) {
+    if (!isAdmin()) return go("leaderboard=" + y);
+    const d = await api("GET", "/champs-rules/" + y);
+    const num = 'inputmode="numeric" maxlength="2" required autocomplete="off"';
+    render(`${adminHead("champs")}
+      <div class="head-row"><h3 class="section-h">${y} club champs</h3><div class="actions">${yearNav("adminchamps", y, new Date().getFullYear())}</div></div>
+      <p class="hint" style="margin-top:0">How the <a href="#leaderboard=${y}">club champs leaderboard</a> is worked out. ${d.fromYear === y ? `These are the rules for ${y}; later years use them too, unless they get their own.` : d.fromYear === 2000 ? `${y} uses the starting rules. Saving gives ${y} its own.` : `${y} uses the rules set for ${d.fromYear}. Saving gives ${y} its own.`} Earlier years keep theirs.</p>
+      <form class="form" id="crForm"><section class="panel"><h3>Games</h3><div class="row2">
+        ${input("Best games that count", "bestOf", String(d.bestOf), num, "A member’s best results in the year. Their average is the total divided by this number.")}
+        ${input("Games to qualify", "minGames", String(d.minGames), num, "A member needs this many games to get a place on the leaderboard.")}</div>
+        <p class="hint">These are for the overall leaderboard and each division. Changing them changes the ${y} leaderboard straight away.</p></section>
+      <section class="panel"><h3>Pink Scooter</h3><div class="row2">
+        ${input("Points for finishing last", "pinkPoints", fmtPts(d.pinkPoints), 'inputmode="decimal" maxlength="8" autocomplete="off"', "For the full member who finishes last in an event, on the Pink Scooter leaderboard only.")}</div></section>
+      ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save the ${y} rules</button></div></form>
+      <section class="panel" style="margin-top:16px"><h3>The rest of the club champs</h3><ul class="crlinks">
+        <li><a href="#adminpoints=${y}">Points table</a> <small class="hint">the points for each finishing place, for normal events and Majors</small></li>
+        <li><a href="#adminties">Tie-breaks</a> <small class="hint">who is placed higher when players are level on points</small></li>
+        <li><a href="#challenges">Challenges</a> <small class="hint">the points a challenge win adds</small></li>
+        <li><a href="#adjust=${y}">Final adjustments</a> <small class="hint">the extra strokes in the final game of the year</small></li></ul></section>`, null);
+    wire("crForm", async (v) => { await api("PUT", "/champs-rules/" + y, v); flash(`Club champs rules saved for ${y}.`); refresh(); });
+  }
+
   // Match play points (migration 0041): what a knockout match won earns by its round, and an event's singles for a win or
   // a halved match, for a year (later years without their own use it), on the Match Play leaderboard (#mpboard)
   async function showMatchPoints(y) {
@@ -4747,6 +4931,44 @@ ended: "Resigned" }
         <div class="mpgrid">${field(MP_LABELS[5])}${field(MP_LABELS[6], "Each player gets these")}</div></section>
       ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save the ${y} points</button></div></form>`, null);
     wire("mpForm", async (v) => { await api("PUT", "/match-points/" + y, v); flash(`Match play points saved for ${y}.`); refresh(); });
+  }
+
+  // Tie-breaks (migration 0049, December 2026, the owner asked): how players level on Stableford points are split. The
+  // ticked methods are used one after another, in the order shown (↑ ↓); the last two always come after the others.
+  const TIE_LIST = { countback: ["Countback", "The most points on the last 9 holes (10 to 18), then the last 6 (13 to 18) and the last 3 (16 to 18), then hole by hole back from the 18th. Uses the score cards."],
+    si: ["Hardest holes (stroke index)", "The most points on the hardest hole (stroke index 1), then on the hardest 3, 6 and 9 holes. Uses the score cards and the course’s stroke index."],
+    handicap: ["Lower handicap", "The player with the lower Handicap Index is placed higher. Not used in one-ball team games, where partners have the same points."],
+    playoff: ["Sudden-death playoff", "Players still level in 1st place play extra holes until one wins. The app says a playoff is needed, and an organiser then gives the positions."],
+    split: ["Split the points", "Players who share a place split its club champs points: two level in 1st each get half of the 1st and 2nd place points together. Unticked, each gets the full points for the place. Not used in one-ball team games."] };
+  async function showTies() {
+    if (!isAdmin()) return go("games");
+    const d = await api("GET", "/tie-break"), last = ["playoff", "split"], calc = Object.keys(TIE_LIST).filter((k) => !last.includes(k));
+    let order = d.methods.filter((k) => calc.includes(k)).concat(calc.filter((k) => !d.methods.includes(k))), on = new Set(d.methods);
+    render(`${adminHead("ties")}<section class="panel"><h3>When players are level on points</h3>
+      <p class="hint" style="margin-top:0">Tick how to split them. If you tick more than one, they’re all used, one after another from the top: the next one is only for players the one before left level. Use ↑ and ↓ to change the order.
+        With none ticked, level players share the place.</p>
+      <form class="form" id="tieForm"><div id="tieRows"></div>${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button></div></form></section>
+      <section class="panel"><h3>In use now</h3><p style="margin:0">${esc(d.text)}</p>
+        <p class="hint">An event keeps the tie-breaks it was closed with, so past results don’t change. They’re for events closed from now on; to use them on an event already closed, make its round active again and close it again. A position an organiser gives always counts first.</p></section>`, null);
+    const box = document.getElementById("tieRows");
+    const draw = () => {
+      const row = (k, i) => `<div class="tierow"><label class="check"><input type="checkbox" data-tie-on="${k}"${on.has(k) ? " checked" : ""}> <span><b>${TIE_LIST[k][0]}</b><br><small class="hint">${TIE_LIST[k][1]}</small></span></label>
+        ${i === null ? "" : `<span class="tiemv"><button type="button" class="btn small" data-tie-mv="${k}" data-by="-1" aria-label="Move ${TIE_LIST[k][0]} up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" class="btn small" data-tie-mv="${k}" data-by="1" aria-label="Move ${TIE_LIST[k][0]} down"${i === order.length - 1 ? " disabled" : ""}>↓</button></span>`}</div>`;
+      box.innerHTML = order.map(row).join("") + '<h4 class="tieh">If they’re still level</h4>' + last.map((k) => row(k, null)).join("");
+    };
+    draw();
+    box.onchange = (e) => { const k = e.target.dataset.tieOn; if (k) on[e.target.checked ? "add" : "delete"](k); };
+    box.onclick = (e) => {
+      const b = e.target.closest("[data-tie-mv]"); if (!b) return;
+      const k = b.dataset.tieMv, i = order.indexOf(k), j = i + +b.dataset.by;
+      [order[i], order[j]] = [order[j], order[i]]; draw();
+      const again = box.querySelector(`[data-tie-mv="${k}"][data-by="${b.dataset.by}"]`);
+      (again.disabled ? box.querySelector(`[data-tie-mv="${k}"]:not(:disabled)`) : again).focus();
+    };
+    wire("tieForm", async () => {
+      await api("PUT", "/tie-break", { methods: order.concat(last).filter((k) => on.has(k)) });
+      flash("Tie-breaks saved."); refresh();
+    });
   }
 
   // Vendors: the businesses and people the club pays. Money out offers their names for Paid to (any name can still be typed).
