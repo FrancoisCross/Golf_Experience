@@ -8,3 +8,8 @@ docs/2026_Rounds.xlsx
 docs/2026_Rounds_import.xlsx
 # Excel's lock files while a spreadsheet is open
 ~$*
+# Golf NZ friends script (Testcode): your Golf NZ login and other people's details stay out of this public repository
+golfnz_session/
+debug_pages/
+friends_handicaps.csv
+friends_details.json
