@@ -291,6 +291,11 @@ await step("A Golf NZ number can have a - as on the card, but no letters", async
   assert.equal(expect(await org.patch("/members/" + memId, { golfNzNumber: "123-4567" }), 200).member.golfNzNumber, "123-4567");
   expect(await org.patch("/members/" + memId, { golfNzNumber: "92A-1" }), 400);
   expect(await org.patch("/members/" + memId, { golfNzNumber: "" }), 200);
+  // The Golf NZ ID from the Handicaps screen's Golf NZ bookmark: digits only, kept when other details change
+  assert.equal(expect(await org.patch("/members/" + memId, { golfNzId: "1234567" }), 200).member.golfNzId, "1234567");
+  expect(await org.patch("/members/" + memId, { golfNzId: "19x" }), 400);
+  assert.equal(expect(await org.patch("/members/" + memId, { phone: "022 123 4567" }), 200).member.golfNzId, "1234567");
+  assert.equal(expect(await org.patch("/members/" + memId, { golfNzId: "" }), 200).member.golfNzId, "");
 });
 
 console.log("\nSigning in and out");
