@@ -211,6 +211,12 @@ function vPhone(v) {
   if (v && !/^[0-9 +()-]{6,30}$/.test(v)) fail(400, "Enter a phone number using digits, spaces and + ( ) -.");
   return v;
 }
+// A Golf NZ ID: the number in a Golf NZ profile link (passportid=1234567), or empty
+function vGolfNzId(v) {
+  v = str(v, 12, "Golf NZ ID");
+  if (v && !/^\d{1,12}$/.test(v)) fail(400, "A Golf NZ ID is the number in the friend’s Golf NZ profile link.");
+  return v;
+}
 // As it is on the member's card: digits, maybe in groups split by - or a space (123-4567)
 function vGolfNz(v) {
   v = str(v, 20, "Golf NZ number");
@@ -340,6 +346,7 @@ function memberFields(b, cur) {
     email: pick("email", "email", vEmail),
     phone: pick("phone", "phone", vPhone),
     golfNz: pick("golfNzNumber", "golf_nz_number", vGolfNz),
+    golfNzId: pick("golfNzId", "golfnz_id", vGolfNzId),
     index: pick("handicapIndex", "handicap_index", vIndex),
     suburb: pick("suburb", "suburb", (v) => str(v, 60, "Suburb")),
     company: pick("company", "company", (v) => str(v, 80, "Company")),
@@ -425,7 +432,7 @@ function gameFields(b, cur) {
 /* ---------- People and permissions ---------- */
 function memberOut(m) {
   return {
-    id: m.id, name: m.name, email: m.email, username: m.username, phone: m.phone, golfNzNumber: m.golf_nz_number,
+    id: m.id, name: m.name, email: m.email, username: m.username, phone: m.phone, golfNzNumber: m.golf_nz_number, golfNzId: m.golfnz_id ?? "",
     handicapIndex: m.handicap_index, suburb: m.suburb ?? "", company: m.company ?? "", title: m.title ?? "", role: m.role, status: m.status, hasPassword: !!m.password_hash,
     joinedByLink: !!m.joined_by_link, membership: m.membership,
     // The day they joined the club (migration 0033, for the yearly fee): joinedOn as organisers set it, else empty and
@@ -905,7 +912,7 @@ route("PATCH", "/members/:id", async ({ me, body }, id) => {
     : body.handicapUntil === undefined && m.handicap_member ? nzToday() : date(body.handicapUntil, "the day they resigned as an AGC Handicap Member", dayText(m.handicap_until) || null);
   await checkUnique(f.email, null, m.id);
   const rows = await db().sql`UPDATE members SET name = ${f.name}, email = ${f.email}, phone = ${f.phone}, golf_nz_number = ${f.golfNz},
-    handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title}, role = ${role}, membership = ${membership},
+    golfnz_id = ${f.golfNzId}, handicap_index = ${f.index}, suburb = ${f.suburb}, company = ${f.company}, title = ${f.title}, role = ${role}, membership = ${membership},
     joined_on = ${joinedOn}, full_until = ${fullUntil}, handicap_member = ${hcpMember}, handicap_from = ${hcpFrom}, handicap_until = ${hcpUntil},
     updated_at = NOW() WHERE id = ${m.id} RETURNING *`;
   return json({ member: memberOut(rows[0]) });

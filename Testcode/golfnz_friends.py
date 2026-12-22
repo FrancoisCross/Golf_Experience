@@ -2,11 +2,14 @@
 Golf NZ friends scraper
 -----------------------
 Opens a real browser window, lets you log in to Golf NZ yourself, then reads
-your friends list (name + handicap), opens each friend's page and collects
-their membership details. Results are saved to:
+your friends list, every page of it: each friend's name, Handicap Index, home
+club and last round. It doesn't open each friend's own page. Results are saved to:
 
-    friends_handicaps.csv   - one row per friend, all details as columns
-    friends_details.json    - same data plus the raw page text (for checking)
+    friends_handicaps.csv   - one row per friend
+    friends_details.json    - the same, with everything Golf NZ's list gives (for checking)
+    friends_numbers.json    - Golf NZ membership numbers learnt so far, by Golf NZ ID
+                              (the list doesn't show them: they come from earlier runs,
+                              which opened each friend's page)
 
 SETUP (once):
     pip install playwright
@@ -14,6 +17,10 @@ SETUP (once):
 
 RUN:
     python golfnz_friends.py
+
+The club website's own way is the AGA handicaps bookmark (Members > Update
+handicaps): no Python needed. This script is the spare: on that screen press
+"Choose a file" and choose friends_handicaps.csv.
 
 Your login is saved in ./golfnz_session so next time you usually won't need
 to log in again. Delete that folder to log out.
@@ -39,16 +46,12 @@ START_URL = "https://www.golf.co.nz/my-friends"
 FRIEND_LINK_SELECTOR = None     # e.g. "table.friends a" or "a[href*='/member/']"
 HANDICAP_SELECTOR = None        # e.g. ".handicap" (searched inside each friend's row)
 
-DELAY_BETWEEN_PAGES = 1.5       # seconds; be polite to the site
 WAIT_FOR_LOGIN = 600            # seconds to wait for you to sign in and the list to show
 SESSION_DIR = Path("golfnz_session")
 DEBUG_DIR = Path("debug_pages") # HTML snapshots saved here, handy for tweaking
 OUT_CSV = Path("friends_handicaps.csv")
 OUT_JSON = Path("friends_details.json")
-
-# Handicap index looks like 12.3, 0.4 or +1.2
-HANDICAP_RE = re.compile(r"(?<![\d.])\+?\d{1,2}\.\d(?![\d.])")
-
+NUMBERS_FILE = Path("friends_numbers.json")
 
 # ---------------------------------------------------------------------------
 # Step 1: read the friends list
@@ -93,64 +96,19 @@ FRIENDS_JS = r"""
     if (!linkSel && !handicap) continue;
     if (seen.has(href)) continue;
     seen.add(href);
-    out.push({ name, handicap, url: href, row_text: (row.innerText || '').trim() });
+    // The data Golf NZ's page draws the row from (Knockout), with fields it doesn't show
+    let data = null;
+    try {
+      if (window.ko) {
+        const d = ko.toJS(ko.dataFor(row));
+        if (d && typeof d === 'object' && !Array.isArray(d)) data = JSON.parse(JSON.stringify(d));
+      }
+    } catch (e) { data = null; }
+    out.push({ name, handicap, url: href, row_text: (row.innerText || '').trim(), data });
   }
   return out;
 }
 """
-
-
-# ---------------------------------------------------------------------------
-# Step 2: read a friend's membership details page
-# ---------------------------------------------------------------------------
-DETAILS_JS = r"""
-() => {
-  const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const pairs = {};
-  const add = (k, v) => {
-    k = clean(k).replace(/:$/, '');
-    v = clean(v);
-    if (!k || !v || k.length > 50 || v.length > 200 || k === v) return;
-    if (!(k in pairs)) pairs[k] = v;
-  };
-
-  // <dl><dt>Label</dt><dd>Value</dd></dl>
-  document.querySelectorAll('dt').forEach(dt => {
-    const dd = dt.nextElementSibling;
-    if (dd && dd.tagName === 'DD') add(dt.innerText, dd.innerText);
-  });
-
-  // Two-column table rows: Label | Value
-  document.querySelectorAll('tr').forEach(tr => {
-    const cells = tr.querySelectorAll('th, td');
-    if (cells.length === 2) add(cells[0].innerText, cells[1].innerText);
-  });
-
-  // Form-style: <label>Label</label> + input/span
-  document.querySelectorAll('label').forEach(l => {
-    const target = l.htmlFor ? document.getElementById(l.htmlFor) : l.nextElementSibling;
-    if (target) add(l.innerText, target.value || target.innerText);
-  });
-
-  // Elements whose class mentions label/title, followed by a value sibling
-  document.querySelectorAll('[class*="label" i], [class*="title" i], [class*="key" i]').forEach(el => {
-    const sib = el.nextElementSibling;
-    if (sib && el.children.length === 0) add(el.innerText, sib.innerText);
-  });
-
-  // Plain text lines like "Club: Royal Wellington"
-  (document.body.innerText || '').split('\n').forEach(line => {
-    const m = line.match(/^\s*([A-Za-z][A-Za-z /()#.-]{1,40}):\s+(.{1,150})$/);
-    if (m) add(m[1], m[2]);
-  });
-
-  return { fields: pairs, page_text: (document.body.innerText || '').trim() };
-}
-"""
-
-
-def safe_name(s: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_-]+", "_", s)[:60]
 
 
 def settle(page, timeout=15000):
@@ -172,6 +130,43 @@ def friends_tab(browser):
     return None
 
 
+# The friends list comes a page at a time: its "next" arrow (#lbNext) loses its link on the last page
+NEXT_PAGE_SELECTOR = "#lbNext"
+MAX_PAGES = 30
+
+
+def read_all_pages(page, first):
+    """The friends on every page of the list, from the first page's, pressing the next arrow until there are no more."""
+    friends = list(first)
+    seen = {f["url"] for f in friends}
+    shown = set(seen)
+    for n in range(2, MAX_PAGES + 1):
+        nxt = page.query_selector(NEXT_PAGE_SELECTOR)
+        try:
+            if not nxt or not nxt.is_visible() or nxt.get_attribute("href") is None:
+                break                         # the last page
+            nxt.click()
+        except Exception:
+            break
+        # Wait (up to 15 seconds) for the list to change to the next page's friends
+        cur = []
+        for _ in range(30):
+            time.sleep(0.5)
+            cur = read_friends(page)
+            if cur and {f["url"] for f in cur} != shown:
+                time.sleep(1)                 # let the rest of the page fill in
+                cur = max(cur, read_friends(page), key=len)
+                break
+        shown = {f["url"] for f in cur}
+        added = [f for f in cur if f["url"] not in seen]
+        if not added:
+            break
+        print(f"  Page {n}: {len(added)} more friends", flush=True)
+        friends += added
+        seen.update(f["url"] for f in added)
+    return friends
+
+
 def read_friends(page):
     try:
         return page.evaluate(FRIENDS_JS, [FRIEND_LINK_SELECTOR, HANDICAP_SELECTOR])
@@ -179,38 +174,89 @@ def read_friends(page):
         return []
 
 
-# The spreadsheet's columns (the profile pages also have the site's menus,
-# which the details reader picks up as fields: those are left out)
-CSV_COLUMNS = ["Name", "Handicap Index", "Low Index", "Home Club", "Membership Number",
-               "Scores", "Last Played", "Last Course", "Last Updated", "Profile URL"]
-
-# First line of the score history: "28/08/2026<tab>Summerhill<newline>Blue F9<tab>"
-LAST_ROUND_RE = re.compile(r"\n(\d{2}/\d{2}/\d{4})\t([^\n\t]+)\n([^\n\t]*)\t")
+# The spreadsheet's columns: the club website reads Name, Handicap Index, Membership Number and Golf NZ ID
+CSV_COLUMNS = ["Name", "Handicap Index", "Home Club", "Membership Number", "Last Played", "Last Course",
+               "Golf NZ ID", "Profile URL"]
+PASSPORT_RE = re.compile(r"passportid=(\d+)", re.I)
 
 
-def tidy(r):
-    """One friend's row for the spreadsheet."""
-    text = r.get("_page_text", "")
-    last = LAST_ROUND_RE.search(text)
-    return {
-        "Name": r.get("Name", ""),
-        "Handicap Index": r.get("Handicap", ""),
-        "Low Index": r.get("Low Index", ""),
-        "Home Club": r.get("Home Club", ""),
-        "Membership Number": r.get("Membership Number", ""),
-        "Scores": re.sub(r"\D", "", r.get("My Scores", "")),
-        "Last Played": last.group(1) if last else "",
-        "Last Course": " - ".join(x.strip() for x in last.groups()[1:] if x.strip()) if last else "",
-        "Last Updated": r.get("Last Updated", ""),
-        "Profile URL": r.get("Profile URL", ""),
-    }
+def passport_of(url):
+    """A friend's Golf NZ ID, from their profile link (…golf-profile?passportid=1234567…)."""
+    m = PASSPORT_RE.search(url or "")
+    return m.group(1) if m else ""
 
 
-def save_csv(results):
+def known_numbers():
+    """Golf NZ membership numbers learnt before, by Golf NZ ID: friends_numbers.json, and the files of earlier
+    runs, which opened each friend's page (read before this run writes over them)."""
+    nums = {}
+    try:
+        nums.update(json.loads(NUMBERS_FILE.read_text(encoding="utf-8")))
+    except Exception:
+        pass
+    rows = []
+    try:
+        rows += json.loads(OUT_JSON.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    try:
+        with OUT_CSV.open(encoding="utf-8-sig", newline="") as fh:
+            rows += list(csv.DictReader(fh))
+    except Exception:
+        pass
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        pid = passport_of(r.get("Profile URL"))
+        no = str(r.get("Membership Number") or "").strip()
+        if pid and re.fullmatch(r"\d[\d -]{2,14}", no) and pid not in nums:
+            nums[pid] = no
+    return nums
+
+
+def number_key(friends, nums):
+    """The field of the list's data that is the membership number, if there is one: only a field whose value is the
+    number already known, for every friend whose number is known (never a guess)."""
+    known = [(f.get("data") or {}, nums[passport_of(f["url"])]) for f in friends if passport_of(f["url"]) in nums]
+    if not known:
+        return None
+    digits = lambda v: re.sub(r"\D", "", str(v if v is not None else ""))
+    for k in known[0][0]:
+        if all(digits(d.get(k)) and digits(d.get(k)) == digits(no) for d, no in known):
+            return k
+    return None
+
+
+def day_of(v):
+    """Golf NZ's 2026-08-28T00:00:00 as 28/08/2026 (none for 0001-01-01)."""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(v or ""))
+    return f"{m[3]}/{m[2]}/{m[1]}" if m and m[1] != "0001" else ""
+
+
+def friend_rows(friends):
+    """Each friend's row for the spreadsheet, and the membership numbers known after this run."""
+    nums = known_numbers()
+    key = number_key(friends, nums)
+    rows = []
+    for f in friends:
+        d, pid = f.get("data") or {}, passport_of(f["url"])
+        no = str(d.get(key) or "").strip() if key else ""
+        no = no or nums.get(pid, "")
+        if pid and no:
+            nums[pid] = no
+        rows.append({
+            "Name": f["name"], "Handicap Index": f["handicap"], "Home Club": str(d.get("HomeClub") or ""),
+            "Membership Number": no, "Last Played": day_of(d.get("PlayDate")), "Last Course": str(d.get("CourseName") or ""),
+            "Golf NZ ID": pid, "Profile URL": f["url"],
+        })
+    return rows, nums, key
+
+
+def save_csv(rows):
     with OUT_CSV.open("w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=CSV_COLUMNS)
         w.writeheader()
-        w.writerows(tidy(r) for r in results)
+        w.writerows(rows)
 
 
 def main():
@@ -232,7 +278,7 @@ def main():
         # Wait until a tab on the friends page shows a list of friends
         friends, found = [], None
         deadline = time.time() + WAIT_FOR_LOGIN
-        last_url, next_snap = None, 0
+        last_url, next_snap, next_back = None, 0, time.time() + 5
         while time.time() < deadline:
             if not browser.pages:
                 print("\nThe browser window was closed. Nothing was saved.")
@@ -252,6 +298,16 @@ def main():
             except Exception:
                 pass
             found = friends_tab(browser)
+            # Golf NZ sends you to your overview after signing in: go back to the friends page by itself
+            try:
+                if (not found and "golf.co.nz" in cur.url and "login" not in cur.url.lower()
+                        and time.time() >= next_back):
+                    next_back = time.time() + 15
+                    print("  Signed in: going back to the friends page", flush=True)
+                    cur.goto(START_URL)
+                    continue
+            except Exception:
+                pass
             if found:
                 friends = read_friends(found)
                 if friends:
@@ -262,7 +318,6 @@ def main():
 
         page = found or browser.pages[-1]
         settle(page)
-        friends_url = page.url
         (DEBUG_DIR / "friends_list.html").write_text(page.content(), encoding="utf-8")
 
         if not friends:
@@ -272,41 +327,28 @@ def main():
             browser.close()
             sys.exit(1)
 
-        print(f"\nFound {len(friends)} friends:")
-        for f in friends:
-            print(f"  {f['name']:<30} {f['handicap']}")
+        friends = read_all_pages(page, friends)
 
-        # Visit each friend's page
-        results = []
-        for i, f in enumerate(friends, 1):
-            print(f"[{i}/{len(friends)}] Reading details for {f['name']}...")
-            row = {"Name": f["name"], "Handicap": f["handicap"], "Profile URL": f["url"]}
-            try:
-                page.goto(f["url"])
-                settle(page)
-                (DEBUG_DIR / f"{safe_name(f['name'])}.html").write_text(
-                    page.content(), encoding="utf-8")
-                details = page.evaluate(DETAILS_JS)
-                for k, v in details["fields"].items():
-                    if k not in row:
-                        row[k] = v
-                # Fill in handicap from the detail page if the list didn't have it
-                if not row["Handicap"]:
-                    m = HANDICAP_RE.search(details["page_text"])
-                    row["Handicap"] = m.group(0) if m else ""
-                results.append({**row, "_page_text": details["page_text"]})
-            except Exception as e:
-                print(f"    could not read page: {e}")
-                results.append({**row, "_error": str(e)})
-            time.sleep(DELAY_BETWEEN_PAGES)
-
-        page.goto(friends_url)
         browser.close()
 
-    save_csv(results)
-    OUT_JSON.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    # What Golf NZ's list gives for each friend (the names of its fields only), to check for a membership number
+    fields = sorted({k for f in friends for k in (f.get("data") or {})})
+    print("\nGolf NZ's list gives, for each friend: " + (", ".join(fields) if fields else "(nothing beyond what it shows)"))
 
-    print(f"\nDone. Saved {len(results)} friends to {OUT_CSV} and {OUT_JSON}.")
+    rows, nums, key = friend_rows(friends)
+    print(f"\nFound {len(rows)} friends:")
+    for r in rows:
+        print(f"  {r['Name']:<30} {r['Handicap Index']}")
+    with_no = sum(1 for r in rows if r["Membership Number"])
+    print(f"\nMembership numbers: {with_no} of {len(rows)} known"
+          + (f" (from the list's {key})" if key else " (from earlier runs)"))
+
+    save_csv(rows)
+    OUT_JSON.write_text(json.dumps([{**r, "Golf NZ data": f.get("data")} for r, f in zip(rows, friends)],
+                                   indent=2, ensure_ascii=False), encoding="utf-8")
+    NUMBERS_FILE.write_text(json.dumps(nums, indent=2), encoding="utf-8")
+
+    print(f"\nDone. Saved {len(rows)} friends to {OUT_CSV}.")
 
 
 if __name__ == "__main__":

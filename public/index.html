@@ -306,6 +306,28 @@ details.fold[open] .fold-btn svg { transform: rotate(180deg); }
 }
 .hsave span.bad { color: var(--error); font-weight: 600; }
 @media (max-width: 820px) { .hsave { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
+/* Handicaps from Golf NZ: the friends script's file, each friend matched to a member */
+.gnzp h3 { margin: 0 0 4px; }
+.gnzpick { cursor: pointer; }
+.gnzout:not(:empty) { margin-top: 12px; }
+.gnzwrap { overflow-x: auto; }
+.gnzt td { vertical-align: top; }
+.gnzt small { display: block; color: var(--muted); font-size: 0.82rem; }
+.gnzt small.gzcheck { color: var(--error); font-weight: 600; }
+.gnzt select { width: 100%; max-width: 260px; font-size: 16px; }
+.gnzt .gzi { white-space: nowrap; font-weight: 700; }
+.hcps small.gznote { color: var(--green); font-weight: 600; }
+.gzdone { margin: 0; font-weight: 600; }
+.gnzacts { flex-wrap: wrap; }
+.gzonce { margin: 10px 0; padding: 10px 14px; border-radius: 10px; background: var(--green-soft); }
+.gzonce summary { font-weight: 700; cursor: pointer; }
+.gzonce .hint { margin: 6px 0 0; }
+.gzonce .hint.gzcheck { color: var(--error); font-weight: 600; }
+.gzh { margin: 14px 0 4px; font-size: 1rem; }
+.gzsteps { margin: 6px 0; padding-left: 22px; }
+.gzsteps li { margin: 4px 0; }
+.gzmark { display: inline-block; margin-left: 6px; padding: 6px 14px; border-radius: 999px; background: var(--banner); color: #fff; font-weight: 700;
+  text-decoration: none; cursor: grab; border: 2px dashed var(--flag); }
 /* Members: adding members from a spreadsheet */
 .import h3 { font-size: 1.2rem; margin: 18px 0 4px; }
 .import ul { list-style: none; margin: 0; padding: 0; }
@@ -1437,6 +1459,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if (h.startsWith("invite=")) return await showInvite(h.slice(7));
       if (h.startsWith("link=")) return await useLink(h.slice(5));
       if (h.startsWith("join=")) return await showJoin(h.slice(5));
+      if (h.startsWith("gnz=")) {
+        let list = null;
+        try { list = JSON.parse(decodeURIComponent(h.slice(4))); } catch (e) { list = null; }
+        try { if (Array.isArray(list)) sessionStorage.setItem(GNZ_IN, JSON.stringify(list)); } catch (e) { /* too big for the tab */ }
+        history.replaceState(null, "", "#handicaps"); // not kept in the browser's history
+        return await router();
+      }
       if (!status) await loadStatus();
       if (status.needsSetup) return showSetup();
       if (!status.me) return showSignIn();
@@ -5902,20 +5931,189 @@ ended: "Resigned" }
 
   /* ---------- Handicaps: every member's Handicap Index on one screen ---------- */
   // Organisers change any number of indexes and save them together, each with PATCH /members/:id. The form is
-  // data-keep, so after a failed save the screen is drawn again with what was typed still there.
+  // data-keep, so after a failed save the screen is drawn again with what was typed still there. Each member the
+  // organiser may change also has a hidden box with their Golf NZ number (n + id), which the Golf NZ panel changes.
   const indexOk = (v) => { const m = v.match(/^(\+?)(\d{1,2}(?:\.\d)?)$/); if (!m) return v === ""; const n = (m[1] ? -1 : 1) * parseFloat(m[2]); return n >= -10 && n <= 54; };
+  const indexVal = (v) => { const m = String(v || "").trim().match(/^(\+?)(\d{1,2}(?:\.\d)?)$/); return m ? (m[1] ? -1 : 1) * parseFloat(m[2]) : null; };
+  const digitsOf = (s) => String(s || "").replace(/\D/g, "");
+  // Golf NZ friends, each { name (as Golf NZ gives it, "Surname, First names"; the app has "First names Surname"),
+  // index, gid (Golf NZ ID: the number in their profile link), number (Golf NZ number, when known), club, played }.
+  // They come from the AGA handicaps bookmark (golfNzReader(), below), or from the Golf NZ friends script's file
+  // (Testcode/golfnz_friends.py makes friends_handicaps.csv), chosen with Choose a file.
+  const GNZ_COLUMNS = [["name", /^name$/], ["index", /^handicap( index)?$/], ["number", /^membership number$|^golf ?nz( number)?$/],
+    ["club", /^home club$/], ["played", /^last played$/], ["gid", /^golf ?nz id$/], ["url", /^profile url$/]];
+  function friendsFromRows(rows) {
+    const h = findHeadings(rows, GNZ_COLUMNS, (c) => c.name !== undefined && c.index !== undefined);
+    return h && rows.filter((x) => x.r > h.head.r).map(({ cells }) => ({
+      name: h.get(cells, "name"), index: h.get(cells, "index"), number: h.get(cells, "number"), club: h.get(cells, "club"), played: h.get(cells, "played"),
+      gid: h.get(cells, "gid") || (/passportid=(\d+)/i.exec(h.get(cells, "url")) || [])[1] || ""
+    })).filter((f) => f.name);
+  }
+  // The bookmark's friends as the file's. Their nums are the fields of Golf NZ's own data for the row that look like
+  // numbers (the list doesn't show a Golf NZ number): one is taken as the Golf NZ number only when its values are two
+  // or more members' Golf NZ numbers already, never a guess.
+  function friendsFromBookmark(list, members) {
+    const text = (v, n) => String(v ?? "").trim().slice(0, n);
+    const friends = (Array.isArray(list) ? list : []).slice(0, 1000).filter((f) => f && typeof f === "object" && f.name).map((f) => ({
+      name: text(f.name, 80), index: text(f.index, 6), gid: /^\d{1,12}$/.test(String(f.gid)) ? String(f.gid) : "", number: "",
+      club: text(f.club, 60), played: text(f.played, 12), nums: f.nums && typeof f.nums === "object" ? f.nums : {}
+    }));
+    const known = new Set(members.map((m) => digitsOf(m.golfNzNumber)).filter((d) => d.length >= 5));
+    let key = null, hits = 1;
+    for (const k of new Set(friends.flatMap((f) => Object.keys(f.nums)))) {
+      const n = friends.filter((f) => known.has(digitsOf(f.nums[k]))).length;
+      if (n > hits) { key = k; hits = n; }
+    }
+    if (key) for (const f of friends) { const v = text(f.nums[key], 20); if (/^\d+([ -]\d+)*$/.test(v)) f.number = v; }
+    return friends;
+  }
+  const gnzFlip = (n) => { const i = n.indexOf(","); return i < 0 ? n.trim() : `${n.slice(i + 1).trim()} ${n.slice(0, i).trim()}`; };
+  // Friends the organiser chose as Not an AGA member, by Golf NZ ID, on this computer (they're listed last next time)
+  const GNZ_NOT = "aga-gnz-not";
+  const gnzNot = () => { try { return JSON.parse(localStorage.getItem(GNZ_NOT)) || {}; } catch (e) { return {}; } };
+  // The member a Golf NZ friend is: by Golf NZ ID (kept on the member when a match is saved, so it's remembered on
+  // any computer), else by Golf NZ number, else not if the organiser chose Not an AGA member before, else the same
+  // name, else the same first name and surname (middle names left out), else a name a letter or two different (to
+  // check). Only when one member fits.
+  function friendMatch(f, members, not = {}) {
+    const one = (list, how) => (list.length === 1 ? { m: list[0], how } : null);
+    const byId = f.gid && one(members.filter((m) => m.golfNzId === f.gid), "id");
+    if (byId) return byId;
+    const no = digitsOf(f.number);
+    const byNumber = no.length >= 3 && one(members.filter((m) => digitsOf(m.golfNzNumber) === no), "number");
+    if (byNumber) return byNumber;
+    if (f.gid && not[f.gid]) return null;
+    const plain = plainName(gnzFlip(f.name)), words = plain.split(" ");
+    const comma = f.name.indexOf(","), sur = comma < 0 ? words[words.length - 1] : plainName(f.name.slice(0, comma));
+    const first = comma < 0 ? words[0] : plainName(f.name.slice(comma + 1)).split(" ")[0];
+    return one(members.filter((m) => plainName(m.name) === plain), "name")
+      || one(members.filter((m) => { const p = plainName(m.name); return p.split(" ")[0] === first && p.endsWith(" " + sur); }), "name")
+      || one(members.filter((m) => nameDistance(plainName(m.name), plain) <= 2), "close")
+      || null;
+  }
+
+  // The AGA handicaps bookmark. It runs on Golf NZ's friends page in the organiser's own browser, where they're signed in
+  // to Golf NZ (a page of this site can open Golf NZ but never read it, and Golf NZ's pages need the sign-in). It reads
+  // every page of the list (the next arrow, #lbNext, loses its link on the last page; #lbPrevious first, back to page
+  // 1), each friend's name, Golf NZ ID, handicap (the CurrentHandicap cell) and, from Golf NZ's own data for the row
+  // (Knockout, ko.dataFor), home club, last played and the fields that look like numbers. It sends them to the AGA tab
+  // that opened Golf NZ (postMessage; the tab answers aga-golfnz-ok, takeGolfNz()), else takes its own tab to this site
+  // with them (#gnz=…). No // comments and nothing from outside it: gnzBookmark() makes its source into the link.
+  async function golfNzReader(AGA) {
+    if (!/(^|\.)golf\.co\.nz$/.test(location.hostname)) { alert("AGA handicaps works on Golf NZ’s website. Open your Golf NZ friends (golf.co.nz/my-friends), then click it again."); return; }
+    const box = document.getElementById("aga-golfnz") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "aga-golfnz" }));
+    box.style.cssText = "position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:14px 18px;border-radius:12px;background:#0C6B43;color:#fff;font:15px/1.45 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35)";
+    const say = (t) => { box.textContent = ""; const h = document.createElement("b"); h.textContent = "AGA handicaps"; h.style.display = "block"; box.append(h, t); };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const read = () => {
+      const out = [], seen = new Set();
+      for (const a of document.querySelectorAll("a[href*='passportid=']")) {
+        const tr = a.closest("tr"), gid = (/passportid=(\d+)/i.exec(a.href) || [])[1], name = (a.textContent || "").trim().replace(/\s+/g, " ");
+        if (!tr || !gid || !name || seen.has(gid)) continue;
+        const cell = tr.querySelector("[data-bind*='CurrentHandicap']");
+        const m = /(^|[^\d.])(\+?\d{1,2}\.\d)(?![\d.])/.exec(cell ? cell.textContent : tr.innerText || "");
+        if (!cell && !m) continue;
+        let d = null;
+        try { if (window.ko) d = window.ko.toJS(window.ko.dataFor(tr)); } catch (e) { d = null; }
+        const f = (k) => (d && typeof d === "object" && d[k] != null ? String(d[k]) : "");
+        const nums = {};
+        if (d && typeof d === "object") for (const k of Object.keys(d)) {
+          const v = d[k];
+          if ((typeof v === "string" || typeof v === "number") && /^\d[\d -]{3,14}$/.test(String(v).trim()) && !/passport|code/i.test(k)) nums[k] = String(v).trim();
+        }
+        const pd = /^(\d{4})-(\d{2})-(\d{2})/.exec(f("PlayDate"));
+        seen.add(gid);
+        out.push({ name, index: m ? m[2] : "", gid, club: f("HomeClub"), played: pd && pd[1] !== "0001" ? pd[3] + "/" + pd[2] + "/" + pd[1] : "", nums });
+      }
+      return out;
+    };
+    const ids = () => read().map((x) => x.gid).join(",");
+    const turned = async (before) => {
+      for (let i = 0; i < 40; i++) { await wait(400); const now = ids(); if (now && now !== before) { await wait(500); return true; } }
+      return false;
+    };
+    const live = (el) => !!el && el.getAttribute("href") !== null && el.offsetParent !== null;
+    if (!read().length) {
+      if (!/my-friends/i.test(location.pathname)) {
+        say("Taking you to your Golf NZ friends. When your friends list shows, click AGA handicaps again.");
+        location.href = "https://www.golf.co.nz/my-friends";
+      } else say("Your friends aren’t showing yet. Sign in to Golf NZ if it asks, wait for your friends list, then click AGA handicaps again.");
+      return;
+    }
+    say("Reading your Golf NZ friends…");
+    for (let i = 0; i < 40 && live(document.getElementById("lbPrevious")); i++) {
+      const before = ids();
+      document.getElementById("lbPrevious").click();
+      if (!(await turned(before))) break;
+    }
+    const all = new Map();
+    for (let page = 1; page <= 40; page++) {
+      for (const x of read()) if (!all.has(x.gid)) all.set(x.gid, x);
+      say("Reading your Golf NZ friends: page " + page + ", " + all.size + " friends so far…");
+      const next = document.getElementById("lbNext");
+      if (!live(next)) break;
+      const before = ids();
+      next.click();
+      if (!(await turned(before))) break;
+    }
+    const friends = [...all.values()];
+    let ok = false;
+    const heard = (e) => { if (e.origin === AGA && e.data && e.data.type === "aga-golfnz-ok") ok = true; };
+    window.addEventListener("message", heard);
+    try { if (window.opener) window.opener.postMessage({ type: "aga-golfnz", friends }, AGA); } catch (e) { ok = false; }
+    for (let i = 0; i < 10 && !ok; i++) await wait(200);
+    window.removeEventListener("message", heard);
+    if (ok) {
+      say("Sent " + friends.length + " friends’ handicaps to the AGA website. Go back to the AGA tab: this one closes by itself.");
+      setTimeout(() => window.close(), 3000);
+      return;
+    }
+    say("Read " + friends.length + " friends. Taking them to the AGA website…");
+    location.href = AGA + "/#gnz=" + encodeURIComponent(JSON.stringify(friends));
+  }
+  const gnzBookmark = () => "javascript:" + encodeURIComponent(`void((${golfNzReader.toString()})(${JSON.stringify(location.origin)}))`);
+  // The bookmark's friends: sent by the Golf NZ tab this page opened (answered, so the bookmark knows they arrived), or
+  // in the address (#gnz=…, router()) when Golf NZ cut that tab off from this one. Kept for the tab (sessionStorage)
+  // until the Handicaps screen shows them; nothing changes until the organiser presses Save there.
+  const GNZ_IN = "aga-gnz-in", GOLF_NZ_SITE = /^https:\/\/(www\.)?golf\.co\.nz$/;
+  function takeGolfNz(friends) {
+    try { sessionStorage.setItem(GNZ_IN, JSON.stringify(friends)); } catch (e) { return; }
+    if (location.hash === "#handicaps") router(); else go("handicaps");
+  }
+  window.addEventListener("message", (e) => {
+    if (!GOLF_NZ_SITE.test(e.origin) || !e.data || e.data.type !== "aga-golfnz" || !Array.isArray(e.data.friends)) return;
+    try { e.source.postMessage({ type: "aga-golfnz-ok" }, e.origin); } catch (x) { /* the bookmark brings them in the address instead */ }
+    takeGolfNz(e.data.friends);
+  });
+
   async function showHandicaps() {
     if (!isOrg()) return go("games");
     const { members } = await api("GET", "/members");
     const row = (m) => {
       const facts = [m.golfNzNumber && "Golf NZ " + m.golfNzNumber, m.membership !== "full" && MEMBERSHIP_NAME[m.membership]].filter(Boolean);
-      return `<tr data-row="${m.id}" data-name="${esc(m.name.toLowerCase())}"><td><b>${esc(m.name)}</b>${facts.length ? `<small>${facts.map(esc).join(" · ")}</small>` : ""}</td>
+      return `<tr data-row="${m.id}" data-name="${esc(m.name.toLowerCase())}"><td><b>${esc(m.name)}</b>${facts.length ? `<small>${facts.map(esc).join(" · ")}</small>` : ""}<small class="gznote" id="gz${m.id}" hidden></small>${canManage(m) ? `<input name="n${m.id}" value="${esc(m.golfNzNumber || "")}" hidden><input name="g${m.id}" value="${esc(m.golfNzId || "")}" hidden>` : ""}</td>
         <td class="hcpin">${canManage(m) ? `<input name="i${m.id}" value="${esc(m.handicapIndex || "")}" inputmode="decimal" maxlength="6" autocomplete="off" enterkeyhint="next" aria-label="${esc(m.name)}’s Handicap Index">`
           : `<span title="Only the admin can change organisers’ details">${esc(m.handicapIndex || "–")}</span>`}</td></tr>`;
     };
+    let marked = false;
+    try { marked = !!localStorage.getItem("aga-gnz-mark"); } catch (e) { marked = false; }
     render(`<a class="back" href="#members" data-hback>‹ All members</a>
       <div class="head-row"><h2 class="section-h">Handicaps</h2><span class="count">${members.length} ${members.length === 1 ? "member" : "members"}</span></div>
-      <p class="hint" style="margin-top:0">Change any Handicap Index, then Save. For example 12.4, or +2.1 for a plus handicap; leave it empty for none. Events already played keep the index used on the day.</p>
+      <section class="panel gnzp"><h3>From Golf NZ</h3>
+        <p class="hint">Bring in your Golf NZ friends’ handicaps: the <b>AGA handicaps</b> bookmark reads your friends list on Golf NZ’s website, in your own browser where you’re signed in to Golf NZ, and sends their handicaps back to this screen. Use a computer for this, not a phone.</p>
+        <details class="gzonce"${marked ? "" : " open"}><summary>First time on this computer: add the AGA handicaps bookmark</summary>
+          <ol class="gzsteps"><li>Show your browser’s bookmarks bar: press <b>Ctrl+Shift+B</b> (on a Mac, <b>⌘+Shift+B</b>).</li>
+            <li>Drag this button up onto the bookmarks bar: <a class="gzmark" id="gnzMark" href="${esc(gnzBookmark())}" title="Drag me to your bookmarks bar">AGA handicaps</a></li></ol>
+          <p class="hint" id="gnzMarkHint">You only do this once on each computer. Clicking the button here does nothing: the bookmark works on Golf NZ’s website.</p></details>
+        <h4 class="gzh">Each time</h4>
+        <ol class="gzsteps"><li>Press <b>Open Golf NZ friends</b>. Golf NZ’s friends page opens in a new tab.</li>
+          <li>Sign in to Golf NZ there if it asks, and wait for your friends list to show.</li>
+          <li>Click the <b>AGA handicaps</b> bookmark. A green box on the Golf NZ page shows it reading each page of your friends, then it sends their handicaps here and the Golf NZ tab closes.</li>
+          <li>Back here, check who each friend is (choose the member for anyone not matched), press <b>Put these in the table</b>, check the yellow rows and press <b>Save</b>.</li></ol>
+        <div class="actions gnzacts"><button type="button" class="btn btn-primary" id="gnzOpen">Open Golf NZ friends</button>
+          <label class="btn gnzpick" title="The file the Golf NZ friends script makes, friends_handicaps.csv">Choose a file<input type="file" id="gnzFile" accept=".csv,.xlsx,text/csv" hidden></label></div>
+        <div id="gnzOut" class="gnzout"></div></section>
+      <p class="hint">Change any Handicap Index, then Save. For example 12.4, or +2.1 for a plus handicap; leave it empty for none. Events already played keep the index used on the day.</p>
       <form id="hcp" data-keep class="panel hcps" novalidate>
         <label class="hfind">Find a member<input type="search" id="hfind" autocomplete="off" placeholder="Type a name"></label>
         <table class="bk"><thead><tr><th>Member</th><th class="hcpin">Handicap Index</th></tr></thead>
@@ -5925,18 +6123,28 @@ ended: "Resigned" }
       </form>`, "members");
     const form = document.getElementById("hcp");
     const inputs = [...form.querySelectorAll("input[name^=i]")];
-    const changed = () => inputs.filter((el) => el.value.trim() !== el.defaultValue);
+    const numOf = (id) => form.elements["n" + id], gidOf = (id) => form.elements["g" + id];
+    const ids = members.filter(canManage).map((m) => m.id);
+    // What changed for a member, as PATCH /members/:id takes it
+    const changesOf = (id) => {
+      const v = {}, i = form.elements["i" + id], n = numOf(id), g = gidOf(id);
+      if (i.value.trim() !== i.defaultValue) v.handicapIndex = i.value.trim();
+      if (n.value !== n.defaultValue) v.golfNzNumber = n.value;
+      if (g.value !== g.defaultValue) v.golfNzId = g.value;
+      return v;
+    };
+    const changed = () => ids.filter((id) => Object.keys(changesOf(id)).length);
     const update = () => {
       let bad = 0;
       for (const el of inputs) {
         const tr = el.closest("tr"), ok = indexOk(el.value.trim());
-        tr.classList.toggle("changed", el.value.trim() !== el.defaultValue);
+        tr.classList.toggle("changed", !!Object.keys(changesOf(+el.name.slice(1))).length);
         tr.classList.toggle("bad", !ok);
         if (!ok) bad++;
       }
       const n = changed().length;
       document.getElementById("hcount").textContent = bad ? `${bad === 1 ? "One index isn’t" : bad + " indexes aren’t"} right: use 12.4, or +2.1 for a plus handicap`
-        : n ? `${n} ${n === 1 ? "change" : "changes"} not saved yet` : "No changes";
+        : n ? `${n} ${n === 1 ? "member" : "members"} changed, not saved yet` : "No changes";
       document.getElementById("hcount").className = bad ? "bad" : "";
       document.getElementById("hgo").disabled = !n || !!bad;
       document.getElementById("hundo").hidden = !n;
@@ -5957,7 +6165,12 @@ ended: "Resigned" }
       const next = shown[shown.indexOf(e.target) + 1];
       if (next) { next.focus(); next.select(); } else document.getElementById("hgo").focus();
     };
-    document.getElementById("hundo").onclick = () => { inputs.forEach((el) => { el.value = el.defaultValue; }); update(); };
+    document.getElementById("hundo").onclick = () => {
+      inputs.forEach((el) => { el.value = el.defaultValue; });
+      ids.forEach((id) => { numOf(id).value = numOf(id).defaultValue; gidOf(id).value = gidOf(id).defaultValue; });
+      form.querySelectorAll(".gznote").forEach((el) => { el.hidden = true; });
+      update();
+    };
     form.onsubmit = async (e) => {
       e.preventDefault();
       const todo = changed();
@@ -5966,20 +6179,20 @@ ended: "Resigned" }
       btn.disabled = true;
       let saved = 0;
       try {
-        for (const el of todo) {
+        for (const id of todo) {
           btn.textContent = `Saving ${saved + 1} of ${todo.length}…`;
-          await api("PATCH", "/members/" + el.name.slice(1), { handicapIndex: el.value.trim() });
+          await api("PATCH", "/members/" + id, changesOf(id));
           saved++;
         }
       } catch (x) {
         if (x.status === 401) { status = null; flash("Please sign in again.", "err"); return refresh(); }
-        const who = members.find((m) => "i" + m.id === todo[saved].name);
+        const who = members.find((m) => m.id === todo[saved]);
         flash(`${saved ? `${saved} saved. ` : ""}${who ? who.name + ": " : ""}${x.message}`, "err");
         return refresh(); // the screen keeps what was typed for the ones not saved
       }
-      if (todo.some((el) => +el.name.slice(1) === status.me.id)) await loadStatus();
+      if (todo.includes(status.me.id)) await loadStatus();
       form.dataset.sent = "1";
-      flash(`${saved === 1 ? "One handicap" : saved + " handicaps"} saved.`);
+      flash(`${saved === 1 ? "One member" : saved + " members"} saved.`);
       refresh();
     };
     view.onclick = (e) => {
@@ -5987,6 +6200,109 @@ ended: "Resigned" }
       e.preventDefault();
       ask(`Leave without saving ${plural(changed().length, "change")}?`, "Leave without saving", () => go("members"));
     };
+
+    // From Golf NZ: the bookmark (dragged once, then clicked on Golf NZ's friends page) or the script's file
+    const out = document.getElementById("gnzOut"), file = document.getElementById("gnzFile"), mark = document.getElementById("gnzMark");
+    mark.onclick = (e) => {
+      e.preventDefault();
+      const hint = document.getElementById("gnzMarkHint");
+      hint.textContent = "Drag the button onto your bookmarks bar, don’t click it here. Then press Open Golf NZ friends, and click the bookmark on Golf NZ’s friends page.";
+      hint.classList.add("gzcheck");
+    };
+    mark.ondragstart = () => { try { localStorage.setItem("aga-gnz-mark", "1"); } catch (x) { /* it shows open again next time */ } };
+    // Opened with a name (not noopener), so the bookmark can send the friends back to this tab
+    document.getElementById("gnzOpen").onclick = () => { window.open("https://www.golf.co.nz/my-friends", "aga-golfnz"); };
+    const mine = members.filter(canManage).sort((a, b) => a.name.localeCompare(b.name));
+    file.onchange = async () => {
+      const chosen = file.files[0];
+      if (!chosen) return;
+      let friends;
+      try { friends = await fromSpreadsheet(chosen, friendsFromRows, "No Golf NZ friends found. Choose friends_handicaps.csv, the file the Golf NZ friends script makes: it has Name and Handicap Index columns."); }
+      catch (x) { out.innerHTML = `<p class="form-err" role="alert">${esc(x.message)}</p>`; return; }
+      finally { file.value = ""; }
+      showFriends(friends, chosen.name);
+    };
+    function showFriends(friends, label) {
+      const not = gnzNot();
+      const rows = friends.map((f) => {
+        const hit = friendMatch(f, members, not);
+        return { f, hit, skip: !hit && !!f.gid && !!not[f.gid] };
+      });
+      const HOW = { id: "Matched as before", number: "Matched by Golf NZ number", name: "Matched by name", close: "A similar name: check it’s them" };
+      const line = (r, i) => {
+        const { f, hit } = r, ro = hit && !canManage(hit.m);
+        const facts = [f.club, f.number && "Golf NZ " + f.number, f.played && "Last played " + f.played].filter(Boolean);
+        const pick = ro ? `<b>${esc(hit.m.name)}</b><small>Only the admin can change their handicap</small>`
+          : `<select data-gf="${i}" aria-label="The member ${esc(gnzFlip(f.name))} is"><option value="">Not an AGA member</option>${mine.map((m) => `<option value="${m.id}"${hit && hit.m.id === m.id ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+            <small${(!hit && !r.skip) || (hit && hit.how === "close") ? ' class="gzcheck"' : ""}>${hit ? HOW[hit.how] : r.skip ? "Not an AGA member, as you chose before" : "Not matched: choose who this is, if they’re a member"}</small>`;
+        return `<tr><td><b>${esc(f.name)}</b>${facts.length ? `<small>${facts.map(esc).join(" · ")}</small>` : ""}</td>
+          <td class="gzi">${f.index && indexOk(f.index) ? esc(f.index) : `<small>${esc(f.index || "None")}</small>`}</td><td>${pick}</td></tr>`;
+      };
+      // Not matched first, then a similar name to check, then the matches, then those chosen before as not members
+      const rank = (r) => (r.skip ? 3 : !r.hit ? 0 : r.hit.how === "close" ? 1 : 2);
+      const order = rows.map((r, i) => i).sort((a, b) => rank(rows[a]) - rank(rows[b]) || rows[a].f.name.localeCompare(rows[b].f.name));
+      const matched = rows.filter((r) => r.hit).length, skipped = rows.filter((r) => r.skip).length, open = rows.length - matched - skipped;
+      out.innerHTML = `<p><b>${esc(label)}</b>: ${plural(rows.length, "Golf NZ friend")}, ${matched} matched${open ? `, ${open} not matched` : ""}${skipped ? `, ${skipped} not AGA ${skipped === 1 ? "member" : "members"}` : ""}.</p>
+        <div class="gnzwrap"><table class="bk gnzt"><thead><tr><th>Golf NZ</th><th>Index</th><th>Member</th></tr></thead>
+          <tbody>${order.map((i) => line(rows[i], i)).join("")}</tbody></table></div>
+        <p class="form-err" id="gnzDup" role="alert" hidden></p>
+        <div class="actions"><button type="button" class="btn btn-primary" id="gnzGo">Put these in the table</button><button type="button" class="btn" id="gnzClose">Close</button></div>`;
+      out.scrollIntoView({ behavior: "smooth", block: "start" });
+      const picks = () => [...out.querySelectorAll("select[data-gf]")].filter((s) => s.value).map((s) => ({ f: rows[+s.dataset.gf].f, id: +s.value }));
+      const check = () => {
+        const seen = new Set(), twice = [];
+        for (const p of picks()) { if (seen.has(p.id) && !twice.includes(p.id)) twice.push(p.id); seen.add(p.id); }
+        const msg = document.getElementById("gnzDup");
+        msg.hidden = !twice.length;
+        msg.textContent = twice.map((id) => members.find((m) => m.id === id).name).join(", ") + (twice.length === 1 ? " is" : " are") + " chosen for two Golf NZ friends: choose one each.";
+        document.getElementById("gnzGo").disabled = !!twice.length || !picks().length;
+      };
+      out.onchange = check;
+      check();
+      document.getElementById("gnzClose").onclick = () => { out.innerHTML = ""; };
+      document.getElementById("gnzGo").onclick = () => {
+        // Remember who isn't an AGA member, by Golf NZ ID, on this computer
+        const keep = gnzNot();
+        for (const sel of out.querySelectorAll("select[data-gf]")) { const f = rows[+sel.dataset.gf].f; if (!f.gid) continue; if (sel.value) delete keep[f.gid]; else keep[f.gid] = 1; }
+        try { localStorage.setItem(GNZ_NOT, JSON.stringify(keep)); } catch (e) { /* private browsing: not remembered */ }
+        let changedN = 0, same = 0;
+        // Keep a Golf NZ ID or number on the member, and take it off anyone else who had it
+        const keepOn = (id, box, value, same, what, f) => {
+          if (!value || same(box(id).value, value)) return false;
+          box(id).value = value;
+          for (const other of ids) {
+            if (other === id || !same(box(other).value, value)) continue;
+            const on = document.getElementById("gz" + other);
+            box(other).value = "";
+            on.hidden = false;
+            on.textContent = `${what} to be taken off: it’s ${gnzFlip(f.name)}’s on Golf NZ`;
+          }
+          return true;
+        };
+        for (const { f, id } of picks()) {
+          const i = form.elements["i" + id], note = document.getElementById("gz" + id);
+          if (f.index && indexOk(f.index)) {
+            if (indexVal(f.index) === indexVal(i.value)) same++;
+            else { i.value = f.index; changedN++; }
+          }
+          keepOn(id, gidOf, /^\d{1,12}$/.test(f.gid) ? f.gid : "", (a, b) => a === b, "Golf NZ ID", f);
+          const newNo = keepOn(id, numOf, /^\d+([ -]\d+)*$/.test(f.number) ? f.number : "", (a, b) => digitsOf(a) === digitsOf(b), "Golf NZ number", f);
+          note.hidden = false;
+          note.textContent = `Golf NZ (${f.name}): ${f.index || "no index"}${newNo ? " · Golf NZ number " + f.number + " to be kept" : ""}`;
+        }
+        update();
+        out.innerHTML = `<p class="gzdone">${changedN ? `${plural(changedN, "index", "indexes")} from Golf NZ ${changedN === 1 ? "is" : "are"} in the table, marked in yellow. Check them, then Save.` : "No index changed."}${same ? ` ${same} already the same as Golf NZ.` : ""} Saving also remembers who each friend is, for next time.</p>`;
+        form.querySelector("tr.changed")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+    }
+    // Friends the bookmark brought (takeGolfNz(), or #gnz=… in router())
+    let brought = null;
+    try { brought = JSON.parse(sessionStorage.getItem(GNZ_IN) || "null"); sessionStorage.removeItem(GNZ_IN); } catch (e) { brought = null; }
+    if (Array.isArray(brought)) {
+      const friends = friendsFromBookmark(brought, members);
+      if (friends.length) showFriends(friends, "From Golf NZ, just now");
+      else out.innerHTML = `<p class="form-err" role="alert">The bookmark found no friends on Golf NZ’s page. Open your Golf NZ friends, wait for the list to show, then click AGA handicaps again.</p>`;
+    }
   }
 
   /* ---------- Memberships: every member's AGA membership and AGA Handicap on one screen ---------- */
