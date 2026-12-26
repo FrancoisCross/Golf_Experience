@@ -5997,9 +5997,12 @@ ended: "Resigned" }
   // every page of the list (the next arrow, #lbNext, loses its link on the last page; #lbPrevious first, back to page
   // 1), each friend's name, Golf NZ ID, handicap (the CurrentHandicap cell) and, from Golf NZ's own data for the row
   // (Knockout, ko.dataFor), home club, last played and the fields that look like numbers. It sends them to the AGA tab
-  // that opened Golf NZ (postMessage; the tab answers aga-golfnz-ok, takeGolfNz()), else takes its own tab to this site
-  // with them (#gnz=…). No // comments and nothing from outside it: gnzBookmark() makes its source into the link.
-  async function golfNzReader(AGA) {
+  // that opened Golf NZ, whichever AGA site that is (HOMES: the live site, a Netlify preview of it or a local copy):
+  // it asks the opener who it is (aga-golfnz-hello, answered aga-golfnz-here with its address), sends the friends to
+  // that address only, and the tab answers aga-golfnz-ok (takeGolfNz()). With no AGA tab to answer, it takes its own
+  // tab to the site the bookmark was dragged from (AGA), with them in the address (#gnz=…). No // comments and nothing
+  // from outside it: gnzBookmark() makes its source into the link.
+  async function golfNzReader(AGA, HOMES) {
     if (!/(^|\.)golf\.co\.nz$/.test(location.hostname)) { alert("AGA handicaps works on Golf NZ’s website. Open your Golf NZ friends (golf.co.nz/my-friends), then click it again."); return; }
     const box = document.getElementById("aga-golfnz") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "aga-golfnz" }));
     box.style.cssText = "position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:14px 18px;border-radius:12px;background:#0C6B43;color:#fff;font:15px/1.45 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35)";
@@ -6057,21 +6060,31 @@ ended: "Resigned" }
       if (!(await turned(before))) break;
     }
     const friends = [...all.values()];
-    let ok = false;
-    const heard = (e) => { if (e.origin === AGA && e.data && e.data.type === "aga-golfnz-ok") ok = true; };
+    let to = null, ok = false;
+    const heard = (e) => {
+      if (!e.data || typeof e.data !== "object") return;
+      if (e.data.type === "aga-golfnz-here" && !to && (e.origin === AGA || new RegExp(HOMES).test(e.origin))) to = e.origin;
+      if (e.data.type === "aga-golfnz-ok" && e.origin === to) ok = true;
+    };
     window.addEventListener("message", heard);
-    try { if (window.opener) window.opener.postMessage({ type: "aga-golfnz", friends }, AGA); } catch (e) { ok = false; }
-    for (let i = 0; i < 10 && !ok; i++) await wait(200);
+    try { if (window.opener) window.opener.postMessage({ type: "aga-golfnz-hello" }, "*"); } catch (e) { to = null; }
+    for (let i = 0; i < 10 && !to; i++) await wait(200);
+    if (to) {
+      try { window.opener.postMessage({ type: "aga-golfnz", friends }, to); } catch (e) { ok = false; }
+      for (let i = 0; i < 10 && !ok; i++) await wait(200);
+    }
     window.removeEventListener("message", heard);
     if (ok) {
       say("Sent " + friends.length + " friends’ handicaps to the AGA website. Go back to the AGA tab: this one closes by itself.");
       setTimeout(() => window.close(), 3000);
       return;
     }
-    say("Read " + friends.length + " friends. Taking them to the AGA website…");
+    say("Read " + friends.length + " friends. Taking them to the AGA website at " + AGA.replace(/^https?:\/\//, "") + "…");
     location.href = AGA + "/#gnz=" + encodeURIComponent(JSON.stringify(friends));
   }
-  const gnzBookmark = () => "javascript:" + encodeURIComponent(`void((${golfNzReader.toString()})(${JSON.stringify(location.origin)}))`);
+  // The AGA sites the bookmark may send to: the live site, Netlify's previews of it, and a copy run on a computer
+  const GNZ_HOMES = "^https://([a-z0-9-]+--)?golf-experience\\.netlify\\.app$|^http://(localhost|127\\.0\\.0\\.1)(:\\d+)?$";
+  const gnzBookmark = () => "javascript:" + encodeURIComponent(`void((${golfNzReader.toString()})(${JSON.stringify(location.origin)}, ${JSON.stringify(GNZ_HOMES)}))`);
   // The bookmark's friends: sent by the Golf NZ tab this page opened (answered, so the bookmark knows they arrived), or
   // in the address (#gnz=…, router()) when Golf NZ cut that tab off from this one. Kept for the tab (sessionStorage)
   // until the Handicaps screen shows them; nothing changes until the organiser presses Save there.
@@ -6081,7 +6094,10 @@ ended: "Resigned" }
     if (location.hash === "#handicaps") router(); else go("handicaps");
   }
   window.addEventListener("message", (e) => {
-    if (!GOLF_NZ_SITE.test(e.origin) || !e.data || e.data.type !== "aga-golfnz" || !Array.isArray(e.data.friends)) return;
+    if (!GOLF_NZ_SITE.test(e.origin) || !e.data) return;
+    // The bookmark asks who opened its tab: this site answers with its address, so the friends come here
+    if (e.data.type === "aga-golfnz-hello") { try { e.source.postMessage({ type: "aga-golfnz-here" }, e.origin); } catch (x) { /* it uses its own site */ } return; }
+    if (e.data.type !== "aga-golfnz" || !Array.isArray(e.data.friends)) return;
     try { e.source.postMessage({ type: "aga-golfnz-ok" }, e.origin); } catch (x) { /* the bookmark brings them in the address instead */ }
     takeGolfNz(e.data.friends);
   });
@@ -6104,7 +6120,7 @@ ended: "Resigned" }
         <details class="gzonce"${marked ? "" : " open"}><summary>First time on this computer: add the AGA handicaps bookmark</summary>
           <ol class="gzsteps"><li>Show your browser’s bookmarks bar: press <b>Ctrl+Shift+B</b> (on a Mac, <b>⌘+Shift+B</b>).</li>
             <li>Drag this button up onto the bookmarks bar: <a class="gzmark" id="gnzMark" href="${esc(gnzBookmark())}" title="Drag me to your bookmarks bar">AGA handicaps</a></li></ol>
-          <p class="hint" id="gnzMarkHint">You only do this once on each computer. Clicking the button here does nothing: the bookmark works on Golf NZ’s website.</p></details>
+          <p class="hint" id="gnzMarkHint">You only do this once on each computer. Clicking the button here does nothing: the bookmark works on Golf NZ’s website. If you added the bookmark before 22 December, delete it and drag this one instead.</p></details>
         <h4 class="gzh">Each time</h4>
         <ol class="gzsteps"><li>Press <b>Open Golf NZ friends</b>. Golf NZ’s friends page opens in a new tab.</li>
           <li>Sign in to Golf NZ there if it asks, and wait for your friends list to show.</li>
