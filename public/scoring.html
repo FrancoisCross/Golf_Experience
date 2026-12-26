@@ -6,7 +6,9 @@
 <meta name="theme-color" content="#0C6B43">
 <title>AGA match</title>
 <!-- Opened from the phone app (app.html's Play: scoring.html?game=ID&app=1): the app's look, before the page draws -->
-<script>if (/[?&](app=1|watch=\d+)(&|$)/.test(location.search)) document.documentElement.classList.add("app");
+<!-- It stays in the light colours, even when the phone is in dark mode (December 2026, the owner asked: in the sun and
+     at dusk some of the dark colours couldn't be read) -->
+<script>if (/[?&](app=1|watch=\d+)(&|$)/.test(location.search)) { document.documentElement.classList.add("app"); document.documentElement.setAttribute("data-theme", "light"); }
 if (/[?&]watch=\d+(&|$)/.test(location.search)) document.documentElement.classList.add("watch");</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -209,14 +211,16 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .chi .chico.pic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .chi .btn { min-height: 36px; padding: 4px 12px; flex: none; }
 .chi .chf { display: grid; gap: 6px; margin: 6px 0 2px; }
-.chi .chf select, .chi .chf input { width: 100%; min-height: 42px; font: inherit; font-size: 16px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: #FFFFFF; color: var(--ink); }
+.chi .chf select, .chi .chf input { width: 100%; min-height: 42px; font: inherit; font-size: 16px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
 .chi .chf .row { display: flex; gap: 8px; }
 .chi .chf .row .btn { flex: 1; }
 .chi .err { color: var(--error, #B3261E); margin: 0; font-size: 0.88rem; }
 /* Scores: a challenge hole has a slim line under the hole bar, which opens its notice again */
 .chchip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 10px; background: #FFF8DB; border: 1px solid #F5C518; border-radius: 12px;
   font: inherit; font-size: 0.92rem; color: var(--ink); text-align: left; cursor: pointer; touch-action: manipulation; }
-.chchip > span:not(.chico) { flex: 1; min-width: 0; }
+.chchip > span:not(.chico):not(.go) { flex: 1; min-width: 0; }
+/* The challenge line and boxes are always pale yellow, so their writing keeps the light colours in dark mode too */
+.chchip, .chpc { --ink: #13261C; --muted: #4F6157; --line: #DCE3DB; --green: #0C6B43; --surface: #FFFFFF; --error: #A3261B; color: var(--ink); }
 .chchip .go { flex: none; font-size: 1.3rem; color: var(--green); }
 .chchip .chico, .chpc .chico { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #FFFFFF; color: var(--green); box-shadow: inset 0 0 0 1px #F0DC8A; }
 .chchip .chico svg { width: 17px; height: 17px; }
@@ -242,7 +246,7 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .chpop .cfm-box p.err, .cardpop .cfm-box p.err { color: var(--error, #B3261E); margin: 0 0 10px; font-size: 0.95rem; }
 .chpop .cfm-box p.hint, .cardpop .cfm-box p.hint { margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
 .chpop .cfm-btns .btn, .cardpop .cfm-btns .btn { min-height: 48px; font-size: 1.05rem; padding-left: 18px; padding-right: 18px; }
-.chpop #chNobody { flex: 1; }
+.chpop #chLater, .chpop #chNobody { flex: 1; }
 .cardpop .cfm-box { padding: 16px 10px 14px; }
 .cardpop h2, .cardpop .cfm-box p { padding: 0 6px; }
 .cardpop .sfcard { margin: 6px 0 10px; padding: 8px 4px 4px; }
@@ -564,7 +568,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 .app .holebar .mid { display: block; text-align: left; }
 .app #holeTitle { display: none; }
 .app #holeMeta { margin: 0 4px 10px; text-align: left; font-size: 1.2rem; font-weight: 600; color: var(--ink); }
-.app .appdock { position: sticky; bottom: 0; z-index: 10; background: var(--bg); margin-top: 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+/* The pad and ‹ Back / Next › sit at the foot of the screen whatever the number of players, so they're always under the
+   thumb in the same place (December 2026, the owner asked): the page fills the screen's height and the dock takes the
+   space left above it */
+.app body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.app .wrap { width: 100%; flex: 1 0 auto; display: flex; flex-direction: column; }
+.app #view-scores:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.app .wrap:has(> #view-scores:not([hidden])) { padding-bottom: 0; }
+.app .appdock { position: sticky; bottom: 0; z-index: 10; background: var(--bg); margin-top: auto; padding-top: 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .app .appnav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .app .appnav button { width: auto; height: 52px; margin: 0; border-radius: 12px; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.4rem; font-weight: 700; }
 .app #prevHole { background: var(--surface); color: var(--green); border: 1px solid var(--line); }
@@ -612,7 +623,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   .app .ehead span { padding-top: 5px; padding-bottom: 5px; font-size: 1.1rem; }
   .app .prow, .app .sbox, .app .prow.sel .sbox { min-height: 44px; }
   .app .sbox, .app .prow.sel .sbox { font-size: 1.5rem; }
-  .app .appdock { margin-top: 8px; }
+  .app .appdock { padding-top: 8px; }
   .app .pad button { height: 46px; font-size: 1.5rem; }
 }
 @media (max-width: 380px) {
@@ -1068,7 +1079,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function prevOf(h) { return (h + 17) % 18; }
   function nextOf(h) { return (h + 1) % 18; }
   function ordinal(n) { return n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
-  function holeOf(m) { var h = state.hole[m]; return h >= 0 && h <= 17 ? h : startOf(m); }
+  // The hole on the Scores screen: the one this phone was on, else the first hole still without a score, so a phone
+  // that joins a round already under way (or someone taking over the scoring) doesn't open on the first hole and
+  // change its scores by mistake (December 2026, the owner asked); the group's first hole when every hole has a score
+  function holeOf(m) {
+    var h = state.hole[m]; if (h >= 0 && h <= 17) return h;
+    var gap = firstGap(m); return gap >= 0 ? gap : startOf(m);
+  }
   function tKey(g, m) { return "T" + m + g; }
   function teamHcp(g, m) {
     var ks = keysOf(g, m); if (!ks.length) return null;
@@ -2022,6 +2039,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function padPress(v) {
     var m = curMatch(), h = holeOf(m), ks = entryKeys(m);
     if (!selKey || ks.indexOf(selKey) < 0) return;
+    // The hole is kept from the first score on it, so the score that completes it shows for a moment before moving on
+    if (!(state.hole[m] >= 0 && state.hole[m] <= 17)) state.hole[m] = h;
     if (v === "clear") { setScore(selKey, ""); return renderScores(); }
     var n = +v; if (!(n >= 1 && n <= 15)) return;
     var was = holeDone(m, h);
@@ -2034,6 +2053,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     advTimer = setTimeout(function () {
       advTimer = null;
       if (document.getElementById("view-scores").hidden || curMatch() !== m || holeOf(m) !== h || !holeDone(m, h) || popOpen()) return;
+      // A challenge put off with Later: asked now; then Next goes on (or a finished round's scorecards come up)
+      if (chStillOpen(h)) { openChPop(h); chPopEnd = m; return; }
       var done = finishedUnits(m);
       if (done.length) return openCards(done);
       var to = posOf(m, h) < 17 ? nextOf(h) : firstGap(m);
@@ -2506,26 +2527,34 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // A challenge hole's notice across the screen (December 2026, the owner asked, instead of the box under the hole bar):
   // it comes up when the Scores screen shows a hole with a challenge this phone hasn't answered yet (state.chSeen), for
   // anyone who can enter its winner. Each challenge has who's winning so far and a form: who won it and what they did,
-  // then Enter the winner. Nobody closes it when nobody won. Either answers it on this phone, so it doesn't come up
-  // again; the line under the hole bar opens it again (a better shot from a later group is simply entered again).
-  var chPopHole = null, chPopErr = {};
+  // then Enter the winner. Nobody won it answers it on this phone too, so it doesn't come up again; Later closes it
+  // without answering, and it comes up again once the hole's scores are in (chLater, December 2026, the owner asked:
+  // it came up on the tee, before anyone had hit, and Nobody was the only way to the pad). The line under the hole bar
+  // opens it again any time (a better shot from a later group is simply entered again).
+  var chPopHole = null, chPopErr = {}, chLater = {}, chPopEnd = null;
   function popOpen() { return ["cfm", "chPop", "cardPop"].some(function (id) { var el = document.getElementById(id); return el && !el.hidden; }); }
   function chHere(h) { return ((state.club && state.club.challenges) || []).filter(function (c) { return c.hole === h + 1; }); }
   function chSeen(id) { return !!(state.chSeen && state.chSeen[id]); }
   function markChSeen(id) { if (!state.chSeen) state.chSeen = {}; state.chSeen[id] = 1; save(); }
   function maybeChallengePop(h) {
     if (!state.club || testing || document.getElementById("view-scores").hidden || popOpen()) return;
-    if (chHere(h).some(function (c) { return c.canEnter && !chSeen(c.id); })) openChPop(h);
+    if (chHere(h).some(function (c) { return c.canEnter && !chSeen(c.id) && !chLater[c.id]; })) openChPop(h);
   }
+  // A challenge on the hole still to answer (put off with Later): asked again once the hole's scores are in
+  function chStillOpen(h) { return !!state.club && !testing && chHere(h).some(function (c) { return c.canEnter && !chSeen(c.id); }); }
   function openChPop(h) {
     if (!chHere(h).length) return;
-    chPopHole = h; chPopErr = {};
+    chPopHole = h; chPopEnd = null; chPopErr = {};
     drawChPop();
     document.getElementById("chPop").hidden = false;
-    var f = document.querySelector("#chPopBox select") || document.getElementById("chNobody");
+    var f = document.querySelector("#chPopBox select") || document.getElementById("chLater");
     if (f) try { f.focus(); } catch (e) {}
   }
-  function closeChPop() { document.getElementById("chPop").hidden = true; chPopHole = null; renderScores(); }
+  function closeChPop() {
+    var m = chPopEnd; chPopEnd = null;
+    document.getElementById("chPop").hidden = true; chPopHole = null; renderScores();
+    if (m !== null && curMatch() === m) { var done = finishedUnits(m); if (done.length && !popOpen()) openCards(done); }
+  }
   function drawChPop() {
     var h = chPopHole, here = chHere(h), any = here.some(function (c) { return c.canEnter; }), par = parOf(h);
     var start = ""; // nobody chosen to start with, so a winner is never entered by mistake
@@ -2545,8 +2574,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       html += "</div>";
     });
     if (!any) html += '<p class="hint">Sign in on the club page to enter the winner.</p>';
-    html += '<div class="cfm-btns"><button type="button" class="btn" id="chNobody">' + (any ? "Nobody" : "Close") + "</button></div>" +
-      (any ? '<p class="hint" style="margin:10px 0 0">Nobody closes this. Tap the challenge line under the hole to open it again.</p>' : "");
+    html += '<div class="cfm-btns"><button type="button" class="btn" id="chLater">' + (any ? "Later" : "Close") + "</button>" +
+      (any ? '<button type="button" class="btn" id="chNobody">Nobody won it</button>' : "") + "</div>" +
+      (any ? '<p class="hint" style="margin:10px 0 0">Later closes this until the hole’s scores are in. Tap the challenge line under the hole to open it any time.</p>' : "");
     document.getElementById("chPopBox").innerHTML = html;
   }
   document.addEventListener("click", function (e) {
@@ -2557,6 +2587,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var b = e.target.closest("button"); if (!b || chPopHole === null || !state.club) return;
     var here = chHere(chPopHole);
     if (b.id === "chNobody") { here.forEach(function (c) { if (c.canEnter) markChSeen(c.id); }); return closeChPop(); }
+    if (b.id === "chLater") { here.forEach(function (c) { chLater[c.id] = 1; }); return closeChPop(); }
     var id = b.getAttribute("data-chpsave"); if (!id) return;
     var who = document.querySelector('#chPopBox [data-chpwho="' + id + '"]'), what = document.querySelector('#chPopBox [data-chpwhat="' + id + '"]');
     var fail = function (m) { chPopErr[id] = m; var kept = { who: who.value, what: what.value }; drawChPop();
