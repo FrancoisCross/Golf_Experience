@@ -2538,7 +2538,23 @@ await step("Challenges: the admin keeps them and their points, events include th
   expect(await enter(mem, c3, "m" + memId, "280 m"), 200);
   // The scoring app gets them with the line-up and the shared scores
   assert.equal(expect(await mem.get(`/games/${gid}/lineup`), 200).challenges.length, 3);
-  assert.equal(expect(await mem.get(`/games/${gid}/scores`), 200).challenges[2].winner.detail, "280 m");
+  const sc1 = expect(await mem.get(`/games/${gid}/scores`), 200);
+  assert.equal(sc1.challenges[2].winner.detail, "280 m");
+  // The scores asked again with the challenges' marker: they're left out while nothing about them changed (to use less
+  // of the database), sent again once they do, and sent to anyone who sends no marker (an older scoring app)
+  assert.ok(sc1.chMark);
+  let sc2 = expect(await mem.get(`/games/${gid}/scores?ch=${sc1.chMark}`), 200);
+  assert.deepEqual([sc2.sameCh, sc2.challenges, sc2.chMark, typeof sc2.scores], [true, undefined, sc1.chMark, "object"]);
+  sc2 = expect(await mem.post(`/games/${gid}/scores`, { changes: [], ch: sc1.chMark }), 200);
+  assert.deepEqual([sc2.sameCh, sc2.challenges], [true, undefined], "and when sending scores");
+  expect(await enter(mem, c3, "m" + memId, "285 m"), 200);
+  sc2 = expect(await mem.get(`/games/${gid}/scores?ch=${sc1.chMark}`), 200);
+  assert.deepEqual([sc2.sameCh, sc2.challenges[2].winner.detail], [undefined, "285 m"], "a new entry sends them again");
+  assert.notEqual(sc2.chMark, sc1.chMark);
+  expect(await mem.del(`/games/${gid}/challenges/${c3}/entries/${sc2.challenges[2].entries[0].id}`), 200);
+  const sc3 = expect(await mem.get(`/games/${gid}/scores?ch=${sc2.chMark}`), 200);
+  assert.equal(sc3.challenges[2].winner.detail, "280 m", "deleting an entry sends them again, with the one before as the winner");
+  assert.equal(expect(await mem.post(`/games/${gid}/scores`, { changes: [] }), 200).challenges.length, 3, "no marker: always sent");
   // A win keeps the points it was recorded with; the guest's challenge shows today's
   expect(await admin.put("/challenges/" + ntp.id, { name: "Nearest the pin", points: "50" }), 200);
   g = expect(await mem.get("/games/" + gid), 200);

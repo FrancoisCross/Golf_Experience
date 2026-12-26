@@ -2372,13 +2372,37 @@ function canChangeScore(g, key, players, myMatch) {
   if (!p || p.round_closed_at) return false;
   return !myMatch || !p.match_no || p.match_no === myMatch;
 }
+// The scores routes are asked every minute by every phone with a round open (December 2026, the owner asked to use less
+// of the database), so they read only what they need of the event in one query: no GAME_COLUMNS subqueries, and a
+// fingerprint of its challenges (ch_sig: each challenge's place, hole and the challenge's last change, then the number of
+// entries and the newest). chMarkOf() adds what else changes the challenges' answer (closed for everyone, the day come,
+// cancelled). The phone sends back the last marker it got (ch); the challenges are read and sent only when it differs,
+// or when the phone sends none (an older copy of the scoring app).
+async function scoreGame(id) {
+  const rows = await db().sql`SELECT g.id, g.social, g.created_by, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, g.tee_time, g.status,
+      g.round_closed_at, g.start_type, g.start_hole_a, g.start_hole_b, g.group_starts,
+      (SELECT COALESCE(string_agg(gc.id || ':' || gc.seq || ':' || COALESCE(gc.hole, 0) || ':' || c.updated_at, ',' ORDER BY gc.id), '')
+        FROM game_challenges gc JOIN challenges c ON c.id = gc.challenge_id WHERE gc.game_id = g.id) || '/' ||
+      (SELECT COUNT(*) || '.' || COALESCE(MAX(e.id), 0) FROM challenge_entries e JOIN game_challenges gc ON gc.id = e.game_challenge_id
+        WHERE gc.game_id = g.id) AS ch_sig
+    FROM games g WHERE g.id = ${id}`;
+  return rows[0] || fail(404, "That game doesn’t exist. It may have been deleted.");
+}
+const chMarkOf = (g, me) => sha256([g.ch_sig, g.round_closed_at ? 1 : 0, g.play_date <= nzToday() ? 1 : 0, g.status, me.role].join("|")).slice(0, 16);
+// The answer both scores routes give: every score, closed for everyone, the groups' starts, and the challenges with
+// their marker (chMark) unless the phone already has them (sameCh)
+async function scoresAnswer(g, me, ch, extra = {}) {
+  const chMark = chMarkOf(g, me), same = typeof ch === "string" && ch === chMark;
+  const [scores, challenges] = await Promise.all([scoresOf(g.id), same ? null : challengesOf(g, me)]);
+  return json({ scores, ...extra, roundClosed: !!g.round_closed_at, groups: groupStarts(g), chMark, ...(same ? { sameCh: true } : { challenges }) });
+}
 // Reading the scores is for everyone signed in (December 2026, the owner asked: anyone can watch a round in play, every
 // group's Match Play and Board, the scoring app's watch mode); only the players and organisers send them (POST).
-route("GET", "/games/:id/scores", async ({ me }, id) => {
+route("GET", "/games/:id/scores", async ({ me, url }, id) => {
   need(me);
-  const g = await gameById(+id);
+  const g = await scoreGame(+id);
   await seeGame(me, g);
-  return json({ scores: await scoresOf(g.id), roundClosed: !!g.round_closed_at, groups: groupStarts(g), challenges: await challengesOf(g, me) });
+  return scoresAnswer(g, me, url.searchParams.get("ch"));
 });
 // The scoring app's changes: { changes: [{ key, hole, score }] }, score "" to clear a hole. Changes that can't be made
 // (a closed round, another group's player, a player no longer in the game) are left out and counted in refused.
@@ -2386,7 +2410,7 @@ route("GET", "/games/:id/scores", async ({ me }, id) => {
 // the round is closed for everyone: the scoring app then stops asking every minute; GET answers it too).
 route("POST", "/games/:id/scores", async ({ me, body }, id) => {
   need(me);
-  const g = await gameById(+id);
+  const g = await scoreGame(+id);
   me = forGame(me, g);
   if (g.status === "cancelled") fail(400, "This game was cancelled.");
   const { players, myMatch } = await scoreAccess(g, me);
@@ -2407,7 +2431,7 @@ route("POST", "/games/:id/scores", async ({ me, body }, id) => {
     saved AS (INSERT INTO scores (game_id, player_key, hole, score, updated_by) SELECT ${g.id}, k, h, s, ${me.id} FROM ch WHERE s <> ''
       ON CONFLICT (game_id, player_key, hole) DO UPDATE SET score = EXCLUDED.score, updated_by = EXCLUDED.updated_by, updated_at = NOW() RETURNING 1)
     SELECT (SELECT COUNT(*) FROM gone) + (SELECT COUNT(*) FROM saved) AS n`;
-  return json({ scores: await scoresOf(g.id), saved: ok.size, refused, roundClosed: !!g.round_closed_at, groups: groupStarts(g), challenges: await challengesOf(g, me) });
+  return scoresAnswer(g, me, body.ch, { saved: ok.size, refused });
 });
 
 // An organiser reopens one player's round, so their scores can be changed and the round closed again
