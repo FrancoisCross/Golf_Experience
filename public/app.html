@@ -326,6 +326,9 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 .rnd [data-g="A"] { --gc: var(--a); } .rnd [data-g="B"] { --gc: var(--b); }
 .cardbox { border: 1px solid var(--line); border-left: 5px solid var(--green); border-radius: 12px; padding: 8px 6px 6px; background: var(--surface); }
 .cardbox[data-g] { border-left-color: var(--gc); }
+/* A player's card opened under the results has no box or coloured edge and uses the full width (December 2026, the owner
+   asked); a singles card keeps the edge in the colour of the side that won */
+.cardbox:not([data-g]) { border: 0; border-radius: 0; padding: 4px 0 0; background: none; }
 .hcard { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; font-size: 0.82rem; margin: 0 0 8px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .hcard th, .hcard td { position: relative; border-bottom: 1px solid var(--line); vertical-align: middle; padding: 7px 0; text-align: center; font-weight: 500; }
 .hcard tr:last-child th, .hcard tr:last-child td { border-bottom: 0; }
@@ -367,6 +370,7 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
 @media (max-width: 380px) {
   .rnd .panel { padding: 14px 10px; }
   .rnd .cardbox { margin: 0 -6px; padding: 6px 3px 4px; border-left-width: 4px; }
+  .rnd .cardbox:not([data-g]) { margin: 0; padding: 4px 0 0; }
   .hcard { font-size: 0.72rem; }
   .hcard th[scope="row"] { width: 3.5em; padding-left: 4px; }
   .hcard .tot { width: 2.2em; }
