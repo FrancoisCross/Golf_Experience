@@ -215,6 +215,7 @@ main.home { padding-top: 22px; } /* the same curve over the banner as the other 
 .mg-t .tag { font-size: 0.68rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; margin-left: 4px; white-space: nowrap; }
 .mg-t .tag.major { background: var(--flag-soft); color: var(--warn); }
 .mg-t .tag.tour { background: var(--green-soft); color: var(--green); }
+.mg-t .tag.social { background: var(--surface-2); color: var(--muted); box-shadow: none; }
 .mg-note { margin: -4px 0 0; font-size: 0.8rem; color: var(--muted); }
 .mg-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .mg-mini { background: var(--surface-2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
@@ -593,6 +594,7 @@ button.km .kp { width: 100%; }
 .tag { display: inline-block; vertical-align: 2px; margin-left: 6px; border-radius: 4px; padding: 1px 6px; font-size: 0.68rem; font-weight: 700;
   letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; background: var(--flag); color: #1C2420; }
 .tag.tour { background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.tag.social { background: var(--green-soft); color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
 .tag.final { background: var(--green); color: var(--on-green); }
 .tag.ko { background: var(--flag-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--flag); }
 .empty { color: var(--muted); font-style: italic; margin: 0 2px 20px; }
@@ -806,9 +808,14 @@ nav.tabs svg { width: 28px; height: 28px; }
     nassau: "Nassau", skins: "Skins", vegas: "Vegas"
   };
   const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
+  // The social game form's formats, in groups (the club page's FORMAT_GROUPS, individual scoring first), and the shared-ball
+  // ones, which have no handicap allowance (their team handicaps are on the scoring app's Game screen)
+  const FORMAT_GROUPS = [["Individual scoring", IND_FORMATS], ["Team games, own ball", ["two_stc", "better_ball", "best_balls", "yellow", "shamble", "singles"]],
+    ["Team games, shared ball", ["foursomes", "greensomes", "chapman", "scramble", "texas"]], ["Side games", ["nassau", "skins", "vegas"]]];
+  const SHARED_BALL = FORMAT_GROUPS[2][1];
   const formatName = (g) => (FORMAT_NAME[g.format] || g.format) + (g.matchPlay && IND_FORMATS.includes(g.format) ? " + singles match play" : "");
   const gameTitle = (g) => g.name || formatName(g);
-  const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") +
+  const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : g.social ? '<span class="tag social">Social</span>' : "") +
     (g.final ? '<span class="tag final">Final game</span>' : "") + (g.knockoutId ? '<span class="tag ko">Knockout</span>' : "");
   const centsText = (c) => (c % 100 ? (c / 100).toFixed(2) : String(c / 100));
   const money = (c) => "NZ$" + centsText(c);
@@ -898,7 +905,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const back = document.getElementById("back");
     back.hidden = !meNow; // signing in or joining: nowhere to go back to
     back.href = "#" + backTo;
-    back.textContent = backTo.startsWith("callouts") ? "‹ Call Outs" : backTo.startsWith("coboard") ? "‹ Leaderboard" : backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("mygolf") ? "‹ My Golf" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
+    back.textContent = backTo === "social" ? "‹ Social Games" : backTo.startsWith("manage=") ? "‹ Edit game" : backTo.startsWith("callouts") ? "‹ Call Outs" : backTo.startsWith("coboard") ? "‹ Leaderboard" : backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("mygolf") ? "‹ My Golf" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
       : backTo === "tours" ? "‹ All tours" : backTo.startsWith("tour") ? "‹ Tour" : "‹ Home";
     document.title = title ? `${title} · AGA Golf` : "AGA Golf";
   }
@@ -948,14 +955,16 @@ nav.tabs svg { width: 28px; height: 28px; }
   function homeData() {
     // This year's knockouts, each with its draw, to find your match
     const kos = api("/knockouts").then((r) => Promise.all(r.knockouts.map((k) => api("/knockouts/" + k.id).then((d) => ({ k, d }))))).catch(() => []); // the card still opens the knockouts
-    return Promise.all([api("/games"), api("/rounds"), kos, api("/tours").then((r) => r.tours, () => []), api("/callouts").then((r) => r.callouts, () => [])]);
+    return Promise.all([api("/games?social=1"), api("/rounds"), kos, api("/tours").then((r) => r.tours, () => []), api("/callouts").then((r) => r.callouts, () => [])]);
   }
   async function showHome(draw, arg, pre) {
     const [{ today, games }, r, kos, tours, cos] = await (pre || homeData());
     // Previous rounds: this year's, or last year's early in the year before any have been played
     let rounds = r.rounds;
     if (!rounds.length) rounds = (await api("/rounds?year=" + (+today.slice(0, 4) - 1))).rounds;
-    const upcoming = upcomingOf(games, today).filter((g) => g.status !== "cancelled").slice(0, HOME_EVENTS);
+    const upcoming = upcomingOf(games, today).filter((g) => g.status !== "cancelled" && !g.social).slice(0, HOME_EVENTS);
+    // Social games (December 2026, the owner asked): yours still to come
+    const social = upcomingOf(games, today).filter((g) => g.social && g.status !== "cancelled");
     // This year's knockout: its name and players, and your match when you have one (v NAME), else a Knockout tag
     let ko = { href: "#knockouts", sub: "None this year yet", pill: '<span class="pill tan">Knockout</span>' };
     if (kos.length) ko.sub = `${kos[0].k.name} · ${plural(kos[0].k.players, "player")}`;
@@ -991,6 +1000,7 @@ nav.tabs svg { width: 28px; height: 28px; }
         (!tourBox ? "" : `<a class="hbox tbox" href="${tour ? "#tour=" + tour.id : "#tour"}">${TOUR_ICON}<b>${esc(tour ? tour.name : "Golf Tour")}</b>` +
         (tour ? `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>`
           : "<small>No tour coming up yet</small>") + "</a>") + "</div>" +
+      `<a class="hbox paybtn" href="#social">${PEOPLE_ICON}<div class="l"><b>Social Games</b><small>${social.length ? `${plural(social.length, "game")} coming up` : "Set up a game with friends"}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       // My Golf (December 2026, the owner asked): your season's rounds, scoring and match play
       `<a class="hbox paybtn cobtn" href="#callouts">${lbIcon("coboard")}<div class="l"><b>Call Outs</b><small>${esc(coSub)}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       `<a class="hbox paybtn" href="#mygolf">${CHART_ICON}<div class="l"><b>My Golf</b><small>Your rounds, scoring and match play</small></div><span class="chev" aria-hidden="true">›</span></a>` +
@@ -1018,6 +1028,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     return `<svg class="lbico" style="--c:${t[2]}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t[3]}</svg>`;
   }
   const FLAG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></svg>';
+  const PEOPLE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.3c3 .2 5.5 2.6 5.5 5.7"/></svg>';
   const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/><path d="M10.5 18.5h3"/></svg>';
   // Home's cards (the owner's design, December 2026): the next event with your answer and a picture of a hole, the last
   // previous round with its winners, and the tournaments
@@ -1299,14 +1310,107 @@ nav.tabs svg { width: 28px; height: 28px; }
       : matchesOf(d.going).length ? groupsBoard(g, d.going, d.mine) : playersList(d.going, d.waiting);
     const flash = flashMsg ? `<p class="flash" role="status">${esc(flashMsg)}</p>` : "";
     flashMsg = "";
-    // Organisers and the admin can edit the game (its own screen)
-    const edit = isOrganiser() ? `<a class="btn ghost editgame" href="#manage=${g.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit game</a>` : "";
+    // Organisers and the admin can edit the game (its own screen), and a social game's member who set it up (canManage)
+    const edit = d.canManage ? `<a class="btn ghost editgame" href="#manage=${g.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit game</a>` : "";
     // Your payments for this event (Money in, migration 0032), under your booking
     const pay = appPay.games && d.myPayments && g.status !== "cancelled" ? payPanel(d, d.myPayments, "GAME", g.playDate, !!(d.mine && d.mine.answer === "yes")) : "";
     if (chOpen !== null && !(d.challenges || []).some((c) => c.id === chOpen && c.canEnter)) chOpen = null;
     // A round in play: every group's Match Play and Board, for everyone
     const live = d.scoring && !g.roundClosed && g.status !== "cancelled" ? liveCard({ ...g, scoring: d.scoring }, watchHref(g.id), "See every group’s scores") : "";
+    // A social game: who set it up and how it's played, instead of the booking, prices and payments
+    if (g.social) { if (draw(gameTitle(g), flash + live + edit + socialPanel(d) + players, when, kindTag(g))) wireChallenges(d); return; }
     if (draw(gameTitle(g), flash + live + edit + priceFacts(g, d.carts) + bookingPanel(d) + pay + players + challengePanel(d), when)) { wireBooking(d); wireMyMoney(); wireMyPay("/games/" + g.id, d); wireChallenges(d); }
+  }
+
+  /* ---------- Social games (December 2026, the owner asked): a game any member sets up for some friends, apart from the
+     club's events. It gives no points and counts for no competition; only its players see it. The member who set it up
+     adds the players and makes the groups on Edit game, as an organiser does for an event. ---------- */
+  const SOCIAL_NOTE = "It doesn’t count for the club champs or any competition, and gives no points.";
+  function socialPanel(d) {
+    const g = d.game, by = d.socialBy;
+    const facts = [formatName(g) + (g.allowance !== null && g.allowance !== undefined && g.allowance !== 100 && !SHARED_BALL.includes(g.format) ? `, ${g.allowance}% handicap` : ""),
+      firstTee(g) ? firstTee(g)[0].toUpperCase() + firstTee(g).slice(1) : "", g.tee && d.course ? (d.course.tees.find((t) => t.id === g.tee) || { name: "" }).name : ""].filter(Boolean);
+    const playing = d.going.some((p) => p.me);
+    return `<section class="panel"><h2>Social game</h2><p style="margin:0 0 6px">${facts.map(esc).join(" · ")}</p>
+      <p class="hint" style="margin:0">${by ? (by.me ? "You set it up. " : `Set up by ${esc(by.name)}. `) : ""}${SOCIAL_NOTE}</p>` +
+      (playing && g.status !== "cancelled" && !g.roundClosed ? '<a class="btn" href="#play" style="margin-top:12px">Play</a>' : "") + "</section>";
+  }
+  // A social game in the list: its day, name, format, tee time and course, who's playing, and whether it's being scored
+  function socialCard(g) {
+    const d = dateOf(g.playDate);
+    const line2 = [g.name ? formatName(g) : "", fmtTime(g.teeTime), g.course].filter(Boolean).join(" · ");
+    const pill = g.scoring && !g.roundClosed ? '<span class="pill live"><span class="livedot" aria-hidden="true"></span>Scoring</span>'
+      : g.roundClosed ? '<span class="pill">Played</span>' : g.mine && g.mine.answer === "yes" ? '<span class="pill yes">You’re playing</span>' : '<span class="pill">You set it up</span>';
+    return `<a class="gcard" href="#${g.roundClosed ? "round" : "event"}=${g.id}">
+      <div class="gdate"><small>${d.toLocaleDateString("en-NZ", { weekday: "short" })}</small><span>${d.getDate()}</span><small>${d.toLocaleDateString("en-NZ", { month: "short" })}</small></div>
+      <div class="gmain"><b>${esc(gameTitle(g))}</b><small>${esc(line2)}</small><small>${esc(plural(g.yesCount + g.guestCount, "player"))}</small>
+      <div class="gme">${pill}</div></div></a>`;
+  }
+  async function showSocial(draw) {
+    const { today, games } = await api("/games?social=1");
+    const mine = games.filter((g) => g.social && g.status !== "cancelled");
+    // Still to come (and ones played in the last three days whose scoring isn't closed yet), then the ones played
+    const up = mine.filter((g) => !g.roundClosed && g.playDate >= addDays(today, -3));
+    const done = mine.filter((g) => g.roundClosed).reverse();
+    draw("Social Games", `<section class="panel"><p style="margin:0 0 12px">A game with friends, apart from the club’s events: you choose the course, the tee, the format and the players, and make the groups. ${SOCIAL_NOTE}</p>
+        <a class="btn" href="#socialform">Set up a social game</a></section>` +
+      `<div class="sec-h"><h2>Coming up</h2></div>` + (up.length ? `<div class="glist">${up.map(socialCard).join("")}</div>` : '<p class="empty">No social games coming up.</p>') +
+      (done.length ? `<div class="sec-h"><h2>Played</h2></div><div class="glist">${done.map(socialCard).join("")}</div><p class="hint">Your rounds in social games are in My Golf too.</p>` : ""));
+  }
+  // Setting up a social game, or changing one (#socialform=ID): its name, day, tee time, course, tee and format. Saving a
+  // new one opens Edit game, to add the players and make the groups.
+  async function showSocialForm(draw, id) {
+    const [d, { courses }] = await Promise.all([id ? api("/games/" + encodeURIComponent(id)) : null, api("/courses")]);
+    if (d && !d.canManage) { draw("Social game", '<section class="panel"><p style="margin:0">Only the member who set up this game can change it.</p></section>'); return; }
+    if (!courses.length) { draw("Social game", '<section class="panel"><p style="margin:0">There are no courses in the app yet. The admin adds them on the club website.</p></section>'); return; }
+    const g = d ? d.game : { name: "", playDate: todayIso(), teeTime: "", courseId: (courses.find((c) => c.name === "Wainui") || courses[0]).id, tee: "", format: "stableford", matchPlay: false, allowance: null };
+    const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur ?? "") ? " selected" : ""}>${esc(l)}</option>`).join("");
+    const times = [["", "No tee time"]];
+    for (let t = 360; t <= 1020; t += 5) { const v = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; times.push([v, fmtTime(v)]); }
+    if (g.teeTime && !times.some(([v]) => v === g.teeTime)) times.push([g.teeTime, fmtTime(g.teeTime)]);
+    const formats = FORMAT_GROUPS.map(([label, list]) => `<optgroup label="${esc(label)}">${opts(list.map((f) => [f, FORMAT_NAME[f]]), g.format)}</optgroup>`).join("");
+    const allows = [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50];
+    if (g.allowance !== null && g.allowance !== undefined && !allows.includes(g.allowance)) allows.push(g.allowance);
+    const html = `<form class="panel aform" id="sform" novalidate>
+        <label class="af">Name<input name="name" value="${esc(g.name)}" maxlength="80" autocomplete="off" placeholder="For example Saturday hit"><small>Optional: without one it’s called by its format</small></label>
+        <div class="two"><label class="af">Day<input name="playDate" type="date" value="${esc(g.playDate)}"></label>
+          <label class="af">Tee time<select name="teeTime">${opts(times, g.teeTime)}</select></label></div>
+        <label class="af">Course<select name="courseId">${opts(courses.map((c) => [c.id, c.name]), g.courseId)}</select></label>
+        <label class="af">Tee<select name="tee"></select><small>Each player can still play off another tee: change it on the scoring app’s Players screen</small></label>
+        <label class="af">Format<select name="format">${formats}</select></label>
+        <label class="cartq" data-sp style="margin-top:0"><input type="checkbox" name="matchPlay"${g.matchPlay ? " checked" : ""}><span>Also play singles match play<br><small>In each group, Blue’s first player against Red’s first</small></span></label>
+        <label class="af" data-al>Handicap allowance<select name="allowance">${opts(allows.sort((a, b) => b - a).map((n) => [n, n === 100 ? "100% (full handicap)" : n + "%"]), g.allowance ?? 100)}</select></label>
+        <p class="hint" style="margin:0">${SOCIAL_NOTE}</p>
+        <p class="err" id="sfErr" hidden></p>
+        <button type="submit" class="btn ssave">${id ? "Save changes" : "Set it up and add the players"}</button>
+      </form>`;
+    if (!draw(id ? "Edit social game" : "New social game", html, id ? gameTitle(g) : "")) return;
+    const form = document.getElementById("sform"), el = form.elements;
+    // The chosen course's tees (its usual tee first), and singles and the allowance only where the format has them
+    const tees = () => {
+      const c = courses.find((x) => String(x.id) === el.courseId.value) || { tees: [], usualTee: "" }, keep = el.tee.value || g.tee;
+      const usual = c.tees.find((t) => t.id === c.usualTee);
+      el.tee.innerHTML = opts([["", usual ? `${usual.name} (the course’s usual tee)` : "The course’s usual tee"], ...c.tees.filter((t) => t.id !== c.usualTee).map((t) => [t.id, t.name])],
+        c.tees.some((t) => t.id === keep) && keep !== c.usualTee ? keep : "");
+    };
+    const shown = () => {
+      form.querySelector("[data-sp]").hidden = !IND_FORMATS.includes(el.format.value);
+      form.querySelector("[data-al]").hidden = SHARED_BALL.includes(el.format.value);
+    };
+    tees(); shown();
+    form.onchange = (e) => { if (e.target.name === "courseId") tees(); if (e.target.name === "format") shown(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector(".ssave"), err = document.getElementById("sfErr");
+      const body = { name: el.name.value.trim(), playDate: el.playDate.value, teeTime: el.teeTime.value, courseId: +el.courseId.value, tee: el.tee.value,
+        format: el.format.value, matchPlay: IND_FORMATS.includes(el.format.value) && el.matchPlay.checked, allowance: SHARED_BALL.includes(el.format.value) ? "" : +el.allowance.value };
+      if (!body.playDate) { err.textContent = "Choose the day you’re playing."; err.hidden = false; return; }
+      btn.disabled = true; err.hidden = true;
+      try {
+        if (id) { await api("/games/" + id, "PATCH", body); toast("Saved."); location.hash = "manage=" + id; }
+        else { const r = await api("/games", "POST", { ...body, social: true }); toast("Your social game is set up. Now add the players."); location.hash = "manage=" + r.game.id; }
+      } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; }
+    };
   }
 
   /* ---------- Previous Rounds (Previous rounds' View all): every event whose round is closed, a year at a time ---------- */
@@ -1390,20 +1494,20 @@ nav.tabs svg { width: 28px; height: 28px; }
       const xl = `<text x="34" y="168">${when(withPts[0])}</text>` + (withPts.length > 4 ? `<text x="${X(mid)}" y="168" text-anchor="middle">${when(withPts[mid])}</text>` : "") + `<text x="318" y="168" text-anchor="end">${when(withPts[withPts.length - 1])}</text>`;
       const avg = d.stats.avgPoints, best = withPts.reduce((b, r, i) => (r.points > withPts[b].points ? i : b), 0);
       const by = Y(withPts[best].points) - 12, bx = Math.min(Math.max(X(best), 40), 300);
-      chart = `<div class="mg-key" aria-hidden="true"><span>${mgKeyMark("circle", "var(--green)")}Club event</span>` + (withPts.some((r) => r.tour) ? `<span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="4.5" fill="var(--surface)" stroke="var(--green)" stroke-width="2"/></svg>Golf tour</span>` : "") +
+      chart = `<div class="mg-key" aria-hidden="true"><span>${mgKeyMark("circle", "var(--green)")}Club event</span>` + (withPts.some((r) => r.tour || r.social) ? `<span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="4.5" fill="var(--surface)" stroke="var(--green)" stroke-width="2"/></svg>${withPts.some((r) => r.tour) ? (withPts.some((r) => r.social) ? "Golf tour or social" : "Golf tour") : "Social game"}</span>` : "") +
         `<span><svg viewBox="0 0 18 14" style="width:18px"><line x1="1" x2="17" y1="7" y2="7" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 2"/></svg>Average</span></div>
         <svg class="mg-chart" viewBox="0 0 326 176" role="img" aria-label="Line chart of your Stableford points in each round, from ${Math.min(...vals)} to ${Math.max(...vals)}. The table below lists every round.">${grid}${xl}
         <line x1="34" x2="318" y1="${Y(avg)}" y2="${Y(avg)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"/>
         <polyline points="${withPts.map((r, i) => X(i) + "," + Y(r.points)).join(" ")}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        <g fill="var(--green)" stroke="var(--surface)" stroke-width="2">${withPts.map((r, i) => (r.tour ? "" : `<circle cx="${X(i)}" cy="${Y(r.points)}" r="4.5"/>`)).join("")}</g>
-        <g fill="var(--surface)" stroke="var(--green)" stroke-width="2">${withPts.map((r, i) => (r.tour ? `<circle cx="${X(i)}" cy="${Y(r.points)}" r="4"/>` : "")).join("")}</g>
+        <g fill="var(--green)" stroke="var(--surface)" stroke-width="2">${withPts.map((r, i) => (r.tour || r.social ? "" : `<circle cx="${X(i)}" cy="${Y(r.points)}" r="4.5"/>`)).join("")}</g>
+        <g fill="var(--surface)" stroke="var(--green)" stroke-width="2">${withPts.map((r, i) => (r.tour || r.social ? `<circle cx="${X(i)}" cy="${Y(r.points)}" r="4"/>` : "")).join("")}</g>
         <text class="best" x="${bx}" y="${by < 12 ? Y(withPts[best].points) + 20 : by}" text-anchor="middle">${withPts[best].points} · best</text></svg>`;
     }
-    const rows = list.map((r) => { const win = r.place === 1;
+    const rows = list.map((r) => { const win = r.place === 1 && !r.social;
       return `<tr${win ? ' class="win"' : ""}><td>${esc(dateOf(r.playDate).toLocaleDateString("en-NZ", all ? { day: "numeric", month: "short", year: "2-digit" } : { day: "numeric", month: "short" }))}</td>` +
-        `<td><a href="#round=${r.id}">${esc(r.name || r.course)}</a>${r.major ? '<span class="tag major">MAJOR</span>' : ""}${r.tour ? '<span class="tag tour">TOUR</span>' : ""}${win ? " " + TROPHY : ""}${r.name ? `<br><small>${esc(r.course)}</small>` : ""}</td>` +
+        `<td><a href="#round=${r.id}">${esc(r.name || r.course)}</a>${r.major ? '<span class="tag major">MAJOR</span>' : ""}${r.tour ? '<span class="tag tour">TOUR</span>' : ""}${r.social ? '<span class="tag social">SOCIAL</span>' : ""}${win ? " " + TROPHY : ""}${r.name ? `<br><small>${esc(r.course)}</small>` : ""}</td>` +
         `<td class="n">${r.points ?? "–"}</td><td class="n">${r.gross ?? "–"}</td><td class="n">${r.place ? nth(r.place) : "–"}</td></tr>`; }).join("");
-    return `<section class="panel"><h2>Your scores, game by game</h2><p class="sub">Stableford points in each round${list.some((r) => r.tour) ? ", golf tour events included" : ""}</p>${chart}
+    return `<section class="panel"><h2>Your scores, game by game</h2><p class="sub">Stableford points in each round${list.some((r) => r.tour) ? ", golf tour events included" : ""}${list.some((r) => r.social) ? ", social games included" : ""}</p>${chart}
       ${list.length ? `<table class="mg-t" aria-label="Every round"><thead><tr><th scope="col" style="width:17%">Date</th><th scope="col" style="width:47%">Event</th><th scope="col" class="n" style="width:12%">Pts</th><th scope="col" class="n" style="width:12%">Str</th><th scope="col" class="n" style="width:12%">Pos</th></tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="empty" style="margin:0">No rounds yet.</p>'}</section>`;
   }
@@ -1457,7 +1561,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       `<a href="#mygolf=all"${all ? ' aria-current="page"' : ""}>All years</a></nav>`;
     const best = st.bestPoints[0];
     const kpis = `<section class="mg-kpis" aria-label="Your season in numbers">
-      <div class="mg-kpi"><span>Rounds</span><b>${st.rounds}</b><span>${st.tourRounds ? `incl. ${plural(st.tourRounds, "tour round")}` : st.wins ? `${plural(st.wins, "win")}` : "played"}</span></div>
+      <div class="mg-kpi"><span>Rounds</span><b>${st.rounds}</b><span>${st.tourRounds || st.socialRounds ? "incl. " + [st.tourRounds ? plural(st.tourRounds, "tour round") : "", st.socialRounds ? `${st.socialRounds} social` : ""].filter(Boolean).join(", ") : st.wins ? `${plural(st.wins, "win")}` : "played"}</span></div>
       <div class="mg-kpi"><span>Highest</span><b>${best ? best.points : "–"}${best ? "<small> pts</small>" : ""}</b><span>${best ? esc(best.course + ", " + dateOf(best.playDate).toLocaleDateString("en-NZ", { day: "numeric", month: "short" })) : "No points yet"}</span></div>
       <div class="mg-kpi"><span>Average</span><b>${st.avgPoints ?? "–"}</b><span>points a round</span></div></section>`;
     draw("My Golf", `<div class="mg">${nav}${kpis}${mgParPanel(st.byPar)}${mgRoundsPanel(d)}${mgMatchPanel(d.matchPlay)}${mgCalloutPanel(d.callOuts)}</div>`, all ? "Every season" : `Your ${d.year} season`);
@@ -1583,7 +1687,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       }).join("") + "</tbody></table>";
   }
   function roundBody(d, c) {
-    const res = d.results, champs = !d.game.tour;
+    const res = d.results, champs = !d.game.tour && !d.game.social;
     const divs = (d.game.divisions || []).map((x) => x.name).filter((n) => res.some((r) => r.division === n));
     const panel = (title, list, head) => {
       const w = list.filter((r) => r.place === 1);
@@ -1630,7 +1734,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (cardsFor !== id) { cardPick = null; mpOpen = null; cardsFor = id; }
     const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) +
       (g.teeTime ? ", " + fmtTime(g.teeTime) : "") + " at " + g.course;
-    if (!draw(gameTitle(g), roundBody(d, c), when, kindTag(g))) return;
+    if (!draw(gameTitle(g), (g.social ? `<section class="panel"><p class="hint" style="margin:0">A social game. ${SOCIAL_NOTE}</p></section>` : "") + roundBody(d, c), when, kindTag(g))) return;
     // A tap on a player or a match opens its card under it; tapping it again closes it
     view.onclick = (e) => {
       const p = e.target.closest("[data-card]"), m = e.target.closest("[data-mp]");
@@ -1793,7 +1897,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       players.filter((p) => p.team === "blue").concat(players.filter((p) => p.team === "red")).map(line).join("") + "</ul></div></section>";
   }
   async function showPlay(draw) {
-    const { today, games } = await api("/games");
+    const { today, games } = await api("/games?social=1");
     // Your events: said Yes, not cancelled, the round not closed for everyone, from three days ago on (as the scoring
     // app lists them). The one this phone is scoring comes first, then the next one, then a recent one still open.
     const mine = games.filter((g) => g.mine && g.mine.answer === "yes" && g.status !== "cancelled" && !g.roundClosed && g.playDate >= addDays(today, -3));
@@ -1801,14 +1905,14 @@ nav.tabs svg { width: 28px; height: 28px; }
     const g = mine.find((x) => x.id === onPhone) || mine.find((x) => x.playDate >= today) || mine.slice().reverse().find((x) => !x.mine.roundClosed);
     if (!g) {
       draw("Play", `<section class="panel"><p>You’re not playing in an event coming up. Say you’re playing in one, and it shows here with your group.</p>
-        <a class="btn" href="#events">See what’s coming up</a></section>`);
+        <a class="btn" href="#events">See what’s coming up</a></section><section class="panel"><p>Or set up a game with some friends.</p><a class="btn ghost" href="#social">Social games</a></section>`);
       return;
     }
     const d = await api("/games/" + g.id), ev = d.game;
     const when = dateOf(ev.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + (firstTee(ev) ? ", " + firstTee(ev) : "");
     const placed = d.mine && d.mine.matchNo && d.going.some((p) => p.me && p.team && p.matchNo === d.mine.matchNo);
     const group = placed ? myGroupCard(ev, d.going, d.mine.matchNo)
-      : '<section class="panel"><p style="margin:0">Your group shows here once an organiser has made the groups.</p></section>';
+      : `<section class="panel"><p style="margin:0">Your group shows here once ${ev.social ? (d.socialBy && d.socialBy.me ? "you’ve made the groups on Edit game" : "the groups are made") : "an organiser has made the groups"}.</p></section>`;
     // The round can start from the day before, at the tee time (startsFrom, from the server)
     const canStart = !ev.startsFrom || Date.now() >= Date.parse(ev.startsFrom);
     const href = `scoring.html?game=${ev.id}&app=1#scores`;
@@ -2634,6 +2738,7 @@ nav.tabs svg { width: 28px; height: 28px; }
   // The event: its bookings, editing it (the club page's form), cancelling it, and closing the scoring for everyone
   function manageActions(d) {
     const g = d.game;
+    if (g.social) return socialActions(d);
     if (g.roundClosed) return `<section class="panel" id="acts"><h2>Scoring closed</h2><p>The scoring is closed for everyone, so nothing in this event can change.
       To change anything, make the round active again.</p><div class="acts"><button type="button" class="btn ghost" data-act="reopenround">Make the round active again</button></div>
       <div id="confirm"></div></section>`;
@@ -2646,6 +2751,17 @@ nav.tabs svg { width: 28px; height: 28px; }
       (live ? btn("cancel", "Cancel the event", "danger") + btn("closeround", "Close the scoring for everyone", "", !onDay) : "") + "</div>" +
       (live && !onDay ? '<p class="hint">You can close the scoring from the day of the event.</p>' : "") + '<div id="confirm"></div></section>';
   }
+  // A social game: changing it (its own form), deleting it, and closing the scoring for everyone
+  function socialActions(d) {
+    const g = d.game, onDay = d.today >= g.playDate;
+    if (g.roundClosed) return `<section class="panel" id="acts"><h2>Scoring closed</h2><p>The scoring is closed for everyone. To change anything, make the round active again.</p>
+      <div class="acts"><button type="button" class="btn ghost" data-act="reopenround">Make the round active again</button></div><div id="confirm"></div></section>`;
+    return `<section class="panel" id="acts"><h2 class="acts-h">The game <span class="tag social">Social</span></h2><p class="hint" style="margin:0 0 10px">${SOCIAL_NOTE}</p><div class="acts">` +
+      `<a class="btn ghost" href="#socialform=${g.id}">Change the game</a>` +
+      `<button type="button" class="btn ghost" data-act="closeround"${onDay ? "" : " disabled"}>Close the scoring for everyone</button>` +
+      `<button type="button" class="btn danger" data-act="deletegame">Delete the game</button></div>` +
+      (onDay ? "" : '<p class="hint">You can close the scoring from the day of the game.</p>') + '<div id="confirm"></div></section>';
+  }
   // Add a player: a member (someone waiting first, then everyone else not playing) or a guest
   function addPanel(d) {
     const g = d.game;
@@ -2657,7 +2773,10 @@ nav.tabs svg { width: 28px; height: 28px; }
       others.map((r) => `<option value="${r.memberId}">${esc(label(r))}</option>`).join("") + `</select><button type="button" class="btn" data-act="addmember">Add</button></div>
       <p class="fld">Or a guest</p><div class="addrow"><input id="guestName" placeholder="Name" autocomplete="off" aria-label="Guest’s name">
       <input id="guestIdx" class="idx" placeholder="Index" inputmode="decimal" autocomplete="off" aria-label="Guest’s Handicap Index"><button type="button" class="btn" data-act="addguest">Add</button></div>` +
-      (d.spots && d.spots.max && d.spots.left === 0 ? '<p class="hint">The event is full: a member you add goes on the waiting list, and a guest takes the place of the member who said Yes last (they go first on the waiting list).</p>' : "") + "</section>";
+      (d.spots && d.spots.max && d.spots.left === 0 ? '<p class="hint">The event is full: a member you add goes on the waiting list, and a guest takes the place of the member who said Yes last (they go first on the waiting list).</p>' : "") +
+      // A social game: taking a player out (an event's players say No themselves, or an organiser changes it on the club page)
+      (g.social && playersOf(d).length ? `<p class="fld">Take a player out</p><div class="addrow"><select id="outKey" aria-label="Player to take out"><option value="">Choose a player…</option>` +
+        playersOf(d).filter((p) => !p.closed).map((p) => `<option value="${p.key}">${esc(p.name)}${p.guest ? " (guest)" : ""}</option>`).join("") + `</select><button type="button" class="btn ghost" data-act="takeout">Take out</button></div>` : "") + "</section>";
   }
   let pickKey = null; // the player tapped first, to go where the next tap says
   // The groups to change: a card a group (Blue's players then Red's), then Not in a group and a new group to drop onto
@@ -2698,8 +2817,8 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
 
   async function showManage(draw, id) {
-    if (!isOrganiser()) { draw("Edit game", '<section class="panel"><p style="margin:0">Only organisers and the admin can edit a game.</p></section>'); return; }
     const d = await api("/games/" + encodeURIComponent(id)), g = d.game;
+    if (!d.canManage) { draw("Edit game", `<section class="panel"><p style="margin:0">${g.social ? "Only the member who set up this game can change it." : "Only organisers and the admin can edit a game."}</p></section>`); return; }
     const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + " · " + g.course;
     const live = d.scoring && !g.roundClosed && g.status !== "cancelled" ? liveCard({ ...g, scoring: d.scoring }, watchHref(g.id), "See every group’s scores") : "";
     if (!draw("Edit game", live + manageActions(d) + addPanel(d) + groupsEditor(d), gameTitle(g) + " · " + when)) return;
@@ -2762,7 +2881,22 @@ nav.tabs svg { width: 28px; height: 28px; }
           () => api("/games/" + g.id, "PATCH", { status: "cancelled" }), "Event cancelled.");
         if (a === "closeround") return confirmIn((open ? `${plural(open, "player")} ${open === 1 ? "hasn’t" : "haven’t"} closed their round yet: their scores are sent as they are. ` : "") +
           "Close the scoring for everyone? Every round closes and every card goes to the club, ready for the results.", "Close the scoring",
-          () => api(`/games/${g.id}/close-round`, "POST"), "Scoring closed for everyone. The event is now under Previous rounds.");
+          () => api(`/games/${g.id}/close-round`, "POST"), g.social ? "Scoring closed for everyone. The rounds are in each player’s My Golf." : "Scoring closed for everyone. The event is now under Previous rounds.");
+        if (a === "deletegame") {
+          const box = document.getElementById("confirm");
+          box.innerHTML = `<div class="confirm"><p>Delete this social game? Its players, groups and any scores go too. This can’t be undone.</p><div class="seg"><button type="button" class="btn danger" data-yes="1">Delete it</button><button type="button" class="btn ghost" data-no="1">Keep it</button></div></div>`;
+          box.querySelector("[data-yes]").onclick = async () => {
+            try { await api("/games/" + g.id, "DELETE"); toast("Social game deleted."); location.hash = "social"; }
+            catch (x) { toast(x.message, true); }
+          };
+          box.querySelector("[data-no]").onclick = () => { box.innerHTML = ""; };
+          return;
+        }
+        if (a === "takeout") {
+          const k = document.getElementById("outKey").value, p = ps.find((x) => x.key === k);
+          if (!p) return toast("Choose a player to take out first.", true);
+          return run(() => (k[0] === "m" ? api(`/games/${g.id}/bookings/${k.slice(1)}`, "PUT", { answer: "" }) : api(`/games/${g.id}/guests/${k.slice(1)}`, "DELETE")), `${p.name} is taken out of the game.`);
+        }
         if (a === "reopenround") return confirmIn("Make the round active again? The results stay, but they can’t be changed until the scoring is closed again. Players’ own rounds stay closed.",
           "Make it active", () => api(`/games/${g.id}/reopen-round`, "POST"), "The round is active again.");
         if (a === "draw") {
@@ -2776,7 +2910,7 @@ nav.tabs svg { width: 28px; height: 28px; }
           // When the event is full they go on the waiting list (the server's rule)
           return run(() => api(`/games/${g.id}/bookings/${r.memberId}`, "PUT", { answer: "yes" }), (x) => (x && x.answer === "wait"
             ? `The event is full, so ${r.name} is on the waiting list (number ${x.waitingPlace}). To take more players, raise the number of players on the event.`
-            : `${r.name} is now playing. Let them know.`));
+            : g.social ? `${r.name} is now playing. They’ll see the game in the app.` : `${r.name} is now playing. Let them know.`));
         }
         if (a === "addguest") {
           const name = document.getElementById("guestName").value.trim(), idx = document.getElementById("guestIdx").value.trim();
@@ -3268,9 +3402,9 @@ nav.tabs svg { width: 28px; height: 28px; }
   const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
     leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"),
     chboard: (draw, y) => showLeaderboard(draw, y, "chboard"), mpboard: (draw, y) => showLeaderboard(draw, y, "mpboard"), pinkboard: (draw, y) => showLeaderboard(draw, y, "pinkboard"), coboard: (draw, y) => showLeaderboard(draw, y, "coboard"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
-    tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments, install: showInstall, mygolf: showMyGolf, me: showDetails, callouts: showCallouts, callout: showCallout, calloutnew: showCalloutNew };
+    social: showSocial, socialform: showSocialForm, tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, payments: showPayments, install: showInstall, mygolf: showMyGolf, me: showDetails, callouts: showCallouts, callout: showCallout, calloutnew: showCalloutNew };
   const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", chboard: "Leaderboard", mpboard: "Leaderboard", pinkboard: "Leaderboard", coboard: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
-    tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments", install: "Add to Home Screen", mygolf: "My Golf", me: "My details", callouts: "Call Outs", callout: "Call Out", calloutnew: "Call someone out" };
+    social: "Social Games", socialform: "Social game", tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", payments: "Payments", install: "Add to Home Screen", mygolf: "My Golf", me: "My details", callouts: "Call Outs", callout: "Call Out", calloutnew: "Call someone out" };
   // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
   // The tab bar is Home, Play and Leaderboard (the owner's choice, December 2026: no Tour tab); the tour's screens,
   // reached from Home's Golf Tour button and Coming Up, are under Home
@@ -3287,8 +3421,9 @@ nav.tabs svg { width: 28px; height: 28px; }
     const [key, arg] = location.hash.slice(1).split("="), show = SCREENS[key] || showHome;
     // An event goes back to Coming Up when it was opened from there (also after its Edit game), Edit game to its event,
     // a previous round to the year of Previous Rounds it was opened from; everything else goes back Home
-    const from = key === "event" ? (here === "events" ? "events" : here.startsWith("manage=") ? eventBack : null)
-      : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") || here.startsWith("mygolf") ? here : null)
+    const from = key === "event" ? (here === "events" || here === "social" ? here : here.startsWith("manage=") ? eventBack : null)
+      : key === "socialform" ? (arg ? "manage=" + arg : "social")
+      : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") || here.startsWith("mygolf") || here === "social" ? here : null)
       : key === "tourform" ? (arg ? "tour=" + arg : here === "tours" ? "tours" : "tour") : key === "tourplayers" || key === "tourpay" ? "tour=" + arg
       : key === "tour" ? (here === "tours" ? "tours" : arg && here === "events" ? "events" : null)
       : key === "callout" ? (here.startsWith("callouts") || here.startsWith("mygolf") || here.startsWith("coboard") ? here : here === "calloutnew" ? "callouts" : null) : key === "calloutnew" ? "callouts" : "home";

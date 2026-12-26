@@ -1520,7 +1520,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     }
     // In a club game the format, the handicap allowance and singles match play are the event's: an organiser changes them
     // on the event's form, so every phone and the club work them out the same way
-    var fromEvent = !!state.club, editEvent = fromEvent ? '<a href="./#editgame=' + (+state.club.id) + '">Edit the event</a>' : "";
+    // A social game (migration 0054) is changed on the phone app's own form, an event on the club page's
+    var fromEvent = !!state.club, editEvent = !fromEvent ? "" : state.club.social ? '<a href="app.html#socialform=' + (+state.club.id) + '">Change the game</a>'
+      : '<a href="./#editgame=' + (+state.club.id) + '">Edit the event</a>';
     var html = (fromEvent ? "<h2>" + esc(g.name) + "</h2>" : '<h2>Game</h2><select id="gameSel" aria-label="Game for this round">' +
       GROUPS.map(function (gr) {
         return '<optgroup label="' + gr[1] + '">' + GAMES.filter(function (x) { return x.grp === gr[0]; }).map(function (x) {
@@ -4328,7 +4330,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // The club game on this phone: its name, date, tee time and course (for the groups), and who uses the phone (you)
   function clubInfo(d, label) {
     var g = d.game;
-    return { id: g.id, what: label, name: g.name || "", date: g.playDate || "", teeTime: g.teeTime || "", course: g.course || "", you: d.you || null,
+    return { id: g.id, what: label, name: g.name || "", date: g.playDate || "", teeTime: g.teeTime || "", course: g.course || "", you: d.you || null, social: !!g.social,
       koResults: !!d.knockoutResults, roundClosed: !!g.roundClosed, challenges: d.challenges || [],
       ties: d.tieBreak || null, // how players level on points are split
       groups: g.groups || [] }; // each group's tee time and starting hole

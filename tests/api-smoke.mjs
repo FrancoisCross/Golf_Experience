@@ -2891,6 +2891,83 @@ await step("Call Outs: a member calls another out at an event; only they answer;
   expect(await admin.patch("/members/" + memId, { handicapIndex: was[memId] || "" }), 200);
 });
 
+await step("Social games: any member sets one up and runs it; only its players see it; it counts for nothing and isn't a club event", async () => {
+  const wainui = expect(await org.get("/courses"), 200).courses.find((c) => c.name === "Wainui");
+  const year = nzDate(0).slice(0, 4);
+  // Sam, another member, signed in on their own phone
+  const sam = new Person();
+  const added = expect(await admin.post("/members", { name: "Sam Social", email: "sam@example.com", handicapIndex: "20.0" }), 200), samId = added.member.id;
+  expect(await sam.post("/invite/" + tokenOf(added.link, "invite"), { username: "samsocial", password: "sampass12" }), 200);
+  // Mike sets one up: points, prices, a Major and the like are left out, and he's its first player
+  const g = expect(await mem.post("/games", { social: true, name: "Saturday hit", playDate: nzDate(0), format: "stableford", courseId: wainui.id, tee: "59",
+    major: true, priceGame: "30", maxPlayers: "4", final: true }), 200).game;
+  assert.deepEqual([g.social, g.major, g.final, g.priceGameCents, g.maxPlayers, g.bookingsOpenOn], [true, false, false, 0, null, null]);
+  expect(await mem.post("/games", { name: "Not social", playDate: nzDate(3), format: "stableford" }), FORBIDDEN);
+  // It isn't in the club's lists, only in the phone app's (?social=1) for its players and the member who set it up
+  const listed = async (who, q) => expect(await who.get("/games" + q), 200).games.some((x) => x.id === g.id);
+  assert.deepEqual([await listed(org, ""), await listed(mem, ""), await listed(mem, "?social=1"), await listed(sam, "?social=1"), await listed(org, "?social=1")], [false, false, true, false, false]);
+  expect(await sam.get("/games/" + g.id), NOT_FOUND);
+  expect(await sam.get(`/games/${g.id}/lineup?watch=1`), NOT_FOUND);
+  expect(await sam.get(`/games/${g.id}/scores`), NOT_FOUND);
+  let d = expect(await mem.get("/games/" + g.id), 200);
+  assert.deepEqual([d.canManage, d.socialBy.name, d.socialBy.me, d.going.map((p) => p.name)], [true, "Mike", true, ["Mike"]]);
+  // Mike adds Sam and a guest; Sam sees it now, but can't change it or answer for himself
+  expect(await mem.put(`/games/${g.id}/bookings/${samId}`, { answer: "yes" }), 200);
+  const gus = expect(await mem.post(`/games/${g.id}/guests`, { name: "Gus Guest", handicapIndex: "12.0" }), 200).guest.id;
+  assert.equal(await listed(sam, "?social=1"), true);
+  d = expect(await sam.get("/games/" + g.id), 200);
+  assert.deepEqual([d.canManage, d.socialBy.me, d.going.length, d.bookings], [false, false, 3, undefined]);
+  expect(await sam.put(`/games/${g.id}/bookings/${memId}`, { answer: "" }), FORBIDDEN);
+  expect(await sam.patch("/games/" + g.id, { name: "Mine now" }), FORBIDDEN);
+  expect(await sam.put(`/games/${g.id}/booking`, { answer: "no" }), 400);
+  // Mike can't change a club event
+  const club = expect(await org.post("/games", { playDate: nzDate(3), format: "stableford" }), 200).game;
+  expect(await mem.patch("/games/" + club.id, { name: "Mine" }), FORBIDDEN);
+  expect(await mem.post(`/games/${club.id}/draw`, { perSide: 2 }), FORBIDDEN);
+  expect(await org.del("/games/" + club.id), 200);
+  // Mike draws the groups and runs the scoring like an organiser; in the scoring app he can change everything, Sam scores
+  expect(await mem.post(`/games/${g.id}/draw`, { perSide: 2 }), 200);
+  assert.equal(expect(await mem.get(`/games/${g.id}/lineup`), 200).you.role, "organiser");
+  assert.equal(expect(await sam.get(`/games/${g.id}/lineup`), 200).you.role, "member");
+  expect(await mem.patch("/games/" + g.id, { name: "Saturday hit at Wainui", priceGame: "25" }), 200);
+  const par = [4, 4, 3, 5, 4, 5, 4, 3, 4, 4, 3, 4, 5, 5, 4, 4, 3, 4];
+  const changes = [];
+  for (const key of ["m" + memId, "m" + samId, "g" + gus]) par.forEach((p, i) => changes.push({ key, hole: i + 1, score: String(p) }));
+  assert.equal(expect(await mem.post(`/games/${g.id}/scores`, { changes }), 200).refused, 0);
+  expect(await mem.post(`/games/${g.id}/close-round`), 200);
+  d = expect(await mem.get("/games/" + g.id), 200);
+  assert.equal(d.game.name, "Saturday hit at Wainui"); assert.equal(d.game.priceGameCents, 0);
+  assert.ok(d.results.length === 3 && d.results.every((r) => r.champs === null && !r.challengePoints), "no points");
+  assert.deepEqual(d.pinkShooter, []);
+  expect(await sam.get(`/games/${g.id}/cards`), 200);
+  // Not on the leaderboards or under Previous rounds
+  const lb = expect(await mem.get("/leaderboard?year=" + year), 200);
+  assert.ok(!lb.games.some((x) => x.id === g.id) && !lb.players.some((p) => p.name === "Sam Social"));
+  assert.ok(!expect(await mem.get("/rounds?year=" + year), 200).rounds.some((x) => x.id === g.id));
+  // My Golf counts it as a social round, not a win
+  const a = expect(await sam.get("/analysis?year=" + year), 200);
+  const r = a.rounds.find((x) => x.id === g.id);
+  assert.ok(r && r.social && a.stats.socialRounds === 1 && a.stats.wins === 0, JSON.stringify(a.stats));
+  // A social game doesn't move the day a club event's bookings open
+  // (a year ahead, where no other test has events)
+  const e1 = expect(await org.post("/games", { playDate: nzDate(400), format: "stableford" }), 200).game;
+  const s2 = expect(await mem.post("/games", { social: true, playDate: nzDate(402), format: "stableford" }), 200).game;
+  const e2 = expect(await org.post("/games", { playDate: nzDate(405), format: "stableford" }), 200).game;
+  assert.equal(expect(await org.get("/games/" + e2.id), 200).game.bookingsOpenOn, nzDate(401));
+  // Up to 10 still to play for one member
+  const more = [];
+  for (let i = 0; i < 9; i++) more.push(expect(await mem.post("/games", { social: true, playDate: nzDate(8), format: "stableford" }), 200).game.id);
+  expect(await mem.post("/games", { social: true, playDate: nzDate(8), format: "stableford" }), 400);
+  // Mike deletes them (the played one once its round is active again); organisers can too
+  expect(await sam.del("/games/" + s2.id), FORBIDDEN);
+  for (const id of [s2.id, ...more]) expect(await mem.del("/games/" + id), 200);
+  expect(await mem.del("/games/" + g.id), 400);
+  expect(await mem.post(`/games/${g.id}/reopen-round`), 200);
+  expect(await org.del("/games/" + g.id), 200);
+  for (const id of [e1.id, e2.id]) expect(await org.del("/games/" + id), 200);
+  expect(await admin.del("/members/" + samId), 200);
+});
+
 await step("The admin removes a member, with their bookings", async () => {
   expect(await admin.del("/members/" + memId), 200);
   const d = expect(await org.get("/games/" + gameId), 200);
