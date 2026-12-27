@@ -4089,10 +4089,15 @@ async function tourPayments(t, rows, me) {
 }
 async function tourDetail(id, me) {
   const t = await tourById(id);
-  const [courses, stays, rows] = await Promise.all([
+  const [courses, stays, rows, games, matchRows] = await Promise.all([
     db().sql`SELECT id, course_id, course, to_char(play_date, 'YYYY-MM-DD') AS play_date, tee_time, address, maps_url FROM tour_courses WHERE tour_id = ${t.id} ORDER BY position, id`,
     db().sql`SELECT id, name, address, maps_url, to_char(check_in, 'YYYY-MM-DD') AS check_in, to_char(check_out, 'YYYY-MM-DD') AS check_out FROM tour_stays WHERE tour_id = ${t.id} ORDER BY position, id`,
-    db().sql`SELECT p.*, m.name, m.handicap_index FROM tour_players p JOIN members m ON m.id = p.member_id WHERE p.tour_id = ${t.id}`]);
+    db().sql`SELECT p.*, m.name, m.handicap_index FROM tour_players p JOIN members m ON m.id = p.member_id WHERE p.tour_id = ${t.id}`,
+    // The tour's games (migration 0059): by day, then first tee (games without one last), and their draws
+    db().sql`SELECT ${db().sql.raw(TOUR_GAME_COLUMNS)} FROM tour_games WHERE tour_id = ${t.id} ORDER BY play_date, tee_time = '', tee_time, id`,
+    db().sql`SELECT m.game_id, m.match_no, m.tee_time, p.member_id, p.team, p.pos, x.name, x.handicap_index
+      FROM tour_matches m JOIN tour_games g ON g.id = m.game_id LEFT JOIN tour_match_players p ON p.match_id = m.id LEFT JOIN members x ON x.id = p.member_id
+      WHERE g.tour_id = ${t.id} ORDER BY m.game_id, m.match_no, p.team, p.pos`]);
   const [money, bank] = await Promise.all([tourPayments(t, rows, me), payTo()]);
   const person = (r) => ({ memberId: r.member_id, name: r.name, handicapIndex: r.handicap_index || "", lastTeam: r.last_team, team: r.team, role: r.role, me: r.member_id === me.id });
   const players = rows.filter((r) => r.answer === "yes").sort(byRoleThenIndex).map(person);
@@ -4103,7 +4108,7 @@ async function tourDetail(id, me) {
     today: nzToday(), tour: tourOut(t),
     courses: courses.map((c) => ({ id: c.id, courseId: c.course_id, course: c.course, playDate: c.play_date, teeTime: c.tee_time, address: c.address, mapsUrl: c.maps_url, directions: directionsTo(c.address, c.maps_url) })),
     stays: stays.map((s) => ({ id: s.id, name: s.name, address: s.address, mapsUrl: s.maps_url, checkIn: s.check_in, checkOut: s.check_out, directions: directionsTo(s.address, s.maps_url) })),
-    players, waiting,
+    players, waiting, games: tourGamesOut(games, matchRows, rows, courses, me),
     maybe: rows.filter((r) => r.answer === "maybe").sort((a, b) => a.name.localeCompare(b.name)).map(person),
     spots: { max: t.max_players, taken: players.length, left: t.max_players === null ? null : Math.max(0, t.max_players - players.length) },
     mine: mineRow ? { answer: mineRow.answer, lastTeam: mineRow.last_team, team: mineRow.team, role: mineRow.role,
@@ -5141,6 +5146,9 @@ route("PUT", "/tours/:id", async ({ me, body }, id) => {
   need(me, "organiser");
   const t = await tourById(+id);
   const f = await tourFields(body);
+  // A game (migration 0059) stays on its day: the tour's new dates must still include it
+  const away = (await db().sql`SELECT to_char(play_date, 'YYYY-MM-DD') AS d FROM tour_games WHERE tour_id = ${t.id} AND (play_date < ${f.startDate}::date OR play_date > ${f.endDate}::date) ORDER BY play_date LIMIT 1`)[0];
+  if (away) fail(400, `The tour has a game on ${new Date(away.d + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}, outside the new dates. Move that game to another day, or delete it, first.`);
   // The old courses and places to stay go, and the ones sent come in (the statement's deletes don't see its inserts)
   await db().sql`WITH t AS (UPDATE tours SET name = ${f.name}, start_date = ${f.startDate}, end_date = ${f.endDate}, cost_cents = ${f.costCents},
         max_players = ${f.maxPlayers}, notes = ${f.notes}, bookings_open_on = ${f.bookingsOpenOn} WHERE id = ${t.id} RETURNING id),
@@ -5257,6 +5265,150 @@ route("PUT", "/tours/:id/players/:id", async ({ me, body }, id, memberId) => {
     throw e;
   }
   return json({ ...(await tourDetail(t.id, me)), replaced: before ? { name: before.name, role: TOUR_ROLE_NAME[role] } : null });
+});
+
+/* ---------- The tour's games and their draw (migration 0059) ---------- */
+// The tour is played Ryder Cup style, Blue v Red. Each game is played on one of the tour's days in a team format or
+// singles match play. Organisers and the admin set up the games and make each one's draw, usually the night before:
+// the matches, each with its Blue players, its Red players and a tee time. Members see a game's draw once an organiser
+// shows it. Each format's players a side, [fewest, most]: the club page's and the app's FORMAT_SIDE, kept in step.
+const TOUR_FORMAT_SIDE = {
+  better_ball: [2, 2], foursomes: [2, 2], singles: [1, 1], greensomes: [2, 2], two_stc: [2, 2], scramble: [2, 4], texas: [2, 4],
+  chapman: [2, 2], shamble: [2, 4], best_balls: [3, 4], yellow: [3, 4]
+};
+const TOUR_MAX_GAMES = 30;
+const TOUR_FORMAT_NAME = { better_ball: "Four-ball", foursomes: "Foursomes", singles: "Singles", greensomes: "Greensomes", two_stc: "Combined",
+  scramble: "Scramble", texas: "Texas scramble", chapman: "Chapman", shamble: "Shamble", best_balls: "Best balls", yellow: "Yellow ball" };
+// A game split at the turn (migration 0060) has a back 9 format too. The same pairs play all 18 holes, so a side has
+// what suits both nines: [fewest, most], or null when the two need different numbers a side (singles, then foursomes).
+function tourSides(format, back) {
+  const a = TOUR_FORMAT_SIDE[format], b = back ? TOUR_FORMAT_SIDE[back] : a;
+  const lo = Math.max(a[0], b[0]), hi = Math.min(a[1], b[1]);
+  return lo <= hi ? [lo, hi] : null;
+}
+const TOUR_GAME_COLUMNS = `id, tour_id, to_char(play_date, 'YYYY-MM-DD') AS play_date, name, format, back_format, tee_time, notes, shown, draw_rev`;
+async function tourGameById(t, gid) {
+  const rows = await db().sql`SELECT ${db().sql.raw(TOUR_GAME_COLUMNS)} FROM tour_games WHERE id = ${gid} AND tour_id = ${t.id}`;
+  return rows[0] || fail(404, "That game isn’t in this tour any more. It may have been deleted.");
+}
+// A game's details from a request; anything left out keeps cur's (a new game needs its day and format)
+function tourGameFields(t, b, cur) {
+  const has = (k) => b[k] !== undefined;
+  const playDate = has("playDate") ? vDate(b.playDate, "the day the game is played") : cur ? cur.play_date : fail(400, "Choose the day the game is played.");
+  if (playDate < t.start_date || playDate > t.end_date) fail(400, "Choose one of the tour’s days for the game.");
+  const format = has("format") ? String(b.format || "") : cur ? cur.format : "";
+  if (!Object.hasOwn(TOUR_FORMAT_SIDE, format)) fail(400, "Choose the game’s format: a team game or singles match play.");
+  // The back 9's format (migration 0060): empty, or the same as the front 9's, is one format for all 18 holes
+  let backFormat = has("backFormat") ? String(b.backFormat || "") : cur ? cur.back_format : "";
+  if (backFormat && !Object.hasOwn(TOUR_FORMAT_SIDE, backFormat)) fail(400, "Choose the back 9’s format, or the same format for all 18 holes.");
+  if (backFormat === format) backFormat = "";
+  if (!tourSides(format, backFormat)) fail(400, `${TOUR_FORMAT_NAME[format]} and ${TOUR_FORMAT_NAME[backFormat].toLowerCase()} need different numbers of players a side, and the same players play all 18 holes. Choose two formats with the same number a side.`);
+  return {
+    playDate, format, backFormat,
+    name: has("name") ? str(b.name, 60, "The game’s name") : cur ? cur.name : "",
+    teeTime: has("teeTime") ? vTime(b.teeTime) : cur ? cur.tee_time : "",
+    notes: has("notes") ? str(b.notes, 500, "Notes") : cur ? cur.notes : "",
+    shown: has("shown") ? vFlag("Choose whether everyone sees the draw.")(b.shown) : cur ? cur.shown : false
+  };
+}
+// The games for tourDetail(): each with the courses played that day and, for organisers or once it's shown, its draw.
+// Organisers also see who in the draw isn't joining any more (notJoining) or has moved to the other team (otherTeam).
+function tourGamesOut(games, matchRows, players, courses, me) {
+  const org = me.role !== "member", now = new Map(players.map((r) => [r.member_id, r]));
+  return games.map((g) => {
+    const matches = [];
+    for (const r of matchRows.filter((x) => x.game_id === g.id)) {
+      let m = matches.find((x) => x.matchNo === r.match_no);
+      if (!m) matches.push(m = { matchNo: r.match_no, teeTime: r.tee_time, blue: [], red: [] });
+      if (!r.member_id) continue;
+      const cur = now.get(r.member_id);
+      const problem = !cur || cur.answer !== "yes" ? "notJoining" : cur.team !== r.team ? "otherTeam" : "";
+      m[r.team].push({ memberId: r.member_id, name: r.name, handicapIndex: r.handicap_index || "", me: r.member_id === me.id, ...(org && problem ? { problem } : {}) });
+    }
+    return { id: g.id, playDate: g.play_date, name: g.name, format: g.format, backFormat: g.back_format, teeTime: g.tee_time, notes: g.notes, shown: g.shown, drawRev: g.draw_rev,
+      courses: courses.filter((c) => c.play_date === g.play_date).map((c) => c.course), matchCount: matches.length, matches: org || g.shown ? matches : [] };
+  });
+}
+route("POST", "/tours/:id/games", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const t = await tourById(+id);
+  const f = tourGameFields(t, body, null);
+  if ((await db().sql`SELECT COUNT(*)::int AS n FROM tour_games WHERE tour_id = ${t.id}`)[0].n >= TOUR_MAX_GAMES) fail(400, `A tour can have up to ${TOUR_MAX_GAMES} games.`);
+  const rows = await db().sql`INSERT INTO tour_games (tour_id, play_date, name, format, back_format, tee_time, notes, shown, created_by)
+    VALUES (${t.id}, ${f.playDate}, ${f.name}, ${f.format}, ${f.backFormat}, ${f.teeTime}, ${f.notes}, ${f.shown}, ${me.id}) RETURNING id`;
+  return json({ ...(await tourDetail(t.id, me)), gameId: rows[0].id });
+});
+// Changes a game: any of its details (shown alone shows or hides the draw). A format (front or back 9) with fewer players
+// a side is refused while a match has more than that.
+route("PUT", "/tours/:id/games/:id", async ({ me, body }, id, gid) => {
+  need(me, "organiser");
+  const t = await tourById(+id), g = await tourGameById(t, +gid);
+  const f = tourGameFields(t, body, g);
+  const most = tourSides(f.format, f.backFormat)[1];
+  const big = (await db().sql`SELECT m.match_no, p.team, COUNT(*)::int AS n FROM tour_match_players p JOIN tour_matches m ON m.id = p.match_id
+    WHERE p.game_id = ${g.id} GROUP BY m.match_no, p.team HAVING COUNT(*) > ${most} ORDER BY m.match_no LIMIT 1`)[0];
+  if (big) fail(400, `Match ${big.match_no} has ${big.n} ${big.team === "blue" ? "Blue" : "Red"} players, and ${f.backFormat ? "these formats have" : "this format has"} ${most === 1 ? "1 player" : most + " players"} a side. Take players out of the draw first.`);
+  await db().sql`UPDATE tour_games SET play_date = ${f.playDate}, name = ${f.name}, format = ${f.format}, back_format = ${f.backFormat}, tee_time = ${f.teeTime}, notes = ${f.notes}, shown = ${f.shown}
+    WHERE id = ${g.id}`;
+  return json(await tourDetail(t.id, me));
+});
+route("DELETE", "/tours/:id/games/:id", async ({ me }, id, gid) => {
+  need(me, "organiser");
+  const t = await tourById(+id), g = await tourGameById(t, +gid);
+  await db().sql`DELETE FROM tour_games WHERE id = ${g.id}`;
+  return json(await tourDetail(t.id, me));
+});
+// The whole draw at once: { rev, matches: [{ teeTime, blue: [memberIds], red: [memberIds] }] }, in tee-off order. Matches
+// with nobody in them are left out and the rest numbered from 1. Each player is joining the tour, in the team whose
+// side they're on, and in one match; a side has no more players than the format allows (fewer is fine while the draw
+// is being made). rev is the drawRev the organiser's screen was drawn with: if someone else saved the draw since, it's
+// refused. One statement: the old matches go and the new ones come in.
+route("PUT", "/tours/:id/games/:id/draw", async ({ me, body }, id, gid) => {
+  need(me, "organiser");
+  const t = await tourById(+id), g = await tourGameById(t, +gid);
+  if (body.rev !== undefined && body.rev !== null && Number(body.rev) !== g.draw_rev) fail(409, "Someone else changed this draw at the same moment. Look at it again and make your change once more.");
+  const list = body.matches ?? [];
+  if (!Array.isArray(list)) fail(400, "The draw isn’t valid.");
+  const most = (tourSides(g.format, g.back_format) || TOUR_FORMAT_SIDE[g.format])[1];
+  const ids = (v, what) => {
+    if (v === undefined || v === null) return [];
+    if (!Array.isArray(v) || v.some((x) => !Number.isInteger(x) || x < 1)) fail(400, `${what} isn’t valid.`);
+    return v;
+  };
+  const matches = list.map((m, i) => {
+    if (!m || typeof m !== "object") fail(400, `Match ${i + 1} isn’t valid.`);
+    return { teeTime: vTime(m.teeTime), blue: ids(m.blue, `Match ${i + 1}’s Blue players`), red: ids(m.red, `Match ${i + 1}’s Red players`) };
+  }).filter((m) => m.blue.length || m.red.length);
+  if (matches.length > MAX_MATCHES) fail(400, `A game can have up to ${MAX_MATCHES} matches.`);
+  const all = matches.flatMap((m) => m.blue.concat(m.red));
+  const players = all.length ? await db().sql`SELECT p.member_id, p.answer, p.team, m.name FROM tour_players p JOIN members m ON m.id = p.member_id
+    WHERE p.tour_id = ${t.id} AND p.member_id = ANY(${all}::int[])` : [];
+  const seen = new Set(), rows = [];
+  matches.forEach((m, i) => {
+    for (const team of ["blue", "red"]) {
+      const side = team === "blue" ? "Blue" : "Red";
+      if (m[team].length > most) fail(400, `Match ${i + 1} has ${m[team].length} ${side} players, and ${g.back_format ? "these formats have" : "this format has"} ${most === 1 ? "1 player" : most + " players"} a side.`);
+      m[team].forEach((mid, k) => {
+        const p = players.find((x) => x.member_id === mid);
+        if (!p || p.answer !== "yes") fail(400, `${p ? p.name : "One of the players"} isn’t joining the tour, so they can’t be in the draw.`);
+        if (p.team !== team) fail(400, `${p.name} isn’t in ${side}, so they can’t play on ${side}’s side. Change their team first.`);
+        if (seen.has(mid)) fail(400, `${p.name} is in the draw twice. A player plays in one match a game.`);
+        seen.add(mid);
+        rows.push({ n: i + 1, member_id: mid, team, pos: k + 1 });
+      });
+    }
+  });
+  const ms = matches.map((m, i) => ({ n: i + 1, t: m.teeTime }));
+  const done = await db().sql`WITH g AS (UPDATE tour_games SET draw_rev = draw_rev + 1 WHERE id = ${g.id} AND draw_rev = ${g.draw_rev} RETURNING id),
+      dp AS (DELETE FROM tour_match_players WHERE game_id IN (SELECT id FROM g) RETURNING 1),
+      dm AS (DELETE FROM tour_matches WHERE game_id IN (SELECT id FROM g) RETURNING 1),
+      m AS (INSERT INTO tour_matches (game_id, match_no, tee_time)
+        SELECT g.id, x.n, x.t FROM g, jsonb_to_recordset(${JSON.stringify(ms)}::jsonb) AS x(n int, t text) RETURNING id, match_no),
+      p AS (INSERT INTO tour_match_players (match_id, game_id, member_id, team, pos)
+        SELECT m.id, ${g.id}, x.member_id, x.team, x.pos FROM m JOIN jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(n int, member_id int, team text, pos int) ON x.n = m.match_no RETURNING 1)
+    SELECT id FROM g`;
+  if (!done.length) fail(409, "Someone else changed this draw at the same moment. Look at it again and make your change once more.");
+  return json(await tourDetail(t.id, me));
 });
 
 // Emails every member who has set up their account, with a link to book

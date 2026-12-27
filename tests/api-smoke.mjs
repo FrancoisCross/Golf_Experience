@@ -2240,6 +2240,80 @@ await step("Before a tour's bookings open, members can't say Yes or Maybe; an or
   assert.equal(expect(await org.put("/tours/" + s, tourBody({ name: "Later", courses: [], stays: [] })), 200).tour.bookingsOpenOn, null, "left out: open now");
   expect(await org.del("/tours/" + s), 200);
 });
+await step("Organisers set up the tour's games and make each draw, Blue v Red; members see a draw once it's shown", async () => {
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "yes", team: "blue" }), 200);
+  expect(await mem.post(`/tours/${tripId}/games`, { playDate: nzDate(41), format: "singles" }), FORBIDDEN);
+  expect(await org.post(`/tours/${tripId}/games`, { playDate: nzDate(39), format: "singles" }), 400); // not one of the tour's days
+  expect(await org.post(`/tours/${tripId}/games`, { playDate: nzDate(41), format: "stableford" }), 400); // not a match format
+  expect(await org.post(`/tours/${tripId}/games`, { format: "singles" }), 400); // a day first
+  let d = expect(await org.post(`/tours/${tripId}/games`, { playDate: nzDate(43), format: "singles", teeTime: "13:00" }), 200);
+  const sg = d.gameId;
+  d = expect(await org.post(`/tours/${tripId}/games`, { playDate: nzDate(43), format: "better_ball", name: "Morning four-ball", teeTime: "08:00" }), 200);
+  const fb = d.gameId;
+  const game = (x, gid) => x.games.find((g) => g.id === gid);
+  assert.deepEqual(d.games.map((g) => [g.id, g.name, g.format, g.courses, g.shown, g.matchCount]),
+    [[fb, "Morning four-ball", "better_ball", ["Lake Course"], false, 0], [sg, "", "singles", ["Lake Course"], false, 0]], "by day, then first tee");
+  // The draw: one player a side in singles, each on their own team's side, once a game
+  const draw = (gid, matches, rev) => org.put(`/tours/${tripId}/games/${gid}/draw`, { rev, matches });
+  expect(await mem.put(`/tours/${tripId}/games/${sg}/draw`, { matches: [] }), FORBIDDEN);
+  expect(await draw(sg, [{ blue: [adminId, memId], red: [orgId] }]), 400);
+  expect(await draw(sg, [{ blue: [orgId], red: [adminId] }]), 400);
+  expect(await draw(sg, [{ blue: [adminId], red: [orgId] }, { blue: [adminId] }]), 400);
+  expect(await draw(sg, [{ blue: [adminId], teeTime: "1pm" }]), 400);
+  d = expect(await draw(sg, [{ teeTime: "13:00", blue: [adminId], red: [orgId] }, {}, { teeTime: "13:08", blue: [memId] }], 0), 200);
+  assert.deepEqual(game(d, sg).matches.map((m) => [m.matchNo, m.teeTime, m.blue.map((p) => p.name), m.red.map((p) => p.name)]),
+    [[1, "13:00", ["Fran"], ["Olivia"]], [2, "13:08", ["Mike"], []]], "a match with nobody in it is left out");
+  assert.equal(game(d, sg).drawRev, 1);
+  expect(await draw(sg, [], 0), 409); // someone else saved it since
+  // Members don't see the draw until an organiser shows it
+  let m = game(await tourOf(mem), sg);
+  assert.deepEqual([m.matches, m.matchCount, m.shown], [[], 2, false]);
+  d = expect(await org.put(`/tours/${tripId}/games/${sg}`, { shown: true }), 200);
+  assert.deepEqual([game(d, sg).format, game(d, sg).teeTime, game(d, sg).shown], ["singles", "13:00", true], "the rest stays");
+  m = game(await tourOf(mem), sg);
+  assert.deepEqual(m.matches[1].blue.map((p) => [p.name, p.me]), [["Mike", true]]);
+  // Four-ball: two a side; the format can't change to one with fewer a side while a match has more
+  expect(await draw(fb, [{ blue: [adminId, memId], red: [orgId] }]), 200);
+  expect(await org.put(`/tours/${tripId}/games/${fb}`, { format: "singles" }), 400);
+  expect(await org.put(`/tours/${tripId}/games/${fb}`, { format: "nassau" }), 400);
+  // Someone who moves team stays in the draw, marked for organisers, until it's changed; their old side is refused
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { team: "red" }), 200);
+  assert.equal(game(await tourOf(org), fb).matches[0].blue.find((p) => p.name === "Mike").problem, "otherTeam");
+  assert.equal(game(await tourOf(mem), sg).matches[1].blue[0].problem, undefined, "members aren't told");
+  expect(await draw(fb, [{ blue: [adminId, memId], red: [orgId] }]), 400);
+  // The tour's dates can't leave a game out
+  expect(await org.put("/tours/" + tripId, tourBody({ name: "Taupō Tour", maxPlayers: "", cost: "", endDate: nzDate(42),
+    courses: [{ course: "Lake Course", playDate: nzDate(42) }], stays: [] })), 400);
+  // A game moves to another day, and is deleted with its draw
+  d = expect(await org.put(`/tours/${tripId}/games/${fb}`, { playDate: nzDate(41) }), 200);
+  assert.deepEqual([game(d, fb).playDate, game(d, fb).courses, game(d, fb).matchCount], [nzDate(41), [], 1]);
+  expect(await mem.del(`/tours/${tripId}/games/${fb}`), FORBIDDEN);
+  d = expect(await org.del(`/tours/${tripId}/games/${fb}`), 200);
+  assert.deepEqual(d.games.map((g) => g.id), [sg]);
+  expect(await org.del(`/tours/${tripId}/games/${fb}`), NOT_FOUND);
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "" }), 200);
+  assert.equal(game(await tourOf(org), sg).matches[1].blue[0].problem, "notJoining");
+});
+await step("A tour game can be split at the turn: one format for the front 9, another for the back 9, with one draw", async () => {
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "yes", team: "blue" }), 200);
+  const game = (x, gid) => x.games.find((g) => g.id === gid);
+  expect(await org.post(`/tours/${tripId}/games`, { playDate: nzDate(42), format: "foursomes", backFormat: "bingo" }), 400);
+  expect(await org.post(`/tours/${tripId}/games`, { playDate: nzDate(42), format: "singles", backFormat: "foursomes" }), 400); // 1 a side, then 2
+  let d = expect(await org.post(`/tours/${tripId}/games`, { playDate: nzDate(42), format: "foursomes", backFormat: "scramble" }), 200);
+  const sp = d.gameId;
+  assert.deepEqual([game(d, sp).format, game(d, sp).backFormat], ["foursomes", "scramble"]);
+  // One draw for all 18 holes: two a side, which suits both nines
+  d = expect(await org.put(`/tours/${tripId}/games/${sp}/draw`, { matches: [{ blue: [adminId, memId], red: [orgId] }] }), 200);
+  assert.equal(game(d, sp).matchCount, 1);
+  // The back 9 can't become singles while a side has two; the same format both nines is no split
+  expect(await org.put(`/tours/${tripId}/games/${sp}`, { backFormat: "singles" }), 400);
+  d = expect(await org.put(`/tours/${tripId}/games/${sp}`, { backFormat: "foursomes" }), 200);
+  assert.equal(game(d, sp).backFormat, "");
+  d = expect(await org.put(`/tours/${tripId}/games/${sp}`, { format: "texas", backFormat: "scramble" }), 200);
+  assert.deepEqual([game(d, sp).format, game(d, sp).backFormat], ["texas", "scramble"]);
+  expect(await org.del(`/tours/${tripId}/games/${sp}`), 200);
+  expect(await org.put(`/tours/${tripId}/players/${memId}`, { answer: "" }), 200);
+});
 await step("An organiser deletes the tour, with its players", async () => {
   expect(await mem.del("/tours/" + tripId), FORBIDDEN);
   expect(await org.del("/tours/" + tripId), 200);
