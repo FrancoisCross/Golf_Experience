@@ -6,7 +6,9 @@
 <meta name="theme-color" content="#0C6B43">
 <title>AGA match</title>
 <!-- Opened from the phone app (app.html's Play: scoring.html?game=ID&app=1): the app's look, before the page draws -->
-<script>if (/[?&](app=1|watch=\d+)(&|$)/.test(location.search)) document.documentElement.classList.add("app");
+<!-- It stays in the light colours, even when the phone is in dark mode (December 2026, the owner asked: in the sun and
+     at dusk some of the dark colours couldn't be read) -->
+<script>if (/[?&](app=1|watch=\d+)(&|$)/.test(location.search)) { document.documentElement.classList.add("app"); document.documentElement.setAttribute("data-theme", "light"); }
 if (/[?&]watch=\d+(&|$)/.test(location.search)) document.documentElement.classList.add("watch");</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -209,14 +211,16 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .chi .chico.pic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .chi .btn { min-height: 36px; padding: 4px 12px; flex: none; }
 .chi .chf { display: grid; gap: 6px; margin: 6px 0 2px; }
-.chi .chf select, .chi .chf input { width: 100%; min-height: 42px; font: inherit; font-size: 16px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: #FFFFFF; color: var(--ink); }
+.chi .chf select, .chi .chf input { width: 100%; min-height: 42px; font: inherit; font-size: 16px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
 .chi .chf .row { display: flex; gap: 8px; }
 .chi .chf .row .btn { flex: 1; }
 .chi .err { color: var(--error, #B3261E); margin: 0; font-size: 0.88rem; }
 /* Scores: a challenge hole has a slim line under the hole bar, which opens its notice again */
 .chchip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 10px; background: #FFF8DB; border: 1px solid #F5C518; border-radius: 12px;
   font: inherit; font-size: 0.92rem; color: var(--ink); text-align: left; cursor: pointer; touch-action: manipulation; }
-.chchip > span:not(.chico) { flex: 1; min-width: 0; }
+.chchip > span:not(.chico):not(.go) { flex: 1; min-width: 0; }
+/* The challenge line and boxes are always pale yellow, so their writing keeps the light colours in dark mode too */
+.chchip, .chpc { --ink: #13261C; --muted: #4F6157; --line: #DCE3DB; --green: #0C6B43; --surface: #FFFFFF; --error: #A3261B; color: var(--ink); }
 .chchip .go { flex: none; font-size: 1.3rem; color: var(--green); }
 .chchip .chico, .chpc .chico { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #FFFFFF; color: var(--green); box-shadow: inset 0 0 0 1px #F0DC8A; }
 .chchip .chico svg { width: 17px; height: 17px; }
@@ -242,7 +246,7 @@ button { font: inherit; cursor: pointer; border-radius: 10px; color: var(--ink);
 .chpop .cfm-box p.err, .cardpop .cfm-box p.err { color: var(--error, #B3261E); margin: 0 0 10px; font-size: 0.95rem; }
 .chpop .cfm-box p.hint, .cardpop .cfm-box p.hint { margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
 .chpop .cfm-btns .btn, .cardpop .cfm-btns .btn { min-height: 48px; font-size: 1.05rem; padding-left: 18px; padding-right: 18px; }
-.chpop #chNobody { flex: 1; }
+.chpop #chLater, .chpop #chNobody { flex: 1; }
 .cardpop .cfm-box { padding: 16px 10px 14px; }
 .cardpop h2, .cardpop .cfm-box p { padding: 0 6px; }
 .cardpop .sfcard { margin: 6px 0 10px; padding: 8px 4px 4px; }
@@ -564,7 +568,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 .app .holebar .mid { display: block; text-align: left; }
 .app #holeTitle { display: none; }
 .app #holeMeta { margin: 0 4px 10px; text-align: left; font-size: 1.2rem; font-weight: 600; color: var(--ink); }
-.app .appdock { position: sticky; bottom: 0; z-index: 10; background: var(--bg); margin-top: 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+/* The pad and ‹ Back / Next › sit at the foot of the screen whatever the number of players, so they're always under the
+   thumb in the same place (December 2026, the owner asked): the page fills the screen's height and the dock takes the
+   space left above it */
+.app body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.app .wrap { width: 100%; flex: 1 0 auto; display: flex; flex-direction: column; }
+.app #view-scores:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.app .wrap:has(> #view-scores:not([hidden])) { padding-bottom: 0; }
+.app .appdock { position: sticky; bottom: 0; z-index: 10; background: var(--bg); margin-top: auto; padding-top: 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .app .appnav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .app .appnav button { width: auto; height: 52px; margin: 0; border-radius: 12px; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 1.4rem; font-weight: 700; }
 .app #prevHole { background: var(--surface); color: var(--green); border: 1px solid var(--line); }
@@ -612,7 +623,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   .app .ehead span { padding-top: 5px; padding-bottom: 5px; font-size: 1.1rem; }
   .app .prow, .app .sbox, .app .prow.sel .sbox { min-height: 44px; }
   .app .sbox, .app .prow.sel .sbox { font-size: 1.5rem; }
-  .app .appdock { margin-top: 8px; }
+  .app .appdock { padding-top: 8px; }
   .app .pad button { height: 46px; font-size: 1.5rem; }
 }
 @media (max-width: 380px) {
@@ -1068,7 +1079,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function prevOf(h) { return (h + 17) % 18; }
   function nextOf(h) { return (h + 1) % 18; }
   function ordinal(n) { return n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
-  function holeOf(m) { var h = state.hole[m]; return h >= 0 && h <= 17 ? h : startOf(m); }
+  // The hole on the Scores screen: the one this phone was on, else the first hole still without a score, so a phone
+  // that joins a round already under way (or someone taking over the scoring) doesn't open on the first hole and
+  // change its scores by mistake (December 2026, the owner asked); the group's first hole when every hole has a score
+  function holeOf(m) {
+    var h = state.hole[m]; if (h >= 0 && h <= 17) return h;
+    var gap = firstGap(m); return gap >= 0 ? gap : startOf(m);
+  }
   function tKey(g, m) { return "T" + m + g; }
   function teamHcp(g, m) {
     var ks = keysOf(g, m); if (!ks.length) return null;
@@ -1503,7 +1520,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     }
     // In a club game the format, the handicap allowance and singles match play are the event's: an organiser changes them
     // on the event's form, so every phone and the club work them out the same way
-    var fromEvent = !!state.club, editEvent = fromEvent ? '<a href="./#editgame=' + (+state.club.id) + '">Edit the event</a>' : "";
+    // A social game (migration 0054) is changed on the phone app's own form, an event on the club page's
+    var fromEvent = !!state.club, editEvent = !fromEvent ? "" : state.club.social ? '<a href="app.html#socialform=' + (+state.club.id) + '">Change the game</a>'
+      : '<a href="./#editgame=' + (+state.club.id) + '">Edit the event</a>';
     var html = (fromEvent ? "<h2>" + esc(g.name) + "</h2>" : '<h2>Game</h2><select id="gameSel" aria-label="Game for this round">' +
       GROUPS.map(function (gr) {
         return '<optgroup label="' + gr[1] + '">' + GAMES.filter(function (x) { return x.grp === gr[0]; }).map(function (x) {
@@ -2022,6 +2041,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function padPress(v) {
     var m = curMatch(), h = holeOf(m), ks = entryKeys(m);
     if (!selKey || ks.indexOf(selKey) < 0) return;
+    // The hole is kept from the first score on it, so the score that completes it shows for a moment before moving on
+    if (!(state.hole[m] >= 0 && state.hole[m] <= 17)) state.hole[m] = h;
     if (v === "clear") { setScore(selKey, ""); return renderScores(); }
     var n = +v; if (!(n >= 1 && n <= 15)) return;
     var was = holeDone(m, h);
@@ -2034,6 +2055,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     advTimer = setTimeout(function () {
       advTimer = null;
       if (document.getElementById("view-scores").hidden || curMatch() !== m || holeOf(m) !== h || !holeDone(m, h) || popOpen()) return;
+      // A challenge put off with Later: asked now; then Next goes on (or a finished round's scorecards come up)
+      if (chStillOpen(h)) { openChPop(h); chPopEnd = m; return; }
       var done = finishedUnits(m);
       if (done.length) return openCards(done);
       var to = posOf(m, h) < 17 ? nextOf(h) : firstGap(m);
@@ -2363,7 +2386,23 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // Only scores this phone may enter are sent (its own group for a member, not closed rounds), and only for players
   // in its line-up. SYNC_EVERY: how often an open screen asks the club for the other phones' scores (a minute: each
   // ask uses some of the club's Netlify allowance; a score entered here is still sent straight away, by syncSoon).
-  var SYNC_EVERY = 60000, syncBusy = false, syncAgain = false, syncTimer = null, syncState = { ok: null, at: null, signin: false };
+  // QUIET_AFTER (December 2026, the owner asked to use less of the database): once the game has scores and none has come
+  // in or gone out for this long (everyone finished, the scoring not closed yet), the minute-by-minute asking stops;
+  // opening a screen, or the app again, still asks once (show(), visibilitychange), and a new score starts it again.
+  var SYNC_EVERY = 60000, QUIET_AFTER = 30 * 60000, syncBusy = false, syncAgain = false, syncTimer = null, syncState = { ok: null, at: null, signin: false };
+  var lastNewAt = Date.now(), srvSig = null;
+  // Has the club's set of scores changed since the last answer? (keys in order, so the server's order doesn't matter)
+  function noteClubScores(o) {
+    var sig = Object.keys(o || {}).sort().map(function (k) { return k + ":" + (o[k] || []).join(","); }).join(";");
+    if (srvSig !== null && sig !== srvSig) lastNewAt = Date.now();
+    srvSig = sig;
+  }
+  function syncQuiet() { return !!srvSig && Date.now() - lastNewAt > QUIET_AFTER; }
+  // The challenges from the club's answer: sent only when they changed since the marker this phone sent (chMark)
+  function takeChallenges(d) {
+    if (d.chMark) state.club.chMark = d.chMark;
+    return !d.sameCh && Array.isArray(d.challenges) ? d.challenges : null;
+  }
   var scoreKeyOk = function (k) { return clubKey(k) || /^T\d{1,2}[AB]$/.test(k); };
   // The players (keys) in any of the score sets given
   function keysIn() { var out = []; for (var i = 0; i < arguments.length; i++) Object.keys(arguments[i] || {}).forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); }); return out; }
@@ -2400,10 +2439,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (!state.club || testing) return;
     if (syncBusy) { syncAgain = true; return; }
     clearTimeout(syncTimer);
-    var gameId = state.club.id, sent = JSON.parse(JSON.stringify(state.scores));
+    var gameId = state.club.id, sent = JSON.parse(JSON.stringify(state.scores)), changes = pendingChanges(), ch = state.club.chMark || "";
     syncBusy = true;
-    clubApi("POST", "/games/" + gameId + "/scores", { changes: pendingChanges() }).then(function (d) {
+    if (changes.length) lastNewAt = Date.now();
+    // Nothing to send: only read (a lighter ask for the club than sending)
+    (changes.length ? clubApi("POST", "/games/" + gameId + "/scores", { changes: changes, ch: ch })
+      : clubApi("GET", "/games/" + gameId + "/scores?ch=" + encodeURIComponent(ch))).then(function (d) {
       if (!state.club || state.club.id !== gameId) return; // another game was loaded meanwhile
+      noteClubScores(d.scores);
       var r = mergedScores(d.scores || {}, state.scores, sent);
       state.scores = r.scores; state.synced = r.base;
       // Closed for everyone (or made active again) on the club page since the game was loaded: the close box says so,
@@ -2412,7 +2455,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       // An organiser moved a group to another starting hole or tee time since the game was loaded
       if (takeGroups(d.groups)) r.changed = true;
       // The challenges and who's winning each, entered on other phones too
-      if (d.challenges && JSON.stringify(d.challenges) !== JSON.stringify(state.club.challenges || [])) { state.club.challenges = d.challenges; renderChallenges(); }
+      var chs = takeChallenges(d);
+      if (chs && JSON.stringify(chs) !== JSON.stringify(state.club.challenges || [])) { state.club.challenges = chs; renderChallenges(); }
       if (anyScores() && !state.locked) { state.locked = true; state.lockedAt = new Date().toISOString(); }
       save();
       syncState = { ok: true, at: new Date(), signin: false };
@@ -2506,26 +2550,34 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // A challenge hole's notice across the screen (December 2026, the owner asked, instead of the box under the hole bar):
   // it comes up when the Scores screen shows a hole with a challenge this phone hasn't answered yet (state.chSeen), for
   // anyone who can enter its winner. Each challenge has who's winning so far and a form: who won it and what they did,
-  // then Enter the winner. Nobody closes it when nobody won. Either answers it on this phone, so it doesn't come up
-  // again; the line under the hole bar opens it again (a better shot from a later group is simply entered again).
-  var chPopHole = null, chPopErr = {};
+  // then Enter the winner. Nobody won it answers it on this phone too, so it doesn't come up again; Later closes it
+  // without answering, and it comes up again once the hole's scores are in (chLater, December 2026, the owner asked:
+  // it came up on the tee, before anyone had hit, and Nobody was the only way to the pad). The line under the hole bar
+  // opens it again any time (a better shot from a later group is simply entered again).
+  var chPopHole = null, chPopErr = {}, chLater = {}, chPopEnd = null;
   function popOpen() { return ["cfm", "chPop", "cardPop"].some(function (id) { var el = document.getElementById(id); return el && !el.hidden; }); }
   function chHere(h) { return ((state.club && state.club.challenges) || []).filter(function (c) { return c.hole === h + 1; }); }
   function chSeen(id) { return !!(state.chSeen && state.chSeen[id]); }
   function markChSeen(id) { if (!state.chSeen) state.chSeen = {}; state.chSeen[id] = 1; save(); }
   function maybeChallengePop(h) {
     if (!state.club || testing || document.getElementById("view-scores").hidden || popOpen()) return;
-    if (chHere(h).some(function (c) { return c.canEnter && !chSeen(c.id); })) openChPop(h);
+    if (chHere(h).some(function (c) { return c.canEnter && !chSeen(c.id) && !chLater[c.id]; })) openChPop(h);
   }
+  // A challenge on the hole still to answer (put off with Later): asked again once the hole's scores are in
+  function chStillOpen(h) { return !!state.club && !testing && chHere(h).some(function (c) { return c.canEnter && !chSeen(c.id); }); }
   function openChPop(h) {
     if (!chHere(h).length) return;
-    chPopHole = h; chPopErr = {};
+    chPopHole = h; chPopEnd = null; chPopErr = {};
     drawChPop();
     document.getElementById("chPop").hidden = false;
-    var f = document.querySelector("#chPopBox select") || document.getElementById("chNobody");
+    var f = document.querySelector("#chPopBox select") || document.getElementById("chLater");
     if (f) try { f.focus(); } catch (e) {}
   }
-  function closeChPop() { document.getElementById("chPop").hidden = true; chPopHole = null; renderScores(); }
+  function closeChPop() {
+    var m = chPopEnd; chPopEnd = null;
+    document.getElementById("chPop").hidden = true; chPopHole = null; renderScores();
+    if (m !== null && curMatch() === m) { var done = finishedUnits(m); if (done.length && !popOpen()) openCards(done); }
+  }
   function drawChPop() {
     var h = chPopHole, here = chHere(h), any = here.some(function (c) { return c.canEnter; }), par = parOf(h);
     var start = ""; // nobody chosen to start with, so a winner is never entered by mistake
@@ -2545,8 +2597,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       html += "</div>";
     });
     if (!any) html += '<p class="hint">Sign in on the club page to enter the winner.</p>';
-    html += '<div class="cfm-btns"><button type="button" class="btn" id="chNobody">' + (any ? "Nobody" : "Close") + "</button></div>" +
-      (any ? '<p class="hint" style="margin:10px 0 0">Nobody closes this. Tap the challenge line under the hole to open it again.</p>' : "");
+    html += '<div class="cfm-btns"><button type="button" class="btn" id="chLater">' + (any ? "Later" : "Close") + "</button>" +
+      (any ? '<button type="button" class="btn" id="chNobody">Nobody won it</button>' : "") + "</div>" +
+      (any ? '<p class="hint" style="margin:10px 0 0">Later closes this until the hole’s scores are in. Tap the challenge line under the hole to open it any time.</p>' : "");
     document.getElementById("chPopBox").innerHTML = html;
   }
   document.addEventListener("click", function (e) {
@@ -2557,6 +2610,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var b = e.target.closest("button"); if (!b || chPopHole === null || !state.club) return;
     var here = chHere(chPopHole);
     if (b.id === "chNobody") { here.forEach(function (c) { if (c.canEnter) markChSeen(c.id); }); return closeChPop(); }
+    if (b.id === "chLater") { here.forEach(function (c) { chLater[c.id] = 1; }); return closeChPop(); }
     var id = b.getAttribute("data-chpsave"); if (!id) return;
     var who = document.querySelector('#chPopBox [data-chpwho="' + id + '"]'), what = document.querySelector('#chPopBox [data-chpwhat="' + id + '"]');
     var fail = function (m) { chPopErr[id] = m; var kept = { who: who.value, what: what.value }; drawChPop();
@@ -2592,12 +2646,20 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
   // While a club game's screen is open, ask the club now and then; not once the round is closed for everyone (nothing
   // can change: opening the app again still asks once, so a round made active again is noticed), nor once the game
-  // is two days past
+  // is two days past, nor once no score has come in for QUIET_AFTER; the Game screen only while this phone's round is
+  // still being played
+  function syncScreen() {
+    var v = location.hash.slice(1);
+    if (WATCH) return true; // watching: Match Play or Board is always showing
+    if (v === "game" || v === "") return roundStatus().state !== "done";
+    return ["scores", "totals", "stableford"].indexOf(v) >= 0;
+  }
   setInterval(function () {
     if (!state.club || testing || document.hidden || state.club.roundClosed) return;
+    if (syncQuiet()) { if (WATCH) drawWatchBar(); return; } // the watch bar says to press Refresh
     var d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
     if (state.club.date && shiftDate(state.club.date, 1) < today) return;
-    if (["scores", "totals", "stableford", "game", ""].indexOf(location.hash.slice(1)) >= 0) syncScores();
+    if (syncScreen()) syncScores();
   }, SYNC_EVERY);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) syncSoon(); });
   window.addEventListener("online", syncSoon);
@@ -4297,7 +4359,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // The club game on this phone: its name, date, tee time and course (for the groups), and who uses the phone (you)
   function clubInfo(d, label) {
     var g = d.game;
-    return { id: g.id, what: label, name: g.name || "", date: g.playDate || "", teeTime: g.teeTime || "", course: g.course || "", you: d.you || null,
+    return { id: g.id, what: label, name: g.name || "", date: g.playDate || "", teeTime: g.teeTime || "", course: g.course || "", you: d.you || null, social: !!g.social,
       koResults: !!d.knockoutResults, roundClosed: !!g.roundClosed, challenges: d.challenges || [],
       ties: d.tieBreak || null, // how players level on points are split
       groups: g.groups || [] }; // each group's tee time and starting hole
@@ -4376,10 +4438,12 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // The club's answer to GET /games/:id/scores: every score, whether the round is closed for everyone, the groups' starts
   // and the challenges (shown, never entered here)
   function takeWatch(s) {
+    noteClubScores(s.scores);
     state.scores = s.scores || {}; state.synced = state.scores;
     state.club.roundClosed = !!s.roundClosed;
     takeGroups(s.groups);
-    state.club.challenges = (s.challenges || []).map(function (c) { var x = {}; for (var k in c) x[k] = c[k]; x.canEnter = false; return x; });
+    var chs = takeChallenges(s);
+    if (chs) state.club.challenges = chs.map(function (c) { var x = {}; for (var k in c) x[k] = c[k]; x.canEnter = false; return x; });
     watchAt = new Date(); watchFailed = false;
     drawWatchBar();
   }
@@ -4387,7 +4451,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (!state.club) return;
     var btn = document.getElementById("watchRefresh");
     if (btn) btn.disabled = true;
-    clubApi("GET", "/games/" + state.club.id + "/scores").then(function (s) { takeWatch(s); showSharedScores(); },
+    clubApi("GET", "/games/" + state.club.id + "/scores?ch=" + encodeURIComponent(state.club.chMark || "")).then(function (s) { takeWatch(s); showSharedScores(); },
       function () { watchFailed = true; drawWatchBar(); });
   }
   function watchMsg(html) { document.getElementById("watchBar").innerHTML = "<div>" + html + "</div>"; }
@@ -4401,7 +4465,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     document.getElementById("watchBar").innerHTML = c.roundClosed
       ? '<div><b>The round is closed for everyone</b><small>These are the final scores.</small></div><div class="wacts"><a class="btn btn-primary" href="app.html#round=' + id + '">See the results</a></div>'
       : '<div><b><span class="wdot" aria-hidden="true"></span>Round in play' + (c.name ? " · " + esc(c.name) : "") + "</b><small>" +
-        (watchFailed ? "Can’t reach the club just now" : "Scores at " + esc(when)) + " · updates every minute</small></div>" +
+        (watchFailed ? "Can’t reach the club just now" : "Scores at " + esc(when)) + (syncQuiet() ? " · no new scores for a while: press Refresh" : " · updates every minute") + "</small></div>" +
         '<div class="wacts"><button type="button" class="btn" id="watchRefresh">Refresh</button>' + edit + "</div>";
   }
   if (WATCH) document.getElementById("watchBar").addEventListener("click", function (e) { if (e.target.closest("#watchRefresh")) watchSync(); });
@@ -4429,6 +4493,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     else if (v === "test") renderTest();
     else { renderCourse(); renderGroups(); }
     try { window.scrollTo(0, 0); } catch (e) {}
+    // The minute-by-minute asking has stopped (no new score for a while): opening a screen asks once
+    if (state.club && !testing && syncQuiet() && !state.club.roundClosed) syncSoon();
     // On a phone the Scores screen opens at the hole, so the players show above the number pad (the notes are just above)
     // (not in the phone app, whose short header and tabs fit above the hole)
     if (v === "scores" && isPhone() && !APP) scrollToHole();
