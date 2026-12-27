@@ -2357,11 +2357,28 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
           '<div class="cg-acts"><a class="btn" href="#stableford">See the results</a><a class="btn" href="#scores">See the scores</a></div>';
     el.innerHTML = html; el.hidden = false;
   }
+  // Before the phone's scores are cleared (End this round, Clear players and scores): in a club game, scores not yet at
+  // the club are sent first; if they still can't be (no signal, signed out), the player is told how many would be lost
+  // and chooses. done(warn) gets the warning to add to the question, "" when everything is at the club.
+  function unsentFirst(done) {
+    if (!state.club || testing || !pendingChanges().length) return done("");
+    clubNote("Sending this phone’s scores to the club first…");
+    var after = function () {
+      clubNote("");
+      var n = state.club ? pendingChanges().length : 0;
+      done(n ? " " + n + " score" + (n === 1 ? "" : "s") + " on this phone haven’t reached the club yet" +
+        (syncState.signin ? " (sign in again on the club page)" : " (no connection)") +
+        ", so they would be lost. Wait until you have signal, then try again." : "");
+    };
+    Promise.resolve(syncScores()).then(after, after);
+  }
   document.getElementById("roundCard").addEventListener("click", function (e) {
     if (!e.target.closest("#endRound")) return;
-    ask("End this round? Every player and score on this phone is cleared, so it can’t be continued." +
-      (state.club ? " The scores stay at the club: load the game again to see them." : ""), "End round", function () {
-      clearEverything(); clubNote(""); show();
+    unsentFirst(function (warn) {
+      ask("End this round? Every player and score on this phone is cleared, so it can’t be continued." +
+        (warn || (state.club ? " The scores stay at the club: load the game again to see them." : "")), warn ? "End round and lose them" : "End round", function () {
+        clearEverything(); clubNote(""); show();
+      });
     });
   });
   function renderNewGame() {
@@ -2434,16 +2451,19 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     });
     return out;
   }
+  // Answers a promise that settles once the club has answered (and any send asked for meanwhile is done), so
+  // unsentFirst() can see what's still to send; it never rejects
+  var syncRun = null;
   function syncScores() {
     if (WATCH) return watchSync(); // watching: only reading the scores
-    if (!state.club || testing) return;
-    if (syncBusy) { syncAgain = true; return; }
+    if (!state.club || testing) return Promise.resolve();
+    if (syncBusy) { syncAgain = true; return syncRun; }
     clearTimeout(syncTimer);
     var gameId = state.club.id, sent = JSON.parse(JSON.stringify(state.scores)), changes = pendingChanges(), ch = state.club.chMark || "";
     syncBusy = true;
     if (changes.length) lastNewAt = Date.now();
     // Nothing to send: only read (a lighter ask for the club than sending)
-    (changes.length ? clubApi("POST", "/games/" + gameId + "/scores", { changes: changes, ch: ch })
+    return syncRun = (changes.length ? clubApi("POST", "/games/" + gameId + "/scores", { changes: changes, ch: ch })
       : clubApi("GET", "/games/" + gameId + "/scores?ch=" + encodeURIComponent(ch))).then(function (d) {
       if (!state.club || state.club.id !== gameId) return; // another game was loaded meanwhile
       noteClubScores(d.scores);
@@ -2459,13 +2479,16 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       if (chs && JSON.stringify(chs) !== JSON.stringify(state.club.challenges || [])) { state.club.challenges = chs; renderChallenges(); }
       if (anyScores() && !state.locked) { state.locked = true; state.lockedAt = new Date().toISOString(); }
       save();
-      syncState = { ok: true, at: new Date(), signin: false };
+      // Scores the club refused (December 2026, from the code review: an organiser moved a player to another group, or
+      // their round was closed on another phone) have just been put back to the club's; the player is told, with a link
+      // to the latest players. A send that's all accepted clears it; a read keeps what the last send said.
+      syncState = { ok: true, at: new Date(), signin: false, refused: changes.length ? +d.refused || 0 : syncState.refused || 0 };
       if (r.changed) showSharedScores();
     }, function (e) {
-      syncState = { ok: false, at: syncState.at, signin: e.status === 401 };
+      syncState = { ok: false, at: syncState.at, signin: e.status === 401, refused: syncState.refused || 0 };
     }).then(function () {
       syncBusy = false; renderSyncLine();
-      if (syncAgain) { syncAgain = false; syncScores(); }
+      if (syncAgain) { syncAgain = false; return syncScores(); }
     });
   }
   // Soon after a score is entered (a few quick taps go together)
@@ -2634,11 +2657,15 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (!state.club) { el.hidden = foot.hidden = true; el.innerHTML = foot.innerHTML = ""; return; }
     var waiting = pendingChanges().length, t = syncState.at;
     var when = t ? clubTime(("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2)) : "";
-    el.hidden = syncState.ok !== false; foot.hidden = false;
-    el.className = "syncline" + (syncState.ok === false ? " off" : "");
+    var refused = syncState.ok && !state.club.roundClosed ? syncState.refused || 0 : 0;
+    el.hidden = syncState.ok !== false && !refused; foot.hidden = false;
+    el.className = "syncline" + (syncState.ok === false || refused ? " off" : "");
     el.innerHTML = syncState.ok === false
       ? (syncState.signin ? 'You’re not signed in, so the scores aren’t shared with the other phones. Sign in on the <a href="./">club page</a>, then come back.'
         : "Can’t reach the club: the scores are kept on this phone" + (waiting ? " and sent when it’s back" : "") + ".")
+      : refused ? (refused === 1 ? "A score" : refused + " scores") + " entered here " + (refused === 1 ? "wasn’t" : "weren’t") +
+          " accepted by the club, so the club’s are shown: the groups may have changed, or a round was closed on another phone. " +
+          '<a href="?game=' + (+state.club.id) + (APP ? "&app=1" : "") + '#scores">Get the latest players</a>'
       : syncState.ok && state.club.roundClosed ? "The round is closed for everyone: these are the final scores."
       : syncState.ok ? "Scores shared with the other phones · updated " + esc(when) + (waiting ? " · sending…" : "")
       : "Getting the scores from the other phones…";
@@ -4127,8 +4154,10 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
   document.getElementById("resetBtn").addEventListener("click", function () {
     if (!canManage()) return;
-    ask("Clear every player and every score? The course card stays, and the game can be chosen again.", "Clear everything", function () {
-      clearEverything(); renderGame(); renderGroups();
+    unsentFirst(function (warn) {
+      ask("Clear every player and every score? The course card stays, and the game can be chosen again." + warn, warn ? "Clear and lose them" : "Clear everything", function () {
+        clearEverything(); renderGame(); renderGroups();
+      });
     });
   });
 
@@ -4306,6 +4335,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 
   // Loads a club game's players, then opens the Scores screen (goTo "scores", from Start round) or the Players screen
   function loadClubGame(id, goTo) {
+    syncState.refused = 0; // the players are being brought up to date (Get the latest players), or another game loaded
     if (!(state.club && state.club.id === id) && roundStatus().state === "open") {
       history.replaceState(null, "", location.pathname + appSearch() + "#game");
       clubNote("You have a round open in " + esc(roundLabel()) + ". Continue it, or end it, before starting another game.");

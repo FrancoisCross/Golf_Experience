@@ -1172,6 +1172,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   let status = null;        // { needsSetup, me, emailEnabled, session } from /api/status
   let pendingFlash = null;  // message shown at the top of the next screen
   let linkNotice = null;    // invite or sign-in link to show on the next screen
+  let removedOpen = false;  // Members' Removed members panel (the admin's) stays open when the screen is drawn again
   let keepScroll = false;
   let backTo = "games";     // where a game page's back link goes: the events list, the year calendar, the leaderboard or Previous rounds
 
@@ -1304,14 +1305,29 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
   function go(hash) { if (location.hash.slice(1) === hash) router(); else location.hash = hash; }
   function refresh() { keepScroll = true; return router(); }
-  // Runs an action from a button, then redraws the screen with a message
+  // The button last pressed, and when (noted before any screen's own click handler runs): act() switches it off
+  let lastPress = { btn: null, at: 0 };
+  document.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest("button") : null;
+    if (b) lastPress = { btn: b, at: Date.now() };
+  }, true);
+  // Runs an action from a button, then redraws the screen with a message. The button pressed (just now: not one from a
+  // select's change or a drag) is switched off until it's done, so pressing it twice doesn't do it twice (December 2026,
+  // from the code review: a challenge winner was entered twice, and ↑ ↓ or a swap undid itself); the redraw replaces it,
+  // and one that stays on the page (the ask() box's) is switched on again.
   async function act(fn, okMsg) {
-    try { await fn(); if (okMsg) flash(okMsg); }
-    catch (e) {
-      if (e.stale) return; // another screen is on its way
-      if (e.status === 401) { status = null; flash("Please sign in again.", "err"); } else flash(e.message, "err");
+    const b = lastPress.btn && Date.now() - lastPress.at < 1000 && !lastPress.btn.disabled ? lastPress.btn : null;
+    if (b) b.disabled = true;
+    try {
+      try { await fn(); if (okMsg) flash(okMsg); }
+      catch (e) {
+        if (e.stale) return; // another screen is on its way
+        if (e.status === 401) { status = null; flash("Please sign in again.", "err"); } else flash(e.message, "err");
+      }
+      return await refresh();
+    } finally {
+      if (b && b.isConnected) b.disabled = false;
     }
-    return refresh();
   }
 
   // Form fields
@@ -3323,6 +3339,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const players = playingIn(d);
     const reopenBtn = '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="reopenround">Make the round active again</button></div>';
     let html = `<section class="panel" id="results"><h3>Round and results</h3>`;
+    // Rounds a phone closed whose points the club works out differently from the card (migration 0057): the phone's stand
+    html += (d.pointsCheck || []).map((x) => `<p class="warnbox">${esc(x.name)}${x.guest ? " (guest)" : ""}: the phone sent ${plural(x.phone, "point")}, but the club works out ${x.club} from the card. ${esc(x.name)}’s ${x.phone} stands; check the card, and change the points ${g.roundClosed ? "below" : "once the round is closed for everyone"} if it’s wrong.</p>`).join("");
     if (!players.length) return html + '<p class="empty">Nobody played in this event. Members appear here when their answer is Yes.</p>' + (g.roundClosed ? reopenBtn : "") + "</section>";
     const guestTag = (p) => (p.guest ? ' <span class="pill">Guest</span>' : "");
     if (!g.roundClosed) {
@@ -5813,7 +5831,9 @@ ended: "Resigned" }
 
   async function showMembers() {
     if (!isOrg()) return go("games");
-    const [{ members }, join] = await Promise.all([api("GET", "/members"), api("GET", "/join-link")]);
+    const [{ members }, join, gone] = await Promise.all([api("GET", "/members"), api("GET", "/join-link"),
+      isAdmin() ? api("GET", "/members?removed=1").catch(() => ({ members: [] })) : { members: [] }]); // the list still shows if this can't be read
+    const removed = gone.members;
     const setUp = members.filter((m) => m.status === "active").length;
     const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
     // A link made from a member's row shows in that row; a new member's (from the form) at the top, by the form
@@ -5838,7 +5858,14 @@ ended: "Resigned" }
       </details>
       ${MEMBERSHIPS.map(([k]) => [k, members.filter((m) => m.membership === k)]).filter(([, list]) => list.length).map(([k, list]) =>
         `<div class="mgroup" id="members-${k}"><h2 class="section-h">${MEMBERSHIP_GROUP[k]}</h2><span class="count">${list.length}</span></div>
-        <ul class="mlist panel">${list.map((m) => memberRow(m, rowLink && rowLink.id === m.id ? linkBoxHtml(rowLink, true) : "")).join("")}</ul>`).join("")}`, "members");
+        <ul class="mlist panel">${list.map((m) => memberRow(m, rowLink && rowLink.id === m.id ? linkBoxHtml(rowLink, true) : "")).join("")}</ul>`).join("")}
+      ${removed.length ? `<details class="panel addbox" id="removedBox"${removedOpen ? " open" : ""}><summary>Removed members (${removed.length})</summary>
+        <p class="hint">They can’t sign in and aren’t listed anywhere else, but what they played stays in the results and leaderboards. Bring someone back and they can sign in again as before. Their answers to events and tours still to come, and their call outs, don’t come back.</p>
+        <ul class="mlist">${removed.map((m) => `<li><div><b>${esc(m.name)}</b> ${m.role !== "member" ? `<span class="pill">${ROLE_NAME[m.role]}</span>` : ""}
+          <small>${[m.email, m.removedOn && "removed " + longDate(m.removedOn)].filter(Boolean).map(esc).join(" · ")}</small></div>
+          <div class="actions"><button type="button" class="btn" data-restore="${m.id}">Bring back</button></div></li>`).join("")}</ul></details>` : ""}`, "members");
+    const rb = document.getElementById("removedBox");
+    if (rb) rb.ontoggle = () => { removedOpen = rb.open; };
     // The row's link in view (the page stays where it was; this only moves it if the box would be off the screen)
     const rl = document.getElementById("rowlink");
     if (rl) rl.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -5857,6 +5884,12 @@ ended: "Resigned" }
       if (e.target.closest("[data-linkdone]")) return refresh();
       const b = e.target.closest("[data-link]");
       if (b) { const m = members.find((x) => x.id === +b.dataset.id); return act(() => makeLink(m, b.dataset.link)); }
+      const rs = e.target.closest("[data-restore]");
+      if (rs) {
+        const m = removed.find((x) => x.id === +rs.dataset.restore);
+        return ask(`Bring ${m.name} back? They’re listed again and can sign in as before.`, "Bring back",
+          () => act(() => api("POST", `/members/${m.id}/restore`), `${m.name} is back.`));
+      }
       const j = e.target.closest("[data-join]");
       if (!j) return;
       const make = (msg) => act(() => api("POST", "/join-link"), msg);
@@ -5926,7 +5959,7 @@ ended: "Resigned" }
       if (c) return copyText(c.dataset.copy, c);
       const b = e.target.closest("[data-link]");
       if (b) return act(() => makeLink(m, b.dataset.link));
-      if (e.target.closest("[data-remove]")) ask(`Remove ${m.name}? Their details and bookings are deleted, and this can’t be undone.`, "Remove", async () => {
+      if (e.target.closest("[data-remove]")) ask(`Remove ${m.name}? They’re signed out, can’t sign in again and aren’t listed any more, and their answers to events and tours still to come are taken away. What they’ve already played stays in the results and leaderboards. You can bring them back from Removed members, at the foot of Members.`, "Remove", async () => {
         try { await api("DELETE", "/members/" + id); flash(`${m.name} removed.`); go("members"); } catch (x) { flash(x.message, "err"); refresh(); }
       });
     };

@@ -1443,13 +1443,41 @@ await step("Adding them makes closed Stableford events with each member's positi
   assert.deepEqual(lb.players.map((p) => [p.name, p.games, p.total, p.qualified]),
     [["Olivia", 2, 710, false], ["Fran", 1, 600, false], ["Mike", 1, 330, false], ["Renée", 1, 120, false]]);
 });
+await step("Removing a member keeps what they played: they leave the members list, but their results stay on the leaderboard, and the admin can bring them back", async () => {
+  expect(await org.del("/members/" + reneeId), FORBIDDEN);
+  expect(await admin.del("/members/" + reneeId), 200);
+  assert.ok(!expect(await org.get("/members"), 200).members.some((m) => m.id === reneeId), "not listed any more");
+  assert.ok(expect(await mem.get("/leaderboard?year=2001"), 200).players.some((p) => p.name === "Renée" && p.total === 120), "still on the leaderboard");
+  // Not managed or added to anything any more, and not removed twice
+  expect(await admin.patch("/members/" + reneeId, { name: "Renée B" }), NOT_FOUND);
+  expect(await admin.post(`/members/${reneeId}/invite`), NOT_FOUND);
+  expect(await admin.del("/members/" + reneeId), NOT_FOUND);
+  // Their email is free for someone new, who doesn't get their results
+  const again = expect(await admin.post("/members", { name: "Renée New", email: "renee@example.com" }), 200).member;
+  assert.notEqual(again.id, reneeId);
+  assert.ok(expect(await mem.get("/leaderboard?year=2001"), 200).players.every((p) => p.name !== "Renée New"));
+  // The admin sees the removed members and can bring one back, but not while someone else uses their email
+  expect(await org.get("/members?removed=1"), FORBIDDEN);
+  const gone = expect(await admin.get("/members?removed=1"), 200).members.find((m) => m.id === reneeId);
+  assert.deepEqual([gone.status, gone.removedOn, gone.fullUntil], ["removed", nzDate(0), nzDate(0)]);
+  expect(await org.post(`/members/${reneeId}/restore`), FORBIDDEN);
+  assert.match(expect(await admin.post(`/members/${reneeId}/restore`), 409).error, /renee@example\.com/);
+  expect(await admin.del("/members/" + again.id), 200);
+  // Back as she was (invited: she never set up), her full membership no longer ended, listed again with her results
+  const back = expect(await admin.post(`/members/${reneeId}/restore`), 200).member;
+  assert.deepEqual([back.status, back.fullUntil, back.removedOn], ["invited", "", ""]);
+  assert.ok(expect(await org.get("/members"), 200).members.some((m) => m.id === reneeId));
+  assert.ok(!expect(await admin.get("/members?removed=1"), 200).members.some((m) => m.id === reneeId));
+  expect(await admin.post(`/members/${reneeId}/restore`), 400);
+  assert.ok(expect(await mem.get("/leaderboard?year=2001"), 200).players.some((p) => p.name === "Renée" && p.total === 120));
+  expect(await admin.del("/members/" + reneeId), 200);
+});
 await step("The same results again are already in the app, and nothing is added twice", async () => {
   const d = expect(await org.post("/rounds/import", { events: past({ memberId: orgId }).slice(0, 2), add: true }), 200);
   assert.deepEqual(d.events.map((e) => !!e.existing), [true, true]); assert.equal(d.added, 0);
   const rounds = expect(await org.get("/rounds?year=2001"), 200).rounds;
   assert.equal(rounds.length, 2);
   for (const r of rounds) expect(await delGame(r.id), 200);
-  expect(await admin.del("/members/" + reneeId), 200);
 });
 
 console.log("\nThe final game of the year and its handicap adjustments");
@@ -1760,7 +1788,7 @@ await step("The scoring app sends a knockout result once both rounds are closed;
   let d = expect(await org.post(`/knockouts/${k.id}/entries`, { memberIds: ids }), 200);
   d = expect(await org.post(`/knockouts/${k.id}/divisions/${koDiv(d, "Division A").id}/draw`, { byes: [] }), 200);
   assert.deepEqual(koDiv(d, "Division A").rounds[0].matches.map((m) => [m.a.name, m.b.name].sort().join(" v ")).sort(), ["Mike v R1", "R2 v R3"]);
-  const g = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", matchPlay: true, knockoutId: k.id }), 200).game;
+  const g = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", matchPlay: true, knockoutId: k.id, courseId: "" }), 200).game; // a course typed, not from the list: the club can't check the cards, so the phone's result is taken
   for (const [id, team, matchNo] of [[ids[0], "blue", 1], [ids[3], "red", 1], [ids[1], "blue", 2], [ids[2], "red", 2]]) {
     expect(await org.put(`/games/${g.id}/bookings/${id}`, { answer: "yes" }), 200);
     expect(await org.put(`/games/${g.id}/bookings/${id}`, { team, matchNo }), 200);
@@ -1806,7 +1834,7 @@ await step("Knockout players are drawn together only for a match still to play, 
   d = expect(await org.post(`/knockouts/${k.id}/divisions/${koDiv(d, "Division A").id}/draw`, { byes: [] }), 200);
   assert.deepEqual(koDiv(d, "Division A").rounds[0].matches.map((m) => [m.a.name, m.b.name]), [["K1", "K4"], ["K2", "K3"]]);
   // K1 beats K4 in one event, the result sent from the scoring app
-  const g1 = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", matchPlay: true, knockoutId: k.id }), 200).game;
+  const g1 = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", matchPlay: true, knockoutId: k.id, courseId: "" }), 200).game; // a course typed, not from the list: the club can't check the cards, so the phone's result is taken
   for (const [i, team] of [[0, "blue"], [3, "red"]]) {
     expect(await org.put(`/games/${g1.id}/bookings/${ids[i]}`, { answer: "yes" }), 200);
     expect(await org.put(`/games/${g1.id}/bookings/${ids[i]}`, { team, matchNo: 1 }), 200);
@@ -1914,7 +1942,59 @@ await step("Closing the round for everyone closes the rounds no phone closed, wi
   assert.equal(expect(await org.get("/analysis?member=" + memId), 200).member.id, orgId, "asking for someone else shows your own");
   const ad = expect(await admin.get(`/analysis?member=${orgId}&year=all`), 200);
   assert.ok(ad.members.length > 0 && ad.member.id === orgId && !ad.member.me && ad.year === "all" && ad.rounds.some((x) => x.id === g.id));
+  // The cards are saved as they were when the round closed (migration 0056): the admin changing Tee 59's ratings later
+  // doesn't change the playing handicaps, the singles or My Golf
+  const before = expect(await admin.get("/courses/" + wainui.id), 200).course;
+  expect(await admin.put("/courses/" + wainui.id, { ...before, tees: before.tees.map((t) => (t.id === "59" ? { ...t, slope: 140, cr: 75 } : t)) }), 200);
+  const kept = expect(await mem.get(`/games/${g.id}/cards`), 200), tenKept = kept.players.find((p) => p.name === "Ten");
+  assert.deepEqual([tenKept.hcp, Number(tenKept.tee.slope), kept.singles[0].result.short], [8, 117, "4&3"]);
+  assert.equal(expect(await org.get("/games/" + g.id), 200).results.find((r) => r.name === "Ten").playingHcp, 8);
+  assert.equal(expect(await org.get("/analysis"), 200).rounds.find((x) => x.id === g.id).playingHcp, mine.playingHcp);
+  // Made active and closed again, they're saved afresh: Ten now 10 × 140 ÷ 113 + 75 − 72 = 15.39, so 15
+  expect(await org.post(`/games/${g.id}/reopen-round`), 200);
+  expect(await org.post(`/games/${g.id}/close-round`), 200);
+  assert.equal(expect(await mem.get(`/games/${g.id}/cards`), 200).players.find((p) => p.name === "Ten").hcp, 15);
+  expect(await admin.put("/courses/" + wainui.id, before), 200);
   expect(await delGame(g.id), 200);
+});
+
+await step("The club checks what a phone sends against the card: points it works out differently are shown to organisers, and a knockout winner the cards don't give is refused", async () => {
+  const wainui = expect(await org.get("/courses"), 200).courses.find((c) => c.name === "Wainui");
+  const g = expect(await org.post("/games", { name: "Check the cards", playDate: nzDate(0), format: "stableford", courseId: wainui.id }), 200).game;
+  // No handicap, so no strokes: all 4s at Wainui (ten par 4s at 2, four par 3s at 1, four par 5s at 3) is 36 points
+  const guest = async (name) => expect(await org.post(`/games/${g.id}/guests`, { name, handicapIndex: "" }), 200).guest.id;
+  const wrong = await guest("Wrong"), right = await guest("Right");
+  expect(await close(org, g.id, "g" + wrong, 30), 200);
+  expect(await close(org, g.id, "g" + right, 36), 200);
+  assert.deepEqual(expect(await org.get("/games/" + g.id), 200).pointsCheck, [{ name: "Wrong", guest: true, phone: 30, club: 36 }]);
+  assert.equal(expect(await mem.get("/games/" + g.id), 200).pointsCheck, undefined, "only organisers see it");
+  expect(await org.post(`/games/${g.id}/rounds/g${wrong}/reopen`), 200);
+  assert.deepEqual(expect(await org.get("/games/" + g.id), 200).pointsCheck, [], "reopened, there's nothing to check");
+  expect(await delGame(g.id), 200);
+  // A knockout pair on Wainui, both off 10.0 from the same tee, so neither gets a stroke: K's 4s beat L's 5s on every
+  // hole, 10 up with 8 to play after the 10th: K wins 10&8, whatever the phone says
+  const year = +nzDate(0).slice(0, 4);
+  const ids = [];
+  for (const n of ["K", "L"]) ids.push(expect(await admin.post("/members", { name: "Cards " + n, email: `cards${n}@example.com`, handicapIndex: "10.0", sendEmail: false }), 200).member.id);
+  const k = expect(await org.post("/knockouts", { name: "Checked", year }), 200).knockout;
+  let d = expect(await org.post(`/knockouts/${k.id}/entries`, { memberIds: ids }), 200);
+  expect(await org.post(`/knockouts/${k.id}/divisions/${koDiv(d, "Division A").id}/draw`, { byes: [] }), 200);
+  const e = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford", courseId: wainui.id, knockoutId: k.id }), 200).game;
+  for (const [id, team] of [[ids[0], "blue"], [ids[1], "red"]]) {
+    expect(await org.put(`/games/${e.id}/bookings/${id}`, { answer: "yes" }), 200);
+    expect(await org.put(`/games/${e.id}/bookings/${id}`, { team, matchNo: 1 }), 200);
+  }
+  expect(await close(org, e.id, "m" + ids[0], 30), 200);
+  expect(await close(org, e.id, "m" + ids[1], 20, Array(18).fill("5")), 200);
+  const send = (winner, score) => org.post(`/games/${e.id}/knockout-result`, { a: "m" + ids[0], b: "m" + ids[1], winner: "m" + winner, score });
+  assert.match(expect(await send(ids[1], "2 up"), 400).error, /Cards K won 10&8/);
+  expect(await send(ids[0], "1 up"), 200);
+  d = expect(await org.get(`/knockouts/${k.id}`), 200);
+  const m = koDiv(d, "Division A").rounds[0].matches[0];
+  assert.deepEqual([m[m.winner].name, m.score], ["Cards K", "10&8"], "the club's score is kept");
+  expect(await org.del(`/knockouts/${k.id}`), 200);
+  expect(await delGame(e.id), 200);
+  for (const id of ids) expect(await admin.del("/members/" + id), 200);
 });
 
 console.log("\nThe golf tour");
@@ -2335,6 +2415,12 @@ await step("The AGA yearly fee: full members pay it in two halves, pro rata from
   assert.deepEqual(expect(await admin.get("/finance"), 200).receipts.find((x) => x.amountCents === 2900 && x.payerName === "Mike").items.map((i) => [i.feeYear, i.what]), [[y, String(y)]]);
   // A confirmed payment stays the admin's to change; taking the fee away leaves nothing to pay
   expect(await mem.del("/me/fee/payments/" + pid), FORBIDDEN);
+  // Nor can an organiser delete someone else's fee payment, confirmed or still waiting: the fees are the admin's
+  expect(await org.del("/me/fee/payments/" + pid), FORBIDDEN);
+  expect(await mem.post("/me/fee/payments", { amount: "7", year: y }), 200);
+  const waiting = (await fee()).myPayments.payments.find((x) => x.confirmed === false).id;
+  expect(await org.del("/me/fee/payments/" + waiting), FORBIDDEN);
+  expect(await mem.del("/me/fee/payments/" + waiting), 200);
   expect(await admin.put(`/finance/fees/${y}`, { amount: "" }), 200);
   d = await fee();
   assert.deepEqual([d.amountCents, d.myPayments.totalCents, d.myPayments.paidCents], [null, 0, 12900]);
@@ -2984,7 +3070,7 @@ await step("Social games: any member sets one up and runs it; only its players s
   expect(await admin.del("/members/" + samId), 200);
 });
 
-await step("The admin removes a member, with their bookings", async () => {
+await step("The admin removes a member, with their answers to events still to come", async () => {
   expect(await admin.del("/members/" + memId), 200);
   const d = expect(await org.get("/games/" + gameId), 200);
   assert.ok(!d.bookings.some((b) => b.memberId === memId)); assert.equal(d.totals.yes, 0);
