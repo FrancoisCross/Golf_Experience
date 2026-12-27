@@ -572,6 +572,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .subtabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 14px; }
 .subtabs a { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 12px; text-align: center; border: 2px solid var(--line); border-radius: 10px;
   background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; }
+@media (min-width: 1024px) { .subtabs:has(a:nth-child(7)) { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
 .subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
 fieldset.lock { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -694,6 +695,36 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tside.red { border-left: 0; padding: 0 8px 0 0; border-right: 4px solid var(--b); text-align: right; }
 .tvs { color: var(--muted); font-size: 0.82rem; font-weight: 700; }
 @media (max-width: 420px) { .tmatches li { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } .tmatches .tmt { grid-column: 1 / -1; } }
+/* The Tour leaderboard (December 2026, the owner asked): Blue v Red over a tour's games; the phone app's, kept in step */
+.tbsides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tbside { border-radius: 12px; padding: 10px; text-align: center; background: var(--a-soft); border: 2px solid var(--a); color: var(--a); }
+.tbside.red { background: var(--b-soft); border-color: var(--b); color: var(--b); }
+.tbside b { display: block; font-size: 2.8rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tbside span { display: block; font-weight: 700; font-size: 1.1rem; }
+.tbside small { display: block; font-weight: 600; }
+.tbside.lead { background: var(--a); color: var(--surface); } .tbside.red.lead { background: var(--b); }
+.tbbar { position: relative; display: flex; justify-content: space-between; height: 14px; margin: 14px 0 4px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.tbbar i { display: block; background: var(--a); } .tbbar i.red { background: var(--b); }
+.tbbar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+.tbwin { text-align: center; font-size: 1.15rem; font-weight: 700; margin: 10px 0 0; }
+.tbwin small { display: block; font-size: 0.88rem; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.tbgame { padding: 14px 0; border-top: 1px solid var(--line); }
+.tbgame:first-of-type { border-top: 0; padding-top: 4px; }
+.tbghead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.tbghead a { color: inherit; font-weight: 700; font-size: 1.08rem; }
+.tbghead small { display: block; color: var(--muted); }
+.tbscore { flex: none; font-weight: 700; white-space: nowrap; text-align: right; }
+.tbscore .a, .tbres.blue { color: var(--a); } .tbscore .b, .tbres.red { color: var(--b); }
+.tbm .tbres { min-width: 3.6em; text-align: center; font-weight: 700; font-size: 0.9rem; line-height: 1.15; }
+.tbres small { display: block; font-weight: 500; font-size: 0.74rem; color: var(--muted); }
+.tbm .tside { padding-top: 3px; padding-bottom: 3px; }
+.tbm .tside.won { background: var(--a); color: var(--surface); border-radius: 0 8px 8px 0; }
+.tbm .tside.red.won { background: var(--b); border-radius: 8px 0 0 8px; }
+.tbm .tside.won .tyou { color: inherit; background: none; box-shadow: none; text-decoration: underline; }
+.tbm select { grid-column: 1 / -1; justify-self: end; max-width: 100%; }
+.tbgame > .btn { margin-top: 10px; }
+@media (max-width: 600px) { .tmatches.tbm li { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } .tbm .tmt { grid-column: 1 / -1; } }
+.tdotn { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; background: var(--a); } .tdotn.red { background: var(--b); }
 .dmatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .dmatch { border-radius: 12px; padding: 8px; background: #FFFFFF; color: #13261C; min-width: 0; }
 .dmatch.over { box-shadow: 0 0 0 3px #F5C518; }
@@ -1187,6 +1218,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   ];
   const FORMAT_NAME = {};
   FORMAT_GROUPS.forEach((g) => g[1].forEach(([id, name]) => { FORMAT_NAME[id] = name; }));
+  // The formats whose holes are decided on net strokes or Stableford points, and the usual one of each: the server's
+  // HOLE_BASIS (keep in step). basisText() is the event's, "" for a format without the choice.
+  const HOLE_BASIS = { two_stc: "stableford", singles: "stableford", better_ball: "net", best_balls: "stableford", yellow: "stableford", shamble: "stableford",
+    foursomes: "net", greensomes: "net", chapman: "net", scramble: "net", texas: "net", nassau: "net" };
+  const BASIS_CHOICES = [["stableford", "Stableford points"], ["net", "Net strokes"]];
+  const basisText = (g) => (g.basis === "stableford" ? "on Stableford points" : g.basis === "net" ? "on net strokes" : "");
   // Players each team needs in a match, [fewest, most]: the same as "side" in the scoring app's GAMES
   const FORMAT_SIDE = {
     two_stc: [2, 2], better_ball: [2, 2], best_balls: [3, 4], yellow: [3, 4], shamble: [2, 4], singles: [1, 1],
@@ -1322,7 +1359,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The menu link each screen marks, by the start of its address (#game=12 is "game"); a screen not listed marks the
   // link of its tab (an event marks Events, Previous rounds or Leaderboard, as its back link does)
   const SIDE_OF = { "": "", dashboard: "dashboard", games: "games", newgame: "games", editgame: "games", rounds: "rounds", year: "year",
-    leaderboard: "leaderboard", divisions: "leaderboard", pinkboard: "leaderboard", mpboard: "leaderboard", chboard: "leaderboard", coboard: "leaderboard", adjust: "leaderboard",
+    leaderboard: "leaderboard", divisions: "leaderboard", pinkboard: "leaderboard", mpboard: "leaderboard", chboard: "leaderboard", coboard: "leaderboard", tourboard: "leaderboard", adjust: "leaderboard",
     points: "points", knockouts: "knockouts", knockout: "knockouts", tours: "tours", tour: "tours", newtour: "tours", edittour: "tours", tourgames: "tours", tourdraw: "tours",
     courses: "courses", course: "courses", newcourse: "courses", editcourse: "courses", members: "members", member: "members", handicaps: "handicaps",
     memberships: "memberships", finance: "finance", finout: "finout", finoutrep: "finout", finevents: "finevents", finevent: "finevents",
@@ -1598,6 +1635,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if ((m = h.match(/^admin(?:=(\d{4}))?$/))) return await showAdminFees(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^chboard(?:=(\d{4}))?$/))) return await showChallengeBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^pinkboard(?:=(\d{4}))?$/))) return await showPinkBoard(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^tourboard(?:=(\d{4}))?$/))) return await showTourBoardYear(m[1] ? +m[1] : 0);
       if ((m = h.match(/^coboard(?:=(\d{4}))?$/))) return await showCalloutBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^mpboard(?:=(\d{4}))?$/))) return await showMatchBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^adminpoints(?:=(\d{4}))?$/))) return await showPoints(m[1] ? +m[1] : new Date().getFullYear(), true);
@@ -1845,7 +1883,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // tabs, from /leaderboard, and the leaders at the foot
   const DASH_LB = 8;
   const posBadge = (p, list) => `<span class="pos-b${p.place && p.place <= 3 ? " p" + p.place : ""}">${placeText(p, list)}</span>`;
-  function dashBoard(d, y) {
+  function dashBoard(d, y, tb) {
     const table = (players, overall) => {
       const q = players.filter((p) => p.qualified), list = q.concat(players.filter((p) => !p.qualified)).slice(0, DASH_LB);
       if (!list.length) return `<p class="empty">No results in ${y} yet.</p>`;
@@ -1860,6 +1898,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         d.pink.slice(0, DASH_LB).map((p) => `<tr${p.me ? ' class="me"' : ""}><td>${posBadge(p, d.pink)}</td><td><b>${esc(p.name)}</b></td><td class="n"><b>${fmtPts(p.points)}</b></td></tr>`).join("") + "</tbody></table></div>"
       : `<p class="empty">No Pink Scooter awards in ${y} yet.</p>`;
     const panes = [["overall", "Overall", table(d.players, true)]].concat(d.divisions.map((x, i) => ["div" + i, x.name, table(x.players, false)]), [["pink", "Pink Scooter", pink]]);
+    // This year's golf tours (the latest first): each team's points, and the points to win
+    if (tb && tb.tours.length) panes.push(["tour", "Tour", `<div class="scroll"><table class="dt"><thead><tr><th>Tour</th><th class="n">Blue</th><th class="n">Red</th><th class="n">To win</th><th class="n">Finished</th></tr></thead><tbody>` +
+      tb.tours.map((t) => `<tr><td><a href="#tourboard=${y}"><b>${esc(t.name)}</b></a><small>${t.winner === "halved" ? "Halved" : t.winner ? `${TB_NAME[t.winner]} won` : t.blue === t.red ? "Level" : `${TB_NAME[t.blue > t.red ? "blue" : "red"]} lead by ${halfText(Math.abs(t.blue - t.red))}`}</small></td>
+        <td class="n"><b style="color:var(--a)">${halfText(t.blue)}</b></td><td class="n"><b style="color:var(--b)">${halfText(t.red)}</b></td><td class="n">${t.total ? (t.estimated ? "about " : "") + halfText(t.toWin) : "–"}</td><td class="n">${t.decided} of ${t.total}</td></tr>`).join("") + "</tbody></table></div>"]);
     const counted = d.games.filter((g) => g.roundClosed && !g.tour && g.status !== "cancelled").length;
     const lead = (players) => players.filter((p) => p.qualified && p.place === 1);
     const foot = [d.divisions.length ? `<span><b>Division leaders</b> · ${d.divisions.map((x) => `${esc(x.name)}: ${lead(x.players).length ? esc(listText(lead(x.players).map((p) => p.name))) + " " + fmtPts(lead(x.players)[0].total) : "none yet"}`).join(" · ")}</span>` : "",
@@ -2016,11 +2058,11 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     // A part that can't be read is left out; a newer screen, or a lost sign-in, still stops the screen
     const opt = (p) => p.catch((e) => { if (e.stale || e.status === 401) throw e; return null; });
     const none = Promise.resolve(null);
-    const [gl, r1, mem, fin, out, fee, hcp, lb, cb] = await Promise.all([api("GET", "/games"), opt(api("GET", "/rounds?year=" + y)),
+    const [gl, r1, mem, fin, out, fee, hcp, lb, cb, tb] = await Promise.all([api("GET", "/games"), opt(api("GET", "/rounds?year=" + y)),
       isOrg() ? opt(api("GET", "/members")) : none,
       isAdmin() ? opt(api("GET", "/finance")) : none, isAdmin() ? opt(api("GET", "/finance/out")) : none,
       isAdmin() ? opt(api("GET", "/finance/fees?year=" + y)) : none, isAdmin() ? opt(api("GET", "/finance/handicap?year=" + y)) : none,
-      opt(api("GET", "/leaderboard?year=" + y)), opt(api("GET", "/challenge-board?year=" + y))]);
+      opt(api("GET", "/leaderboard?year=" + y)), opt(api("GET", "/challenge-board?year=" + y)), opt(api("GET", "/tour-board?year=" + y))]);
     backTo = "dashboard";
     const coming = notInTour(gl.games).filter((g) => g.playDate >= gl.today && g.status !== "cancelled" && !g.roundClosed).slice(0, DASH_EVENTS);
     // Organisers: who has paid for the next few events (from each event's own page). Last year's rounds only when this
@@ -2112,7 +2154,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       <div class="actions">${isOrg() ? '<a class="btn btn-primary" href="#newgame">+ New event</a>' : ""}${fin ? '<a class="btn" href="#finance">Money in</a>' : ""}<a class="btn" href="#games">All events</a></div></div>
       <section class="kpis" aria-label="Key figures">${kpis.join("")}</section><div class="dgrid">${tracking}${side}</div>`;
     // The club champs and the challenges this year (v2, the owner asked)
-    if (lb || cb) html += `<div class="dgrid">${lb ? dashBoard(lb, y) : ""}${cb ? dashChallenges(cb, y) : ""}</div>`;
+    if (lb || cb) html += `<div class="dgrid">${lb ? dashBoard(lb, y, tb) : ""}${cb ? dashChallenges(cb, y) : ""}</div>`;
 
     // The admin: the latest payments, and Money in by type
     if (fin) {
@@ -2352,7 +2394,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The two leaderboards, as tabs: everyone together, and each division on its own
   // (and, December 2026, the Challenges and Match Play leaderboards)
   const lbTabs = (y, which) => `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "overall", "Overall leaderboard"], ["divisions", "divisions", "Divisional leaderboard"],
-    ["pinkboard", "pink", "Pink Scooter"], ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"], ["coboard", "callouts", "Call Outs"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+    ["pinkboard", "pink", "Pink Scooter"], ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"], ["coboard", "callouts", "Call Outs"], ["tourboard", "tour", "Tour"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
 
   /* ---------- The Pink Scooter award: a point for each event a full member finished last in ---------- */
   async function showPinkBoard(y) {
@@ -3176,7 +3218,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const teeOptions = (p) => `<option value=""${p.tee ? "" : " selected"}>${esc(unset)}</option>` +
       tees.map(([v, l]) => `<option value="${esc(v)}"${p.tee === v ? " selected" : ""}>${esc(l)}</option>`).join("");
     // On a computer (a mouse), players can also be dragged: onto a team, or onto another player to swap them
-    const canDrag = matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const canDrag = !g.drawn && matchMedia("(hover: hover) and (pointer: fine)").matches;
     const row = (p) => {
       if (p.guest && editGuest === p.id) {
         return `<div class="lp" data-team="${p.team}"><form class="form" id="gEdit" data-keep>
@@ -3186,7 +3228,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       const facts = p.handicapIndex ? "Index " + p.handicapIndex : "No Handicap Index";
       return `<div class="lp" data-team="${p.team}" data-key="${p.key}"${canDrag ? ' draggable="true"' : ""}><div>${canDrag ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ""}<b>${esc(p.name)}</b>` +
         `${p.guest ? ' <span class="pill">Guest</span>' : ""}${p.cart ? ' <span class="pill cart">Cart</span>' : ""}${koPill(p)}<small>${esc(facts)}</small></div>
-        <div class="lp-ctl"><select data-place="${p.key}" aria-label="Match and team for ${esc(p.name)}">${placeOptions(p)}</select>
+        <div class="lp-ctl"><select data-place="${p.key}"${g.drawn && !p.guest ? " disabled" : ""} aria-label="Match and team for ${esc(p.name)}">${placeOptions(p)}</select>
           <select data-tee="${p.key}" aria-label="Tee for ${esc(p.name)}">${teeOptions(p)}</select>
           ${p.guest ? `<button type="button" class="btn" data-gedit="${p.id}">Edit</button><button type="button" class="btn danger" data-gdel="${p.id}" data-name="${esc(p.name)}">Remove</button>` : ""}</div></div>`;
     };
@@ -3195,10 +3237,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const zone = (place, empty, list) => `<div class="dz" data-drop="${place}">` + (list.length ? list.map(row).join("") : canDrag ? `<p class="dz-empty">${esc(empty)}</p>` : "") + "</div>";
     const carts = players.filter((p) => p.cart).length;
     let html = `<section class="panel" id="lineup"><h3>Line-up (${players.length} playing${carts ? `, ${plural(carts, "cart")}` : ""})</h3>
-      <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. ${{ one: "Matches tee off in order from hole 1, Match 1 first.", two: `Matches start two at a time: 1, 3, 5… on hole ${g.startHoleA} and 2, 4, 6… on hole ${g.startHoleB}.`, shotgun: "It’s a shotgun start: every match starts at the same time, each on its own hole." }[g.format === "singles" ? "" : g.startType || "one"] || "Singles matches go off two at a time, four players together: 1 and 2, then 3 and 4, and so on."}
+      ${g.drawn ? `<p class="warnbox">The groups and tee times come from the draw on <a href="#tour=${g.tourId}">${esc(g.tourName)}</a>, and the scoring app uses them. <a href="#tourdraw=${g.tourId}-${g.tourGameId}">Change the draw</a> to move players. Here you can still choose tees and starting holes, and place guests.</p>` : ""}<p class="hint" style="margin-top:0"${g.drawn ? " hidden" : ""}>Choose a match and team for each player, or press Random draw. ${{ one: "Matches tee off in order from hole 1, Match 1 first.", two: `Matches start two at a time: 1, 3, 5… on hole ${g.startHoleA} and 2, 4, 6… on hole ${g.startHoleB}.`, shotgun: "It’s a shotgun start: every match starts at the same time, each on its own hole." }[g.format === "singles" ? "" : g.startType || "one"] || "Singles matches go off two at a time, four players together: 1 and 2, then 3 and 4, and so on."}
         The times and holes are filled in from the event: change any of them on the match. Use ↑ and ↓ to swap a match with the one before or after it.
         ${canDrag && players.length ? "You can also drag a player onto a team (they go at its end), or onto another player to swap them, in the same team too to change the order. " : ""}Each team keeps the order you put it in: in singles match play, Blue’s first player plays Red’s first. Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
-    if (players.length >= 2) html += `<div class="actions"><button type="button" class="btn btn-primary" data-act="draw">Random draw</button></div>
+    if (players.length >= 2 && !g.drawn) html += `<div class="actions"><button type="button" class="btn btn-primary" data-act="draw">Random draw</button></div>
       <p class="hint">Puts everyone playing into ${GROUP_WORD[drawSide(g.format)]}, at random.${g.knockoutId ? " Knockout opponents who are both playing go first, in the same group, one on each team." : ""}
         Players who asked for a cart are paired up as partners. You can move anyone afterwards.</p>`;
     if (!players.length) html += '<p class="empty">Nobody is playing yet. Members appear here when they say Yes, and you can add guests below.</p>';
@@ -3225,11 +3267,11 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     ms.forEach((mt, i) => {
       const st = groupStart(g, mt.m);
       const why = sideProblem(mt, g.format);
-      const up = i ? `<button type="button" class="btn" data-swap="${ms[i - 1].m}-${mt.m}" aria-label="Move match ${mt.m} earlier">↑</button>` : "";
-      const down = i < ms.length - 1 ? `<button type="button" class="btn" data-swap="${mt.m}-${ms[i + 1].m}" aria-label="Move match ${mt.m} later">↓</button>` : "";
+      const up = i && !g.drawn ? `<button type="button" class="btn" data-swap="${ms[i - 1].m}-${mt.m}" aria-label="Move match ${mt.m} earlier">↑</button>` : "";
+      const down = i < ms.length - 1 && !g.drawn ? `<button type="button" class="btn" data-swap="${mt.m}-${ms[i + 1].m}" aria-label="Move match ${mt.m} later">↓</button>` : "";
       const mc = mt.blue.concat(mt.red).filter((p) => p.cart).length;
       cards += `<div class="mcard"><div class="mhead"><h4>Match ${mt.m}</h4><span class="${why ? "bad" : "count"}">${why || mt.blue.length + " v " + mt.red.length}${mc ? ` · ${plural(mc, "cart")}` : ""}</span>` +
-        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + `</div><div class="mstart"><label>Tee time <select data-gtime="${mt.m}">${options(startTimes(st.time), st.time)}</select></label>
+        (up || down ? `<span class="mmove">${up}${down}</span>` : "") + `</div><div class="mstart"><label>Tee time <select data-gtime="${mt.m}"${g.drawn ? " disabled" : ""}>${options(startTimes(st.time), st.time)}</select></label>
           <label>Starts on <select data-ghole="${mt.m}">${options(Array.from({ length: 18 }, (_, k) => [k + 1, "Hole " + (k + 1)]), st.hole)}</select></label></div>` + zone(`${mt.m}-blue`, "Drag a player here for Blue", mt.blue) + zone(`${mt.m}-red`, "Drag a player here for Red", mt.red) + "</div>";
     });
     // A new match to drag players into: the first match number not used yet
@@ -3486,7 +3528,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const state = cancelled ? "Cancelled" : g.roundClosed ? "Round closed" : past ? "Played" : g.status === "closed" ? "Bookings closed"
       : yesWaits(g, d.today, null) ? `Bookings open ${dayMonth(g.bookingsOpenOn)}` : "Bookings open";
     const meta = [longDate(g.playDate), firstTee(g), g.course, formatName(g),
-      eventTeeName(d) ? "off " + eventTeeName(d) : "", allowOf(g) !== null ? allowOf(g) + "% handicap" : ""].filter(Boolean).join(" · ");
+      eventTeeName(d) ? "off " + eventTeeName(d) : "", basisText(g), allowOf(g) !== null ? allowOf(g) + "% handicap" : ""].filter(Boolean).join(" · ");
     const canEmail = status.emailEnabled && !cancelled && g.playDate >= d.today;
     const top = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="evtop"><div><div class="tags">${kindTag(g)}<span class="chip">${esc(state)}</span>${g.divisions && g.divisions.length ? `<span class="chip">${esc(plural(g.divisions.length, "division"))}</span>` : ""}</div>
@@ -3578,16 +3620,16 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
     const notYet = yesWaits(g, d.today);
     // An event in a tour goes back to the tour, unless opened from the results
-    const inTour = g.tourId && !/^(rounds|leaderboard|divisions|\w+board|analysis)/.test(backTo);
+    const inTour = g.tourId && !/^(tourboard|rounds|leaderboard|divisions|\w+board|analysis)/.test(backTo);
     const back = inTour ? "tour=" + g.tourId : backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = inTour ? esc(g.tourName) : back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
-      : back.startsWith("coboard") ? "Call Outs" : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
-    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") || back.startsWith("coboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
+      : back.startsWith("tourboard") ? "Tour leaderboard" : back.startsWith("coboard") ? "Call Outs" : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
+    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") || back.startsWith("coboard") || back.startsWith("tourboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
       : back.startsWith("dashboard") ? "dashboard" : "games";
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="panel evhead">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
         : `<h2>${esc(longDate(g.playDate))}${kindTag(g)}</h2><p class="big">${esc(where)}</p>`}
-        <p>${esc(formatName(g))}${allowOf(g) !== null ? ", " + allowOf(g) + "% handicap" : ""}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
+        <p>${esc(formatName(g))}${basisText(g) ? ", " + basisText(g) : ""}${allowOf(g) !== null ? ", " + allowOf(g) + "% handicap" : ""}${eventTeeName(d) ? ", off " + esc(eventTeeName(d)) : ""}${priceText(g) ? ". " + esc(priceText(g)) + "." : ""}${g.courseId ? ` <a href="#course=${g.courseId}">The course card ›</a>` : ""}</p>
         ${g.status === "cancelled" ? "" : `<div class="facts" style="margin:0 0 12px"><div><small>Playing</small><b>${sp.taken}${sp.max ? ` of ${sp.max}` : ""}</b></div>` +
           (sp.max ? `<div><small>Spots left</small><b>${sp.left}</b></div>` : "") + (d.waiting.length ? `<div><small>Waiting list</small><b>${d.waiting.length}</b></div>` : "") +
           (cs.max !== null ? `<div><small>Cart seats taken</small><b>${cs.taken} of ${cs.seats}</b></div>` : "") +
@@ -3913,7 +3955,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     if (g.tee === undefined) g.tee = teesOf(g.courseId).usual;
     const teeField = select("Tee", "tee", teeChoices(g.courseId), g.tee || "", "Everyone plays from this tee. You can change a player’s tee in the line-up.");
     const singlesBox = `<div id="mpBox"${IND_FORMATS.includes(g.format) ? "" : " hidden"}><label class="check"><input type="checkbox" name="matchPlay"${g.matchPlay ? " checked" : ""}> Also play singles match play</label>
-      <span class="hint">In each group, Blue’s first player plays Red’s first, and so on, hole by hole on net scores. The Stableford points still decide the results.</span></div>`;
+      <span class="hint">In each group, Blue’s first player plays Red’s first, and so on, hole by hole on Stableford points: the lower handicap plays off 0 and the other gets the difference. The event’s own results don’t change.</span></div>`;
     const courseField = courses.length
       ? select("Course", "courseId", courses.map((c) => [String(c.id), c.name]).concat([["", "Another course (type its name)"]]), g.courseId === null ? "" : String(g.courseId),
         "The scoring app uses this course’s card and tees. The admin looks after the list of courses.") + `<div id="courseTyped"${other ? "" : " hidden"}>${input("Course name", "course", other || "", 'maxlength="60" autocomplete="off"', "A course that isn’t in the list has no card in the scoring app.")}</div>`
@@ -3943,6 +3985,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
           <div class="fgrid c3"><div id="frontBox">${formatSelect(g.format)}</div><div id="backBox"${multi ? "" : " hidden"}>${formatSelect(g.backFormat || "").replace('name="format"', 'name="backFormat"').replace("Game format", "Back 9 format")}</div>
           <div id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.allowance), String(g.allowance ?? 100),
             "The % of their course handicap each player plays off: 100% unless you choose less.")}</div>
+          <div id="basisBox"${g.basis || (!multi && HOLE_BASIS[g.format]) ? "" : " hidden"}>${select("Each hole is decided on", "basis", BASIS_CHOICES, g.basis || HOLE_BASIS[g.format] || "stableford",
+            "The most points, or the fewest net strokes, wins the hole. Every phone uses it.")}</div>
           ${singlesBox}</div>
           <div class="evdivs"><b>Divisions by handicap</b>
             <span class="hint">Each division has a lowest and highest Handicap Index (leave one empty for no limit). Players go in the first division their index fits when their round is closed;
@@ -3978,6 +4022,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       document.querySelector("#frontBox label").firstChild.nodeValue = isMulti() ? "Front 9 format" : "Game format";
       document.getElementById("mpBox").hidden = isMulti() || !IND_FORMATS.includes(form.format.value);
       document.getElementById("allowBox").hidden = isMulti() || FORMAT_ALLOW[form.format.value] === undefined;
+      document.getElementById("basisBox").hidden = isMulti() || !HOLE_BASIS[form.format.value];
     };
     const showTyped = () => { const box = document.getElementById("courseTyped"); if (box) box.hidden = form.courseId.value !== ""; };
     const setCourse = (v) => { form.courseId.value = v; form.courseId.dispatchEvent(new Event("change", { bubbles: true })); };
@@ -4027,7 +4072,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       document.getElementById("startHow").textContent = { one: "Every group starts on hole 1, 8 minutes apart", two: v.startHoleA === v.startHoleB ? "Choose two different starting holes" : `Two groups at a time, on holes ${v.startHoleA} and ${v.startHoleB}, 8 minutes apart`, shotgun: "Every group starts at the first tee time, each on its own hole" }[v.startType] + (v.format === "singles" ? ". Two singles matches go off together, four players a tee time" : "");
       document.getElementById("pvList").innerHTML = row("Start", { one: "Hole 1", two: `Holes ${v.startHoleA} and ${v.startHoleB}`, shotgun: "Shotgun" }[v.startType]) + row("Tour", v.kind === "tour" && v.tourId ? (tours.find((t) => String(t.id) === v.tourId) || { name: "" }).name : "") +
         row("Course", form.courseId && form.courseId.value ? opt("courseId") : v.course) + row("Tee", opt("tee")) +
-        row("Format", isMulti() ? `${opt("format")}, then ${opt("backFormat")}` : opt("format") + (v.matchPlay && IND_FORMATS.includes(v.format) ? " + singles" : "")) + row("Handicap", document.getElementById("allowBox").hidden ? "" : opt("allowance")) +
+        row("Format", isMulti() ? `${opt("format")}, then ${opt("backFormat")}` : opt("format") + (v.matchPlay && IND_FORMATS.includes(v.format) ? " + singles" : "")) + row("Holes won on", document.getElementById("basisBox").hidden ? "" : opt("basis")) + row("Handicap", document.getElementById("allowBox").hidden ? "" : opt("allowance")) +
         row("Players", v.maxPlayers ? `Up to ${v.maxPlayers}` : "No limit") + row("Carts", v.maxCarts ? `${v.maxCarts} (${v.maxCarts * CART_SEATS} seats)` : "No limit") +
         row("Price", [price(v.priceGame) ? price(v.priceGame) + " a game" : "Free", price(v.priceCart) ? price(v.priceCart) + " a cart" : ""].filter(Boolean).join(" · "));
       const open = document.getElementById("pvOpen"), start = document.getElementById("pvStart");
@@ -4092,6 +4137,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       }
       if (e.target.name === "startType") document.getElementById("holesBox").hidden = e.target.value !== "two";
       if (e.target.name === "format") {
+        form.basis.value = HOLE_BASIS[e.target.value] || "stableford"; // the new format's usual one
         // The choice stays; a shared-ball game has none
         const keep = form.allowance.value;
         form.allowance.innerHTML = allowChoices(keep ? +keep : null).map(([v, l]) => `<option value="${esc(v)}"${v === keep ? " selected" : ""}>${esc(l)}</option>`).join("");
@@ -4122,6 +4168,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if (v.courseId) delete v.course;
       v.matchPlay = !!v.matchPlay && !v.backFormat && IND_FORMATS.includes(v.format);
       v.allowance = v.allowance && FORMAT_ALLOW[v.format] !== undefined ? +v.allowance : null;
+      v.basis = !v.backFormat && HOLE_BASIS[v.format] ? v.basis : "";
       v.final = !!v.final;
       v.knockoutId = v.knockoutId ? +v.knockoutId : null;
       v.divisions = readEvDivs();
@@ -4426,7 +4473,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       (g.notes ? `<p class="hint">${esc(g.notes)}</p>` : "") +
       (g.shown || org ? (org && !g.shown ? '<p class="tghide">Only organisers see this draw until it’s shown.</p>' : "") + tgMatches(g)
         : '<p class="hint">The draw isn’t out yet. It usually comes out the night before.</p>') + "</div>";
-    return `<section class="panel"><div class="head-row"><h3 style="margin:0">Games and the draw</h3>${org ? `<a class="btn" href="#tourgames=${d.tour.id}">Set up the games</a>` : ""}</div>` +
+    return `<section class="panel"><div class="head-row"><h3 style="margin:0">Games and the draw</h3><div class="actions">${d.games.length ? `<a class="btn" href="#tourboard=${d.tour.startDate.slice(0, 4)}">Team standings</a>` : ""}${org ? `<a class="btn" href="#tourgames=${d.tour.id}">Set up the games</a>` : ""}</div></div>` +
       (d.games.length ? d.games.map(card).join("") : '<p class="empty">No games set up yet.</p>') + "</section>";
   }
   // The tour's schedule: under each course, the golf tour events played there with their details (a tour's events show here
@@ -4437,11 +4484,76 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       : g.myAnswer === "wait" ? '<span class="pill ask">Waiting list</span>' : g.myAnswer === "no" ? '<span class="pill">Not playing</span>' : g.playDate >= d.today && d.mine && d.mine.answer === "yes" ? '<span class="pill ask">Not answered</span>' : "");
     return list.map((g) => {
       const how = [g.name ? formatName(g) : "", g.teeTime ? (g.startType === "shotgun" ? "shotgun start " : "first tee ") + fmtTime(g.teeTime) : g.startType === "shotgun" ? "shotgun start" : "", g.teeName ? "off " + g.teeName : "",
-        g.allowance === null ? "" : g.allowance + "% handicap"].filter(Boolean).join(" · ");
+        basisText(g), g.allowance === null ? "" : g.allowance + "% handicap"].filter(Boolean).join(" · ");
       const more = [g.playing === 1 ? "1 player" : g.playing + " players", priceText(g)].filter(Boolean).join(" · ");
       return `<div class="tsched"><a href="#game=${g.eventId}"><b>${esc(tgTitle(g))}</b></a>${how ? `<small>${esc(how)}</small>` : ""}<small>${esc(more)}</small>` +
         (g.notes ? `<small>${esc(g.notes)}</small>` : "") + pill(g) + "</div>";
     }).join("");
+  }
+  /* ---------- The Tour leaderboard (December 2026, the owner asked): a tour's Blue v Red standings ----------
+     From GET /tour-board: 1 point for a match won and half a point each for a halved one, the points to win (just over half of
+     all the matches), each game's matches and each player's record. Organisers can enter a match's result, which goes ahead
+     of the one worked out from the scores (tbEdit: the game being entered). The phone app's is the same: keep them in step. */
+  let tbEdit = 0;
+  const halfText = (n) => { const w = Math.floor(n); return n % 1 ? (w || "") + "½" : String(w); };
+  const TB_NAME = { blue: "Blue", red: "Red" };
+  function tourBoardCard(t) {
+    const pts = (n) => halfText(n) + (n === 1 || n === 0.5 ? " point" : " points");
+    const side = (k, o) => `<div class="tbside ${k}${t[k] > t[o] ? " lead" : ""}"><span>${TB_NAME[k]}</span><b>${halfText(t[k])}</b><small>${!t.total ? "" : t.needs[k] ? `needs ${halfText(t.needs[k])} more` : "has enough to win"}</small></div>`;
+    const width = (k) => (t.total ? Math.min(100, t[k] / t.total * 100) : 0);
+    const win = !t.total ? "The points to win show once the tour’s games are set up." : t.winner === "halved" ? "The tour is halved" : t.winner ? `${TB_NAME[t.winner]} have won the tour!` : `${t.estimated ? "About " : ""}${pts(t.toWin)} to win`;
+    const facts = t.total ? `${t.decided} of ${t.estimated ? "about " : ""}${plural(t.total, "match", "matches")} finished` +
+      (t.stands.blue + t.stands.red > t.blue + t.red ? `. As it stands now: Blue ${halfText(t.stands.blue)}, Red ${halfText(t.stands.red)}` : "") : "";
+    return `<section class="panel"><h2>${esc(t.name)}</h2><p class="hint" style="margin-top:0">${esc(tourWhen(t))}</p>
+      <div class="tbsides">${side("blue", "red")}${side("red", "blue")}</div>
+      ${t.total ? `<div class="tbbar" aria-hidden="true"><i style="width:${width("blue")}%"></i><i class="red" style="width:${width("red")}%"></i></div>` : ""}
+      <p class="tbwin">${win}${facts ? `<small>${facts}</small>` : ""}</p>
+      ${t.estimated ? '<p class="hint">Some games don’t have their matches yet, so the points to win are worked out from the players down to play. They’ll be exact once every draw is made.</p>' : ""}
+      <p class="hint"><a href="#tour=${t.id}">Open the tour</a></p></section>
+      <section class="panel"><h3 style="margin-top:0">Games</h3>${t.games.length ? t.games.map((g) => tourBoardGame(t, g)).join("") : '<p class="empty">No games set up yet.</p>'}</section>
+      ${t.players.length ? `<section class="panel"><h3 style="margin-top:0">Players</h3><div class="scroll"><table class="lb"><thead><tr><th>Pos</th><th>Player</th><th class="n">Won</th><th class="n">Halved</th><th class="n">Lost</th><th class="n">Points</th></tr></thead><tbody>` +
+        t.players.map((p) => `<tr class="${p.me ? "me" : ""}"><td class="pos">${placeText(p, t.players)}</td><td><b><span class="tdotn ${p.team}"></span><span class="sr">${TB_NAME[p.team]}: </span>${esc(p.name)}</b></td>
+          <td class="n">${p.won}</td><td class="n">${p.halved}</td><td class="n">${p.lost}</td><td class="n"><b>${halfText(p.points)}</b></td></tr>`).join("") +
+        '</tbody></table></div><p class="hint">Partners who win a match together each show the point here; it counts once for the team.</p></section>' : ""}`;
+  }
+  function tourBoardGame(t, g) {
+    const names = (ps) => ps.map((p) => (p.me ? `<span class="tyou">${esc(p.name)}</span>` : esc(p.name))).join(" &amp; ");
+    const today = t.today, edit = t.canEdit && tbEdit === g.eventId, canEnter = t.canEdit && !g.cancelled && g.matches.length && g.playDate <= today;
+    const res = (m) => {
+      if (m.result === "halved") return `<span class="tbres">½<small>${m.byHand ? "Halved" : "All square"}</small></span>`;
+      if (m.result) return `<span class="tbres ${m.result}">${esc(m.short || TB_NAME[m.result])}<small>${m.byHand ? "Won" : "Final"}</small></span>`;
+      if (m.played) return `<span class="tbres ${m.lead || ""}">${m.lead ? esc(m.short) : "AS"}<small>Thru ${m.played}</small></span>`;
+      return '<span class="tbres">v</span>';
+    };
+    const line = (m) => `<li${m.blue.concat(m.red).some((p) => p.me) ? ' class="me"' : ""}><span class="tmt">${m.time ? esc(fmtTime(m.time)) : "Match " + m.match}</span>` +
+      `<span class="tside blue${m.result === "blue" ? " won" : ""}">${names(m.blue)}</span>${res(m)}<span class="tside red${m.result === "red" ? " won" : ""}">${names(m.red)}</span>` +
+      (edit ? `<select data-tbres="${esc(m.key)}" aria-label="Result: ${esc(m.blue.map((p) => p.name).join(" and "))} v ${esc(m.red.map((p) => p.name).join(" and "))}">` +
+        [["", g.kind === "hand" ? "No result yet" : "Worked out from the scores"], ["blue", "Blue won"], ["halved", "Halved"], ["red", "Red won"]].map(([v, l]) => `<option value="${v}"${(m.byHand ? m.result : "") === v ? " selected" : ""}>${l}</option>`).join("") + "</select>" : "") + "</li>";
+    const note = g.cancelled ? "" : g.kind === "none" ? "No points for the teams: this format is played player by player. For team points, tick “Also play singles match play” on its event, or choose a team format."
+      : g.hidden ? "The draw isn’t out yet. It usually comes out the night before." : !g.matches.length ? "No matches yet."
+      : [g.kind === "hand" ? "The app can’t work out this game’s matches, so an organiser enters the results." : g.roundClosed && g.decided < g.total ? "A match without a result needs one from an organiser." : "",
+        g.unplaced && !g.roundClosed ? `${plural(g.unplaced, "player")} ${g.unplaced === 1 ? "isn’t" : "aren’t"} in a match.` : ""].filter(Boolean).join(" ");
+    return `<div class="tbgame"><div class="tbghead"><div><a href="#game=${g.eventId}">${esc(g.name || formatName(g))}</a><small>${esc([shortDate(g.playDate), g.course, g.name ? formatName(g) : ""].filter(Boolean).join(" · "))}</small></div>` +
+      (g.cancelled ? '<span class="pill">Cancelled</span>' : g.kind === "none" ? "" : `<div class="tbscore"><span class="a">Blue ${halfText(g.blue)}</span> · <span class="b">Red ${halfText(g.red)}</span><small>${g.decided} of ${g.estimated ? "about " : ""}${g.total} finished</small></div>`) + "</div>" +
+      (g.matches.length ? `<ol class="tmatches tbm">${g.matches.map(line).join("")}</ol>` : "") + (note ? `<p class="hint">${note}</p>` : "") +
+      (canEnter ? `<button type="button" class="btn small" data-tbedit="${g.eventId}">${edit ? "Done" : "Enter or change results"}</button>` : "") + "</div>";
+  }
+  async function showTourBoardYear(y) {
+    const d = await api("GET", "/tour-board" + (y ? "?year=" + y : ""));
+    backTo = "tourboard=" + d.year;
+    render(`<div class="head-row"><h2 class="section-h">${d.year} leaderboard</h2><div class="actions">${yearNav("tourboard", d.year, +d.today.slice(0, 4))}</div></div>
+      ${lbTabs(d.year, "tour")}
+      <p class="hint" style="margin-top:0">Blue v Red over a golf tour’s games, as in the Ryder Cup: a match won is 1 point for the team, and a halved match is ½ each. A match counts once it’s decided in the scoring app. The team that gets past half of all the points wins.</p>
+      ${d.tours.length ? d.tours.map((t) => tourBoardCard({ ...t, today: d.today })).join("") : `<section class="panel"><p class="empty">No golf tour in ${d.year}.</p></section>`}`, "leaderboard");
+    view.onclick = (e) => {
+      const b = e.target.closest("[data-tbedit]");
+      if (b) { tbEdit = tbEdit === +b.dataset.tbedit ? 0 : +b.dataset.tbedit; refresh(); }
+    };
+    view.onchange = (e) => {
+      const s = e.target.closest("[data-tbres]"); if (!s) return;
+      const t = d.tours.find((x) => x.games.some((g) => g.eventId === tbEdit)), g = t.games.find((x) => x.eventId === tbEdit);
+      act(() => api("PUT", `/tours/${t.id}/games/${g.tourGameId}/result`, { key: s.dataset.tbres, result: s.value }), s.value ? "Result saved." : "Result cleared.");
+    };
   }
   // Organisers: the tour's games, each opening its draw. A game is a golf tour event: Add a game opens the event form with
   // the tour chosen, and an event already set up can be linked (the same as choosing the tour on its form).
@@ -4544,7 +4656,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const noTeam = d.players.filter((p) => !p.team);
     const nameOf = (mid) => (people.get(mid) || { name: "" }).name;
     const chip = (mid) => {
-      const p = people.get(mid), warn = p.problem === "notJoining" ? "Not joining now" : p.problem === "otherTeam" ? "Changed team" : "";
+      const p = people.get(mid), warn = p.problem === "notJoining" ? "Not joining now" : p.problem === "otherTeam" ? "Changed team" : p.problem === "notPlaying" ? "Said No to this game" : "";
       return `<li class="tchip${mid === tourPick ? " picked" : ""}${warn ? " warn" : ""}" data-mid="${mid}"><span class="grip" aria-hidden="true">⠿</span>` +
         `<span class="nm">${esc(p.name)}<small>${warn || esc(p.handicapIndex || "–") + (p.role ? " · " + esc(TOUR_ROLE[p.role]) : "")}</small></span></li>`;
     };
@@ -4578,7 +4690,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const save = (next, msg) => { saving = true; view.classList.add("saving"); return act(async () => { await api("PUT", `/tours/${t.id}/games/${g.id}/draw`, { rev: g.drawRev, matches: next }); }, msg); };
     const teeOf = (list) => drawTee(list, g);
     const onBoard = wireTourBoard((mid, z, onto) => {
-      const p = people.get(mid) || {}, r = drawMove(ms, mid, p.team, !p.problem && !!p.team, z, onto, most, teeOf, nameOf);
+      const p = people.get(mid) || {}, r = drawMove(ms, mid, p.team, (!p.problem || p.problem === "notPlaying") && !!p.team, z, onto, most, teeOf, nameOf);
       if (!r) return;
       if (typeof r === "string") { flash(r, "err"); refresh(); return; }
       save(r.ms, r.msg);
