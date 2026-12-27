@@ -1200,6 +1200,13 @@ await step("Players level on points are placed on a countback of the cards the p
   expect(await delGame(gid), 200);
 });
 
+await step("Scores can't be sent before the round can start (the day before, at the tee time)", async () => {
+  const gid = expect(await org.post("/games", { name: "Too soon", playDate: nzDate(3), format: "stableford" }), 200).game.id;
+  expect(await org.put(`/games/${gid}/bookings/${orgId}`, { answer: "yes" }), 200);
+  expect(await org.post(`/games/${gid}/scores`, { changes: [{ key: "m" + orgId, hole: 1, score: "4" }] }), 400);
+  expect(await org.post(`/games/${gid}/scores`, { changes: [] }), 200); // reading them is fine
+  expect(await delGame(gid), 200);
+});
 await step("Scores are shared between the phones in a game: each sends its changes and gets every score back", async () => {
   const gid = expect(await org.post("/games", { name: "Shared scores", playDate: nzDate(0), format: "stableford" }), 200).game.id;
   const send = (who, changes) => who.post(`/games/${gid}/scores`, { changes });
@@ -1321,10 +1328,12 @@ await step("A member updates their own handicap, suburb, company and title", asy
 });
 await step("A member can't take someone else’s username", async () => { expect(await mem.put("/me", { username: "Olivia" }), 409); });
 await step("Changing a password needs the current one", async () => { expect(await mem.post("/me/password", { current: "wrong-one", password: "newpass123" }), 400); });
-await step("Changing a password signs out the member’s other phones", async () => {
+await step("Changing a password signs out the member’s other phones, and sign-in links not used yet stop working", async () => {
+  const unused = tokenOf(expect(await org.post(`/members/${memId}/signin-link`), 200).link, "link");
   expect(await mem.post("/me/password", { current: "mikepass1", password: "newpass123" }), 200);
   assert.equal(expect(await mem2.get("/status"), 200).me, null, "other phone still signed in");
   assert.equal(expect(await mem.get("/status"), 200).me.name, "Mike", "this phone was signed out");
+  expect(await new Person().post("/signin", { token: unused }), 400);
 });
 await step("An organiser without a password can add one and sign in with it", async () => {
   expect(await org.post("/me/password", { password: "orgpass99" }), 200);
@@ -2355,11 +2364,12 @@ await step("The club's bank account shows where members pay", async () => {
   expect(await org.put("/finance/settings", { accountName: "AGA", accountNumber: "12-3456-7890123-00" }), FORBIDDEN);
   expect(await admin.put("/finance/settings", { accountName: "AGA", accountNumber: "12-3456-7890123-00" }), 200);
   assert.deepEqual(expect(await mem.get("/games/" + finGame), 200).payTo, { name: "AGA", number: "12-3456-7890123-00" });
-  // Money received stays when its event goes: the payer's name is kept
+  // An event with money in isn't deleted (cancel it instead): the admin deletes its payments on the Finance page first
+  expect(await delGame(finGame), 409);
+  const paid = expect(await admin.get("/finance"), 200).receipts.filter((r) => r.items.some((i) => i.gameId === finGame));
+  assert.ok(paid.length >= 2, "Mike's and Gail's payments");
+  for (const r of paid) expect(await admin.del("/finance/receipts/" + r.id), 200);
   expect(await delGame(finGame), 200);
-  const d = expect(await admin.get("/finance"), 200);
-  const left = d.receipts.filter((r) => r.payerName === "Gail Guest");
-  assert.deepEqual(left.map((r) => r.items[0].what), ["An event since deleted"]);
 
 });
 await step("The AGA yearly fee: full members pay it in two halves, pro rata from the month they join, to the nearest dollar", async () => {
@@ -3000,6 +3010,14 @@ await step("Social games: any member sets one up and runs it; only its players s
   const sam = new Person();
   const added = expect(await admin.post("/members", { name: "Sam Social", email: "sam@example.com", handicapIndex: "20.0" }), 200), samId = added.member.id;
   expect(await sam.post("/invite/" + tokenOf(added.link, "invite"), { username: "samsocial", password: "sampass12" }), 200);
+  // The admin can turn social games off (Admin › Phone app): new ones are refused until they're on again
+  assert.equal(expect(await mem.get("/status"), 200).appSocial, true, "on to start with");
+  expect(await org.put("/app-settings", { social: false }), FORBIDDEN);
+  expect(await admin.put("/app-settings", { social: "no" }), 400);
+  assert.equal(expect(await admin.put("/app-settings", { social: false }), 200).appSocial, false);
+  assert.equal(expect(await mem.get("/status"), 200).appSocial, false);
+  expect(await mem.post("/games", { social: true, playDate: nzDate(0), format: "stableford", courseId: wainui.id }), 400);
+  assert.equal(expect(await admin.put("/app-settings", { social: true }), 200).appSocial, true);
   // Mike sets one up: points, prices, a Major and the like are left out, and he's its first player
   const g = expect(await mem.post("/games", { social: true, name: "Saturday hit", playDate: nzDate(0), format: "stableford", courseId: wainui.id, tee: "59",
     major: true, priceGame: "30", maxPlayers: "4", final: true }), 200).game;

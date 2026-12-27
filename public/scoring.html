@@ -12,7 +12,9 @@
 if (/[?&]watch=\d+(&|$)/.test(location.search)) document.documentElement.classList.add("watch");</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- The fonts load without holding up the page (from the code review): it shows in the phone's own font until they come -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
 /* The Fairway look, the same as the club page: a green banner with mown stripes, a yellow flag, white cards with clean lines */
 :root {
@@ -2454,6 +2456,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // Answers a promise that settles once the club has answered (and any send asked for meanwhile is done), so
   // unsentFirst() can see what's still to send; it never rejects
   var syncRun = null;
+  // The scores loadClubGame() asked for while the players came (from the code review: one after the other, Start round
+  // took twice as long): the first read for that game uses them, once, within half a minute
+  var scoresEarly = null;
   function syncScores() {
     if (WATCH) return watchSync(); // watching: only reading the scores
     if (!state.club || testing) return Promise.resolve();
@@ -2462,9 +2467,12 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     var gameId = state.club.id, sent = JSON.parse(JSON.stringify(state.scores)), changes = pendingChanges(), ch = state.club.chMark || "";
     syncBusy = true;
     if (changes.length) lastNewAt = Date.now();
+    var early = scoresEarly && +scoresEarly.id === +gameId && !changes.length && Date.now() - scoresEarly.at < 30000 ? scoresEarly.p : null;
+    scoresEarly = null;
+    var read = function () { return clubApi("GET", "/games/" + gameId + "/scores?ch=" + encodeURIComponent(ch)); };
     // Nothing to send: only read (a lighter ask for the club than sending)
     return syncRun = (changes.length ? clubApi("POST", "/games/" + gameId + "/scores", { changes: changes, ch: ch })
-      : clubApi("GET", "/games/" + gameId + "/scores?ch=" + encodeURIComponent(ch))).then(function (d) {
+      : early ? early.then(function (d) { return d || read(); }) : read()).then(function (d) {
       if (!state.club || state.club.id !== gameId) return; // another game was loaded meanwhile
       noteClubScores(d.scores);
       var r = mergedScores(d.scores || {}, state.scores, sent);
@@ -2688,8 +2696,17 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (state.club.date && shiftDate(state.club.date, 1) < today) return;
     if (syncScreen()) syncScores();
   }, SYNC_EVERY);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) syncSoon(); });
-  window.addEventListener("online", syncSoon);
+  // The app shown again, or the phone back online: scores still to send go straight away; otherwise the club is asked
+  // only on a screen that shows the scores and not within 30 s of its last answer (from the code review: switching apps
+  // on the course asked every time)
+  function wakeSync() {
+    if (!state.club || testing || document.hidden) return;
+    if (!WATCH && pendingChanges().length) return syncSoon();
+    if (syncState.at && Date.now() - syncState.at < 30000) return;
+    if (syncScreen()) syncSoon();
+  }
+  document.addEventListener("visibilitychange", wakeSync);
+  window.addEventListener("online", wakeSync);
 
   /* ---------- Totals view ---------- */
   // Each side of match m: its players (or its team ball) with the handicap they play off in the match
@@ -4345,6 +4362,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     goTo = goTo === "scores" || (APP && (goTo === "totals" || goTo === "stableford")) ? goTo : "players";
     history.replaceState(null, "", location.pathname + appSearch() + "#" + goTo);
     clubNote("Getting the players from the club…");
+    scoresEarly = WATCH ? null : { id: id, at: Date.now(), p: clubApi("GET", "/games/" + id + "/scores").catch(function () { return null; }) };
     clubApi("GET", "/games/" + id + "/lineup").catch(function (e) {
       if (e.status === 401) throw clubError('Sign in on the <a href="./#game=' + id + '">club page</a> first, then load the game again.');
       if (e.status) throw clubError(esc(e.server ? e.message : "The club server didn’t answer properly. Try again from the club page."));
