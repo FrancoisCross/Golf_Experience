@@ -8,7 +8,9 @@
 <title>AGA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- The fonts load without holding up the page (from the code review): it shows in the phone's own font until they come -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
 /* The Fairway look: a green banner with mown stripes, a yellow flag, white cards with clean lines */
 :root {
@@ -106,6 +108,12 @@ h1 { font-size: 4.4rem; line-height: 0.85; margin: 18px 0 0; font-weight: 800; l
 .panel > :last-child { margin-bottom: 0; }
 .count, .hint, .small { color: var(--muted); font-size: 0.88rem; }
 .empty { color: var(--muted); font-style: italic; }
+/* A thin bar at the top while a screen is on its way (from the code review), shown only after a moment (busy()) */
+#busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .15s; }
+#busy.on { opacity: 1; }
+#busy::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: var(--flag); animation: busy 1.1s ease-in-out infinite; }
+@keyframes busy { from { left: -40%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { #busy::before { animation: none; left: 0; width: 100%; } }
 .big { font-family: var(--font-head); font-size: 1.5rem; font-weight: 700; margin: 0; }
 .notes { white-space: pre-line; background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
 .warnbox { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-weight: 600; }
@@ -1108,6 +1116,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
 
 <div class="wrap">
   <div id="flash" role="status" aria-live="polite"></div>
+  <div id="busy" role="progressbar" aria-label="Loading" hidden></div>
   <main id="view"><p class="empty">Loading…</p></main>
 </div>
 
@@ -1172,6 +1181,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   let status = null;        // { needsSetup, me, emailEnabled, session } from /api/status
   let pendingFlash = null;  // message shown at the top of the next screen
   let linkNotice = null;    // invite or sign-in link to show on the next screen
+  let removedOpen = false;  // Members' Removed members panel (the admin's) stays open when the screen is drawn again
   let keepScroll = false;
   let backTo = "games";     // where a game page's back link goes: the events list, the year calendar, the leaderboard or Previous rounds
 
@@ -1299,19 +1309,38 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     restoreDrafts(drafts);
     ["games", "rounds", "leaderboard", "members", "finance", "me"].forEach((t) => document.getElementById("tab-" + t).setAttribute("aria-current", t === tab ? "page" : "false"));
     markSide(tab);
+    busy(false);
+    // The browser tab says which screen it is (from the code review): the screen's first heading
+    const head = view.querySelector("h1, h2");
+    document.title = head && head.textContent.trim() ? `${head.textContent.trim().slice(0, 60)} · AGA` : "AGA";
     if (!keepScroll) window.scrollTo(0, 0);
     keepScroll = false;
   }
   function go(hash) { if (location.hash.slice(1) === hash) router(); else location.hash = hash; }
   function refresh() { keepScroll = true; return router(); }
-  // Runs an action from a button, then redraws the screen with a message
+  // The button last pressed, and when (noted before any screen's own click handler runs): act() switches it off
+  let lastPress = { btn: null, at: 0 };
+  document.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest("button") : null;
+    if (b) lastPress = { btn: b, at: Date.now() };
+  }, true);
+  // Runs an action from a button, then redraws the screen with a message. The button pressed (just now: not one from a
+  // select's change or a drag) is switched off until it's done, so pressing it twice doesn't do it twice (December 2026,
+  // from the code review: a challenge winner was entered twice, and ↑ ↓ or a swap undid itself); the redraw replaces it,
+  // and one that stays on the page (the ask() box's) is switched on again.
   async function act(fn, okMsg) {
-    try { await fn(); if (okMsg) flash(okMsg); }
-    catch (e) {
-      if (e.stale) return; // another screen is on its way
-      if (e.status === 401) { status = null; flash("Please sign in again.", "err"); } else flash(e.message, "err");
+    const b = lastPress.btn && Date.now() - lastPress.at < 1000 && !lastPress.btn.disabled ? lastPress.btn : null;
+    if (b) b.disabled = true;
+    try {
+      try { await fn(); if (okMsg) flash(okMsg); }
+      catch (e) {
+        if (e.stale) return; // another screen is on its way
+        if (e.status === 401) { status = null; flash("Please sign in again.", "err"); } else flash(e.message, "err");
+      }
+      return await refresh();
+    } finally {
+      if (b && b.isConnected) b.disabled = false;
     }
-    return refresh();
   }
 
   // Form fields
@@ -1453,15 +1482,21 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     if (login) login.focus();
   });
 
+  // The loading bar (#busy), shown when a screen takes more than a moment
+  var busyTimer = 0; // var: render() may run before this line
+  function busy(on) {
+    const b = document.getElementById("busy");
+    clearTimeout(busyTimer);
+    if (on) busyTimer = setTimeout(() => { b.hidden = false; requestAnimationFrame(() => b.classList.add("on")); }, 250);
+    else { b.classList.remove("on"); b.hidden = true; }
+  }
   async function router() {
     const h = location.hash.slice(1);
-    navSeq++;
+    const mySeq = ++navSeq;
+    busy(true);
     try {
       // Invite, join and sign-in links open the phone app (December 2026); links sent before then still come here
       if (/^(invite|link|join)=/.test(h)) { location.replace("app.html" + location.hash); return; }
-      if (h.startsWith("invite=")) return await showInvite(h.slice(7));
-      if (h.startsWith("link=")) return await useLink(h.slice(5));
-      if (h.startsWith("join=")) return await showJoin(h.slice(5));
       if (h.startsWith("gnz=")) {
         let list = null;
         try { list = JSON.parse(decodeURIComponent(h.slice(4))); } catch (e) { list = null; }
@@ -1540,6 +1575,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if (e.status === 401 && status && status.me) { status = null; flash("Please sign in again.", "err"); return router(); }
       render(`<section class="panel"><h2>Something went wrong</h2><p>${esc(e.message)}</p><button type="button" class="btn" id="retry">Try again</button></section>`);
       document.getElementById("retry").onclick = () => { status = null; router(); };
+    } finally {
+      if (mySeq === navSeq) busy(false);
     }
   }
   window.addEventListener("hashchange", router);
@@ -1597,81 +1634,6 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       history.replaceState(null, "", "#me");
       router();
     });
-  }
-
-  async function showInvite(token) {
-    let m;
-    try { m = (await api("GET", "/invite/" + encodeURIComponent(token))).member; }
-    catch (e) {
-      render(`<section class="panel"><h2>Invite link</h2><p>${esc(e.message)}</p><button type="button" class="btn" id="toSignIn">Go to sign in</button></section>`);
-      document.getElementById("toSignIn").onclick = () => { history.replaceState(null, "", location.pathname); router(); };
-      return;
-    }
-    render(`<section class="panel"><h2>Kia ora, ${esc(m.name)}</h2>
-      <p>Welcome to the AGA golf app. Check your details, choose a username, and you’re in.</p>
-      <form class="form" id="f">${memberFieldsHtml(m)}
-        <div class="row2">${input("Username", "username", "", 'required maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false"', "3 to 30 letters or numbers, and . _ or -. You’ll use it to sign in.")}
-          ${input("Password", "password", "", 'type="password" minlength="8" autocomplete="new-password"', "Optional, at least 8 characters. Without one, an organiser sends you a link when you need to sign in.")}</div>
-        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Join the club app</button></div>
-      </form>
-      <p class="hint">${PRIVACY_HINT} You can change your details any time under My details.</p></section>`);
-    wire("f", async (v) => {
-      await api("POST", "/invite/" + encodeURIComponent(token), v);
-      const me = await signedIn();
-      flash(`You’re all set, ${me.name}.`);
-      history.replaceState(null, "", "#games");
-      router();
-    });
-  }
-
-  // Someone new, from the club join link: they enter their own details and join
-  async function showJoin(token) {
-    const toSignIn = () => { history.replaceState(null, "", location.pathname); router(); };
-    try { await api("GET", "/join/" + encodeURIComponent(token)); }
-    catch (e) {
-      render(`<section class="panel"><h2>Join AGA</h2><p>${esc(e.message)}</p><button type="button" class="btn" id="toSignIn">Go to sign in</button></section>`);
-      document.getElementById("toSignIn").onclick = toSignIn;
-      return;
-    }
-    if (!status) await loadStatus();
-    if (status.me) {
-      render(`<section class="panel"><h2>Join AGA</h2><p>You’re signed in as ${esc(status.me.name)}, so you’re already a member. This link is for new members.</p>
-        <a class="btn btn-primary" href="#games">See the events</a></section>`);
-      return;
-    }
-    render(`<section class="panel"><h2>Join AGA</h2>
-      <p>Kia ora! Enter your details to join the AGA golf app, where you can see our events and say whether you’re playing.</p>
-      <form class="form" id="f">${memberFieldsHtml({})}
-        <div class="row2">${input("Username", "username", "", 'required maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false"', "3 to 30 letters or numbers, and . _ or -. You’ll use it to sign in.")}
-          ${input("Password", "password", "", 'type="password" minlength="8" autocomplete="new-password"', "Optional, at least 8 characters. Without one, you stay signed in on this device, and an organiser can send you a link if you need to sign in again.")}</div>
-        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Join</button></div>
-      </form>
-      <p class="hint">${PRIVACY_HINT} You can change your details any time under My details.</p>
-      <p class="hint">Already a member? <button type="button" class="btn" id="toSignIn">Sign in instead</button></p></section>`);
-    document.getElementById("toSignIn").onclick = toSignIn;
-    wire("f", async (v) => {
-      await api("POST", "/join/" + encodeURIComponent(token), v);
-      const me = await signedIn();
-      flash(`Welcome to AGA, ${me.name}.`);
-      history.replaceState(null, "", "#games");
-      router();
-    });
-  }
-
-  async function useLink(token) {
-    render('<section class="panel"><p>Signing you in…</p></section>');
-    try {
-      const r = await api("POST", "/signin", { token });
-      keepReset(r.reset);
-      const me = await signedIn();
-      flash(`Signed in. Welcome, ${me.name}.` + (me.hasPassword ? " If you’ve forgotten your password, set a new one here." : ""));
-      history.replaceState(null, "", me.hasPassword ? "#me" : "#games");
-      router();
-    } catch (e) {
-      history.replaceState(null, "", location.pathname);
-      render(`<section class="panel"><h2>Sign-in link</h2><p>${esc(e.message)}</p><button type="button" class="btn" id="toSignIn">Sign in another way</button></section>`);
-      document.getElementById("toSignIn").onclick = () => { status = null; router(); };
-    }
   }
 
   /* ---------- Events (games; the address is still #games) ---------- */
@@ -1875,7 +1837,6 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   const anCards = new Map();
   const longDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" });
   const toParText = (n) => (n === null || n === undefined ? "" : n === 0 ? "E" : n > 0 ? "+" + n : "−" + -n);
-  const oneDp = (n) => (n === null || n === undefined ? "–" : String(n));
   async function showAnalysis(yearQ, memberQ) {
     const q = new URLSearchParams();
     if (yearQ) q.set("year", yearQ);
@@ -3323,6 +3284,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const players = playingIn(d);
     const reopenBtn = '<div class="actions" style="margin-top:14px"><button type="button" class="btn" data-act="reopenround">Make the round active again</button></div>';
     let html = `<section class="panel" id="results"><h3>Round and results</h3>`;
+    // Rounds a phone closed whose points the club works out differently from the card (migration 0057): the phone's stand
+    html += (d.pointsCheck || []).map((x) => `<p class="warnbox">${esc(x.name)}${x.guest ? " (guest)" : ""}: the phone sent ${plural(x.phone, "point")}, but the club works out ${x.club} from the card. ${esc(x.name)}’s ${x.phone} stands; check the card, and change the points ${g.roundClosed ? "below" : "once the round is closed for everyone"} if it’s wrong.</p>`).join("");
     if (!players.length) return html + '<p class="empty">Nobody played in this event. Members appear here when their answer is Yes.</p>' + (g.roundClosed ? reopenBtn : "") + "</section>";
     const guestTag = (p) => (p.guest ? ' <span class="pill">Guest</span>' : "");
     if (!g.roundClosed) {
@@ -3701,7 +3664,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       const che = e.target.closest("[data-chenter]");
       if (che) {
         const c = che.dataset.chenter, w = document.getElementById("chw" + c), det = document.getElementById("chd" + c);
-        if (!w.value) { flash("Choose who won it.", "err"); return w.focus(); }
+        // Said at the box itself (it said it on the next screen drawn, from the code review)
+        if (!w.value) {
+          w.setCustomValidity("Choose who won it."); w.reportValidity();
+          w.addEventListener("change", () => w.setCustomValidity(""), { once: true });
+          return w.focus();
+        }
         return act(() => api("POST", `/games/${id}/challenges/${c}/entries`, { winner: w.value, detail: det.value }), `${w.selectedOptions[0].text} entered.`);
       }
       const chd = e.target.closest("[data-chdel]");
@@ -5062,20 +5030,26 @@ ended: "Resigned" }
   }
 
   /* Phone app (December 2026, the owner asked): which payment places the AGA Golf app shows members (PUT /app-settings,
-     /status's appPay). Only the phone app follows it: this website and organisers' screens in the app are unchanged. */
+     /status's appPay). Only the phone app follows it: this website and organisers' screens in the app are unchanged.
+     And whether members can set up social games (social, /status's appSocial, migration 0058): the server refuses new
+     ones while it's off. */
   const APP_PAY = [["fees", "Payments on Home", "The Payments button on Home, for AGA Subs and the AGC Handicap fee"],
     ["games", "Your payments on an event", "On each event’s screen, under the member’s booking"],
     ["tours", "Your payments on a tour", "On each golf tour’s screen, under the member’s answer"]];
   async function showAdminApp() {
     if (!isAdmin()) return go("games");
-    const pay = (await api("GET", "/status")).appPay || {};
+    const st = await api("GET", "/status"), pay = st.appPay || {};
     render(`${adminHead("app")}<section class="panel"><h3>Payments in the phone app</h3>
       <p class="hint" style="margin-top:0">Choose where the AGA Golf app shows members their payments, with where to pay and Add a payment. Untick one to hide it in the app.
         This website stays as it is, and organisers still see the payments they look after.</p>
       <form class="form" id="appForm">${APP_PAY.map(([k, l, h]) => `<label class="check"><input type="checkbox" name="${k}"${pay[k] !== false ? " checked" : ""}> <span><b>${l}</b><br><small class="hint">${h}</small></span></label>`).join("")}
+        <h3>Social games</h3>
+        <p class="hint" style="margin-top:0">Social games are games members set up with friends in the app, apart from the club’s events. Untick this to stop members setting up new ones.
+          Social games already set up still work, and their players can still play and finish them.</p>
+        <label class="check"><input type="checkbox" name="social"${st.appSocial !== false ? " checked" : ""}> <span><b>Members can set up social games</b><br><small class="hint">The Social Games button on Home and Set up a social game in the app</small></span></label>
         ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button><a class="btn" href="app.html" target="_blank" rel="noopener">Open the app</a></div></form></section>`, null);
     wire("appForm", async (v) => {
-      await api("PUT", "/app-settings", { fees: !!v.fees, games: !!v.games, tours: !!v.tours });
+      await api("PUT", "/app-settings", { fees: !!v.fees, games: !!v.games, tours: !!v.tours, social: !!v.social });
       flash("Saved. The app shows the change the next time a screen opens."); refresh();
     });
   }
@@ -5813,7 +5787,9 @@ ended: "Resigned" }
 
   async function showMembers() {
     if (!isOrg()) return go("games");
-    const [{ members }, join] = await Promise.all([api("GET", "/members"), api("GET", "/join-link")]);
+    const [{ members }, join, gone] = await Promise.all([api("GET", "/members"), api("GET", "/join-link"),
+      isAdmin() ? api("GET", "/members?removed=1").catch(() => ({ members: [] })) : { members: [] }]); // the list still shows if this can't be read
+    const removed = gone.members;
     const setUp = members.filter((m) => m.status === "active").length;
     const kinds = MEMBERSHIPS.map(([k]) => [members.filter((m) => m.membership === k).length, MEMBERSHIP_COUNT[k]]).filter(([n]) => n).map(([n, w]) => `${n} ${w[n === 1 ? 0 : 1]}`);
     // A link made from a member's row shows in that row; a new member's (from the form) at the top, by the form
@@ -5838,7 +5814,14 @@ ended: "Resigned" }
       </details>
       ${MEMBERSHIPS.map(([k]) => [k, members.filter((m) => m.membership === k)]).filter(([, list]) => list.length).map(([k, list]) =>
         `<div class="mgroup" id="members-${k}"><h2 class="section-h">${MEMBERSHIP_GROUP[k]}</h2><span class="count">${list.length}</span></div>
-        <ul class="mlist panel">${list.map((m) => memberRow(m, rowLink && rowLink.id === m.id ? linkBoxHtml(rowLink, true) : "")).join("")}</ul>`).join("")}`, "members");
+        <ul class="mlist panel">${list.map((m) => memberRow(m, rowLink && rowLink.id === m.id ? linkBoxHtml(rowLink, true) : "")).join("")}</ul>`).join("")}
+      ${removed.length ? `<details class="panel addbox" id="removedBox"${removedOpen ? " open" : ""}><summary>Removed members (${removed.length})</summary>
+        <p class="hint">They can’t sign in and aren’t listed anywhere else, but what they played stays in the results and leaderboards. Bring someone back and they can sign in again as before. Their answers to events and tours still to come, and their call outs, don’t come back.</p>
+        <ul class="mlist">${removed.map((m) => `<li><div><b>${esc(m.name)}</b> ${m.role !== "member" ? `<span class="pill">${ROLE_NAME[m.role]}</span>` : ""}
+          <small>${[m.email, m.removedOn && "removed " + longDate(m.removedOn)].filter(Boolean).map(esc).join(" · ")}</small></div>
+          <div class="actions"><button type="button" class="btn" data-restore="${m.id}">Bring back</button></div></li>`).join("")}</ul></details>` : ""}`, "members");
+    const rb = document.getElementById("removedBox");
+    if (rb) rb.ontoggle = () => { removedOpen = rb.open; };
     // The row's link in view (the page stays where it was; this only moves it if the box would be off the screen)
     const rl = document.getElementById("rowlink");
     if (rl) rl.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -5857,6 +5840,12 @@ ended: "Resigned" }
       if (e.target.closest("[data-linkdone]")) return refresh();
       const b = e.target.closest("[data-link]");
       if (b) { const m = members.find((x) => x.id === +b.dataset.id); return act(() => makeLink(m, b.dataset.link)); }
+      const rs = e.target.closest("[data-restore]");
+      if (rs) {
+        const m = removed.find((x) => x.id === +rs.dataset.restore);
+        return ask(`Bring ${m.name} back? They’re listed again and can sign in as before.`, "Bring back",
+          () => act(() => api("POST", `/members/${m.id}/restore`), `${m.name} is back.`));
+      }
       const j = e.target.closest("[data-join]");
       if (!j) return;
       const make = (msg) => act(() => api("POST", "/join-link"), msg);
@@ -5926,7 +5915,7 @@ ended: "Resigned" }
       if (c) return copyText(c.dataset.copy, c);
       const b = e.target.closest("[data-link]");
       if (b) return act(() => makeLink(m, b.dataset.link));
-      if (e.target.closest("[data-remove]")) ask(`Remove ${m.name}? Their details and bookings are deleted, and this can’t be undone.`, "Remove", async () => {
+      if (e.target.closest("[data-remove]")) ask(`Remove ${m.name}? They’re signed out, can’t sign in again and aren’t listed any more, and their answers to events and tours still to come are taken away. What they’ve already played stays in the results and leaderboards. You can bring them back from Removed members, at the foot of Members.`, "Remove", async () => {
         try { await api("DELETE", "/members/" + id); flash(`${m.name} removed.`); go("members"); } catch (x) { flash(x.message, "err"); refresh(); }
       });
     };

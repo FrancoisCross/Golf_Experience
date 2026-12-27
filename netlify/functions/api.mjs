@@ -61,8 +61,12 @@ export default async (req) => {
       const m = path.match(r.re);
       if (m) {
         const res = await r.handler({ req, url, me, body }, ...m.slice(1));
-        // A session that was just extended gets a fresh cookie, unless the route set its own (signing in or out)
-        if (me && me.renewCookie && !res.headers.has("set-cookie")) res.headers.append("Set-Cookie", me.renewCookie);
+        // A session that was just extended gets a fresh cookie, unless the route set its own (signing in or out), and never
+        // on an answer browsers and Netlify may keep and hand to anyone (the banner picture, Cache-Control public): that
+        // would pass this member's sign-in on to others. The session is still extended; the cookie goes with their next
+        // request after a day (session_old), long before the one they have runs out.
+        const shared = /\bpublic\b/i.test(res.headers.get("cache-control") || "");
+        if (me && me.renewCookie && !shared && !res.headers.has("set-cookie")) res.headers.append("Set-Cookie", me.renewCookie);
         return res;
       }
     }
@@ -154,7 +158,7 @@ async function currentMember(req) {
   if (!token || !TOKEN_RE.test(token)) return null;
   const rows = await db().sql`SELECT m.*, (t.expires_at < ${fromNow(SESSION_MS - DAY)}) AS session_old
     FROM tokens t JOIN members m ON m.id = t.member_id
-    WHERE t.token_hash = ${sha256(token)} AND t.kind = 'session' AND t.expires_at > NOW()`;
+    WHERE t.token_hash = ${sha256(token)} AND t.kind = 'session' AND t.expires_at > NOW() AND m.status <> 'removed'`;
   const me = rows[0];
   if (!me) return null;
   if (me.session_old) {
@@ -441,7 +445,9 @@ function memberOut(m) {
     // An AGA Handicap Member (migration 0034, for the handicap fee), from handicapFrom (empty: the day they joined)
     handicapMember: !!m.handicap_member, handicapFrom: dayText(m.handicap_from),
     // When they stopped paying the fees (migration 0035): their full membership ended, they resigned as a handicap member
-    fullUntil: dayText(m.full_until), handicapUntil: dayText(m.handicap_until)
+    fullUntil: dayText(m.full_until), handicapUntil: dayText(m.handicap_until),
+    // The day the admin removed them (migration 0055), only for removed members
+    removedOn: m.removed_at ? nzDayOf(new Date(m.removed_at)) : ""
   };
 }
 // A DATE column as YYYY-MM-DD, whether the database gives it as text or as a date at midnight
@@ -459,19 +465,23 @@ const canManage = (me, target) => me.role === "admin" || (me.role === "organiser
 function needManage(me, target) {
   if (!canManage(me, target)) fail(403, "Organisers can manage members, but not other organisers or the admin.");
 }
-async function memberById(id) {
+// A member removed from the club (migration 0055) is "not found" for managing and adding to anything; removedOk for what
+// still concerns them (their payments, taking an answer away)
+async function memberById(id, removedOk = false) {
   const rows = await db().sql`SELECT * FROM members WHERE id = ${id}`;
-  return rows[0] || fail(404, "That member doesn’t exist. They may have been removed.");
+  const m = rows[0] || fail(404, "That member doesn’t exist. They may have been removed.");
+  if (m.status === "removed" && !removedOk) fail(404, `${m.name} has been removed from the club.`);
+  return m;
 }
 async function checkUnique(email, username, exceptId) {
   const except = exceptId || 0;
-  if (email && (await db().sql`SELECT 1 FROM members WHERE LOWER(email) = LOWER(${email}) AND id <> ${except}`).length)
+  if (email && (await db().sql`SELECT 1 FROM members WHERE LOWER(email) = LOWER(${email}) AND id <> ${except} AND status <> 'removed'`).length)
     fail(409, "Another member already uses that email address.");
-  if (username && (await db().sql`SELECT 1 FROM members WHERE LOWER(username) = LOWER(${username}) AND id <> ${except}`).length)
+  if (username && (await db().sql`SELECT 1 FROM members WHERE LOWER(username) = LOWER(${username}) AND id <> ${except} AND status <> 'removed'`).length)
     fail(409, "That username is taken. Try another.");
 }
 async function keepAnAdmin(id) {
-  const rows = await db().sql`SELECT COUNT(*)::int AS n FROM members WHERE role = 'admin' AND id <> ${id}`;
+  const rows = await db().sql`SELECT COUNT(*)::int AS n FROM members WHERE role = 'admin' AND id <> ${id} AND status <> 'removed'`;
   if (rows[0].n === 0) fail(400, "The club needs at least one admin. Make someone else admin first.");
 }
 
@@ -508,7 +518,7 @@ async function sendEmails(messages) {
   return true;
 }
 
-async function newInvite(c, m, send) {
+async function newInvite(c, m, send, intro) {
   await db().sql`DELETE FROM tokens WHERE member_id = ${m.id} AND kind = 'invite'`;
   const url = link(c, "invite=" + (await issueToken(m.id, "invite", INVITE_MS)));
   let emailed = false, emailError = "";
@@ -517,7 +527,7 @@ async function newInvite(c, m, send) {
       emailed = await sendEmails([{
         to: m.email, subject: `You’re invited to the ${CLUB} golf app`,
         ...emailContent(`Kia ora ${m.name},`, [
-          `${c.me.name} has added you to the ${CLUB} golf app, where you can book game days.`,
+          intro || `${c.me.name} has added you to the ${CLUB} golf app, where you can book game days.`,
           "Open this link to check your details and choose a username. It works once and expires in 14 days."
         ], url, "Set up my account")
       }]);
@@ -542,23 +552,28 @@ const dollars = (cents) => "NZ$" + (cents % 100 ? (cents / 100).toFixed(2) : Str
 // ("ok"), so the page can explain a sign-in the browser didn't keep
 route("GET", "/status", async ({ req, me }) => {
   // banner: the phone app's banner picture the admin chose ({ id, pos }), or null for the app's own
-  // appPay (signed in): which payment places the phone app shows (migration 0045, Admin › Phone app)
+  // appPay (signed in): which payment places the phone app shows (migration 0045, Admin › Phone app); appSocial: whether
+  // members can set up social games (migration 0058, the same screen)
   const rows = await db().sql`SELECT (SELECT COUNT(*)::int FROM members) AS n,
     (SELECT json_build_object('id', id, 'pos', pos) FROM app_banners WHERE in_use) AS banner,
-    (SELECT json_build_object('fees', pay_fees, 'games', pay_games, 'tours', pay_tours) FROM app_settings WHERE id = 1) AS pay`;
+    (SELECT json_build_object('fees', pay_fees, 'games', pay_games, 'tours', pay_tours) FROM app_settings WHERE id = 1) AS pay,
+    (SELECT social_games FROM app_settings WHERE id = 1) AS social`;
   const session = me ? "ok" : readCookie(req, COOKIE) ? "unknown" : "none";
   return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled(), session, banner: rows[0].banner || null,
-    ...(me ? { appPay: rows[0].pay || { fees: true, games: true, tours: true } } : {}) });
+    ...(me ? { appPay: rows[0].pay || { fees: true, games: true, tours: true }, appSocial: rows[0].social !== false } : {}) });
 });
 // Which payment places the phone app shows members (December 2026, the owner asked; the admin only, Admin › Phone app):
 // { fees, games, tours }, each true or false; one left out stays as it is. The website and organisers' screens are unchanged.
+// social (migration 0058, the owner asked): whether members can set up social games; turned off, new ones are refused
+// (POST /games) and the app hides Set up a social game, but social games already set up still work.
 route("PUT", "/app-settings", async ({ me, body }) => {
   need(me, "admin");
-  const cur = (await db().sql`SELECT pay_fees, pay_games, pay_tours FROM app_settings WHERE id = 1`)[0];
+  const cur = (await db().sql`SELECT pay_fees, pay_games, pay_tours, social_games FROM app_settings WHERE id = 1`)[0];
   const on = (v, was, what) => (v === undefined ? was : typeof v === "boolean" ? v : fail(400, `Choose whether the phone app shows ${what}.`));
   const fees = on(body.fees, cur.pay_fees, "the fees"), games = on(body.games, cur.pay_games, "event payments"), tours = on(body.tours, cur.pay_tours, "tour payments");
-  await db().sql`UPDATE app_settings SET pay_fees = ${fees}, pay_games = ${games}, pay_tours = ${tours}, updated_by = ${me.id}, updated_at = NOW() WHERE id = 1`;
-  return json({ appPay: { fees, games, tours } });
+  const social = on(body.social, cur.social_games, "social games");
+  await db().sql`UPDATE app_settings SET pay_fees = ${fees}, pay_games = ${games}, pay_tours = ${tours}, social_games = ${social}, updated_by = ${me.id}, updated_at = NOW() WHERE id = 1`;
+  return json({ appPay: { fees, games, tours }, appSocial: social });
 });
 // How players level on points are split (December 2026, the owner asked; the admin only, Admin › Tie-breaks):
 // { methods } in the order to use them, from TIE_METHODS. playoff and split always come last; none: players share.
@@ -715,9 +730,10 @@ route("POST", "/signin", async ({ body }) => {
 // The admin's way back in when they've forgotten their password and email isn't set up (only the admin can make
 // sign-in links for organisers and the admin). The recovery key is a secret set in Netlify's environment
 // variables, ADMIN_RECOVERY_KEY: whoever can set it already controls the site. It signs the admin in, ready to
-// set a new password. Wrong keys count towards a limit of 10 tries in 15 minutes, for everyone together.
+// set a new password. Wrong keys count towards a limit of 10 tries in 15 minutes from each internet address, and 50 from
+// everyone together (from the code review: one limit for everyone let a stranger keep the admin out by guessing).
 const sameSecret = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
-route("POST", "/recover", async ({ body }) => {
+route("POST", "/recover", async ({ req, body }) => {
   const key = env("ADMIN_RECOVERY_KEY").trim();
   if (key.length < RECOVERY_MIN) {
     fail(400, `Admin recovery isn’t set up on this site. In Netlify, add an environment variable called ADMIN_RECOVERY_KEY, a secret at least ${RECOVERY_MIN} characters long, then deploy the site again and enter it here.`);
@@ -725,14 +741,16 @@ route("POST", "/recover", async ({ body }) => {
   const login = str(body.login, 254, "Username or email").toLowerCase();
   const given = typeof body.key === "string" ? body.key.trim() : "";
   if (!login || !given) fail(400, "Enter your username or email, and the recovery key.");
-  const tries = await db().sql`SELECT COUNT(*)::int AS n FROM login_failures WHERE login = ${RECOVERY_TRIES} AND failed_at > NOW() - INTERVAL '15 minutes'`;
-  if (tries[0].n >= MAX_FAILURES) fail(429, "Too many tries. Wait 15 minutes, then try again.");
+  const from = RECOVERY_TRIES + ":" + (req.headers.get("x-nf-client-connection-ip") || "local").slice(0, 64);
+  const tries = (await db().sql`SELECT COUNT(*) FILTER (WHERE login = ${from})::int AS mine, COUNT(*)::int AS n FROM login_failures
+    WHERE (login = ${RECOVERY_TRIES} OR login LIKE ${RECOVERY_TRIES + ":%"}) AND failed_at > NOW() - INTERVAL '15 minutes'`)[0];
+  if (tries.mine >= MAX_FAILURES || tries.n >= 5 * MAX_FAILURES) fail(429, "Too many tries. Wait 15 minutes, then try again.");
   const found = await activeByLogin(login), m = found && found.role === "admin" ? found : null;
   if (!m || !sameSecret(given, key)) {
-    await db().sql`INSERT INTO login_failures (login) VALUES (${RECOVERY_TRIES})`;
+    await db().sql`INSERT INTO login_failures (login) VALUES (${from})`;
     fail(400, "That isn’t right. Check the admin’s username or email, and that the key matches ADMIN_RECOVERY_KEY in Netlify exactly.");
   }
-  await db().sql`DELETE FROM login_failures WHERE login = ${RECOVERY_TRIES}`;
+  await db().sql`DELETE FROM login_failures WHERE login = ${RECOVERY_TRIES} OR login LIKE ${RECOVERY_TRIES + ":%"}`;
   return json({ me: memberOut(m), reset: await issueToken(m.id, "reset", RESET_MS) }, 200, await startSession(m.id));
 });
 
@@ -761,9 +779,10 @@ route("POST", "/me/password", async ({ req, me, body }) => {
     } else if (!(await checkPassword(body.current === undefined ? "" : body.current, me.password_hash))) fail(400, "Your current password isn’t right.");
   }
   const hash = await hashPassword(password);
-  await db().sql`UPDATE members SET password_hash = ${hash}, updated_at = NOW() WHERE id = ${me.id}`;
-  // Sign out everywhere else
-  await db().sql`DELETE FROM tokens WHERE member_id = ${me.id} AND kind = 'session' AND token_hash <> ${sha256(readCookie(req, COOKIE) || "")}`;
+  // Sign out everywhere else, and sign-in links and resets not used yet stop working (from the code review), in one statement
+  await db().sql`WITH pw AS (UPDATE members SET password_hash = ${hash}, updated_at = NOW() WHERE id = ${me.id} RETURNING id)
+    DELETE FROM tokens WHERE member_id IN (SELECT id FROM pw) AND kind IN ('session', 'signin', 'reset')
+      AND token_hash <> ${sha256(readCookie(req, COOKIE) || "")}`;
   return json({ ok: true });
 });
 
@@ -776,8 +795,9 @@ route("POST", "/members/:id/password", async ({ me, body }, id) => {
   if (!m) fail(404, "That member isn’t there any more.");
   if (m.status !== "active") fail(400, "They haven’t set up their account yet. Send them their invite link instead.");
   const hash = await hashPassword(password);
-  await db().sql`UPDATE members SET password_hash = ${hash}, updated_at = NOW() WHERE id = ${m.id}`;
-  await db().sql`DELETE FROM tokens WHERE member_id = ${m.id} AND kind = 'session' AND member_id <> ${me.id}`;
+  await db().sql`WITH pw AS (UPDATE members SET password_hash = ${hash}, updated_at = NOW() WHERE id = ${m.id} RETURNING id)
+    DELETE FROM tokens WHERE member_id IN (SELECT id FROM pw) AND kind IN ('session', 'signin', 'reset')
+      AND NOT (member_id = ${me.id} AND kind = 'session')`;
   return json({ ok: true });
 });
 
@@ -805,10 +825,37 @@ route("POST", "/invite/:token", async ({ body }, token) => {
 });
 
 /* ---------- Stage 1: managing members ---------- */
-route("GET", "/members", async ({ me }) => {
+route("GET", "/members", async ({ me, url }) => {
   need(me, "organiser");
-  const rows = await db().sql`SELECT * FROM members ORDER BY LOWER(name), id`;
+  // ?removed=1: the members the admin removed (migration 0055), newest first, for Bring them back on Members
+  if (url.searchParams.get("removed") === "1") {
+    need(me, "admin");
+    const rows = await db().sql`SELECT * FROM members WHERE status = 'removed' ORDER BY removed_at DESC NULLS LAST, LOWER(name), id`;
+    return json({ members: rows.map(memberOut) });
+  }
+  const rows = await db().sql`SELECT * FROM members WHERE status <> 'removed' ORDER BY LOWER(name), id`;
   return json({ members: rows.map(memberOut) });
+});
+// The admin brings a removed member back (December 2026, the owner asked): set up again if they had set up (a username),
+// else invited, with their password if they had one; the full membership and AGC Handicap end that removing set (the
+// removal day) are cleared. What removing took away (answers to events and tours still to come, call outs, knockout
+// entries) doesn't come back. Refused while someone else uses their email or username.
+route("POST", "/members/:id/restore", async ({ me }, id) => {
+  need(me, "admin");
+  const m = await memberById(+id, true);
+  if (m.status !== "removed") fail(400, `${m.name} hasn’t been removed.`);
+  if ((await db().sql`SELECT 1 FROM members WHERE LOWER(email) = LOWER(${m.email}) AND id <> ${m.id} AND status <> 'removed'`).length)
+    fail(409, `Another member now uses ${m.email}. Change their email first, then bring ${m.name} back.`);
+  if (m.username && (await db().sql`SELECT 1 FROM members WHERE LOWER(username) = LOWER(${m.username}) AND id <> ${m.id} AND status <> 'removed'`).length)
+    fail(409, `Another member now uses the username ${m.username}, so ${m.name} can’t come back with it. Ask that member to change theirs first.`);
+  const gone = "(removed_at AT TIME ZONE 'Pacific/Auckland')::date";
+  const rows = await db().sql`UPDATE members SET status = CASE WHEN username IS NOT NULL THEN 'active' ELSE 'invited' END,
+      full_until = CASE WHEN full_until = ${db().sql.raw(gone)} THEN NULL ELSE full_until END,
+      handicap_until = CASE WHEN handicap_until = ${db().sql.raw(gone)} THEN NULL ELSE handicap_until END,
+      removed_at = NULL, updated_at = NOW()
+    WHERE id = ${m.id} AND status = 'removed' RETURNING *`;
+  if (!rows.length) fail(409, `${m.name} has already been brought back.`);
+  return json({ member: memberOut(rows[0]) });
 });
 
 route("POST", "/members", async (c) => {
@@ -835,7 +882,7 @@ route("POST", "/members/import", async ({ me, body }) => {
   const list = body.members;
   if (!Array.isArray(list) || !list.length) fail(400, "There are no members in the spreadsheet.");
   if (list.length > MAX_IMPORT) fail(400, `That’s more than ${MAX_IMPORT} members. Add them in smaller groups.`);
-  const existing = await db().sql`SELECT name, email FROM members`;
+  const existing = await db().sql`SELECT name, email FROM members WHERE status <> 'removed'`;
   const byEmail = new Map(existing.map((m) => [m.email.toLowerCase(), m]));
   const byName = new Map(existing.map((m) => [nameKey(m.name), m]));
   const seen = new Map(), fields = [];
@@ -918,11 +965,36 @@ route("PATCH", "/members/:id", async ({ me, body }, id) => {
   return json({ member: memberOut(rows[0]) });
 });
 
+// Removing a member (migration 0055) marks them removed instead of deleting them, so what they played stays in the
+// club's history: past results, leaderboards, challenge winners, the Pink Scooter, payments and call outs; the admin
+// can bring them back (POST /members/:id/restore), so their password is kept. They're signed out and can't sign in,
+// aren't listed or offered anywhere, and their email and username are free again. What was still to come goes, in one
+// statement: their answers to events still to come whose round isn't closed, their places in tours not over yet, their
+// knockout entries in divisions without a draw (an organiser puts someone in their place in a draw), and call outs
+// still to be played. Their full membership and AGC Handicap end today unless they had already ended, so the fees stop
+// after this year, as when an organiser changes a membership.
 route("DELETE", "/members/:id", async ({ me }, id) => {
   need(me, "admin");
   const m = await memberById(+id);
   if (m.role === "admin") await keepAnAdmin(m.id);
-  await db().sql`DELETE FROM members WHERE id = ${m.id}`;
+  const today = nzToday();
+  await db().sql`WITH m AS (
+      UPDATE members SET status = 'removed', removed_at = NOW(),
+        full_until = CASE WHEN membership = 'full' AND full_until IS NULL THEN ${today}::date ELSE full_until END,
+        handicap_until = CASE WHEN handicap_member AND handicap_until IS NULL THEN ${today}::date ELSE handicap_until END,
+        updated_at = NOW()
+      WHERE id = ${m.id} AND status <> 'removed' RETURNING id),
+    t AS (DELETE FROM tokens WHERE member_id IN (SELECT id FROM m)),
+    b AS (DELETE FROM bookings b USING games g WHERE b.member_id IN (SELECT id FROM m) AND g.id = b.game_id
+      AND g.play_date >= ${today}::date AND g.round_closed_at IS NULL AND b.round_closed_at IS NULL),
+    tp AS (DELETE FROM tour_players p USING tours x WHERE p.member_id IN (SELECT id FROM m) AND x.id = p.tour_id AND x.end_date >= ${today}::date),
+    ke AS (DELETE FROM knockout_entries e WHERE e.member_id IN (SELECT id FROM m)
+      AND NOT EXISTS (SELECT 1 FROM knockout_matches km WHERE km.division_id = e.division_id)
+      AND NOT EXISTS (SELECT 1 FROM knockout_matches km WHERE km.player_a = e.id OR km.player_b = e.id)),
+    co AS (UPDATE callouts c SET status = 'withdrawn' FROM games g WHERE g.id = c.game_id AND c.status IN ('open', 'accepted')
+      AND (c.challenger_id IN (SELECT id FROM m) OR c.opponent_id IN (SELECT id FROM m))
+      AND g.play_date >= ${today}::date AND g.round_closed_at IS NULL)
+    SELECT id FROM m`;
   return json({ ok: true });
 });
 
@@ -963,7 +1035,8 @@ route("GET", "/join/:token", async (_c, token) => {
 
 // Someone new joins: their details, a username, and an optional password. They're signed in straight away.
 // A member an organiser has added but who hasn't set up yet can join with the same email to take over their entry.
-route("POST", "/join/:token", async ({ body }, token) => {
+route("POST", "/join/:token", async (c, token) => {
+  const body = c.body;
   await checkJoinToken(token);
   const recent = await db().sql`SELECT COUNT(*)::int AS n FROM members WHERE joined_by_link AND created_at > NOW() - INTERVAL '1 hour'`;
   if (recent[0].n >= MAX_LINK_JOINS_PER_HOUR) fail(429, "A lot of people have joined in the last hour. Please try again later.");
@@ -973,21 +1046,31 @@ route("POST", "/join/:token", async ({ body }, token) => {
   const taken = "That email is already registered. If it’s yours, sign in instead, or ask an organiser for a sign-in link.";
   // A member an organiser added (from the spreadsheet, say) who hasn't set up yet: joining with the same email
   // makes that entry theirs. Organisers and the admin set up with their invite link only.
-  const added = (await db().sql`SELECT id, role, status FROM members WHERE LOWER(email) = LOWER(${f.email})`)[0];
+  const added = (await db().sql`SELECT id, name, email, role, status FROM members WHERE LOWER(email) = LOWER(${f.email}) AND status <> 'removed'`)[0];
   if (added && !(added.role === "member" && added.status === "invited")) fail(409, taken);
+  // When email is set up, that address gets its own link to set up instead (December 2026, from the code review: anyone
+  // with the join link who knew the email could take the entry over, with what the organiser had entered). Not more than
+  // once in 10 minutes. Without email it's taken over here, as before.
+  if (added && emailEnabled()) {
+    const recentInvite = await db().sql`SELECT 1 FROM tokens WHERE member_id = ${added.id} AND kind = 'invite' AND created_at > NOW() - INTERVAL '10 minutes'`;
+    if (!recentInvite.length) await newInvite(c, added, true,
+      `Someone asked to join the ${CLUB} golf app with this email address. An organiser has already added you, so your account is waiting for you.`);
+    return json({ emailed: true });
+  }
   await checkUnique(null, username, 0);
   const hash = password ? await hashPassword(password) : null;
   let rows;
   if (added) {
-    // What they leave empty keeps what the organiser entered
-    rows = await db().sql`UPDATE members SET name = ${f.name}, username = ${username}, password_hash = ${hash},
+    // What they leave empty keeps what the organiser entered; their invite links stop working (one statement)
+    rows = await db().sql`WITH u AS (UPDATE members SET name = ${f.name}, username = ${username}, password_hash = ${hash},
       phone = COALESCE(NULLIF(${f.phone}, ''), phone), golf_nz_number = COALESCE(NULLIF(${f.golfNz}, ''), golf_nz_number),
       handicap_index = COALESCE(NULLIF(${f.index}, ''), handicap_index), suburb = COALESCE(NULLIF(${f.suburb}, ''), suburb),
       company = COALESCE(NULLIF(${f.company}, ''), company), title = COALESCE(NULLIF(${f.title}, ''), title),
       status = 'active', joined_by_link = TRUE, updated_at = NOW()
-      WHERE id = ${added.id} AND role = 'member' AND status = 'invited' RETURNING *`;
+      WHERE id = ${added.id} AND role = 'member' AND status = 'invited' RETURNING *),
+    t AS (DELETE FROM tokens WHERE member_id IN (SELECT id FROM u) AND kind = 'invite')
+    SELECT * FROM u`;
     if (!rows.length) fail(409, taken);
-    await db().sql`DELETE FROM tokens WHERE member_id = ${added.id} AND kind = 'invite'`;
   } else {
     rows = await db().sql`INSERT INTO members (name, email, username, password_hash, phone, golf_nz_number, handicap_index, suburb, company, title, role, status, joined_by_link)
       VALUES (${f.name}, ${f.email}, ${username}, ${hash}, ${f.phone}, ${f.golfNz}, ${f.index}, ${f.suburb}, ${f.company}, ${f.title}, 'member', 'active', TRUE) RETURNING *`;
@@ -1498,6 +1581,7 @@ route("POST", "/games", async ({ me, body }) => {
   const social = body.social === true;
   need(me, social ? "member" : "organiser");
   if (social) {
+    if (!(await db().sql`SELECT social_games FROM app_settings WHERE id = 1`)[0].social_games) fail(400, "Social games are turned off at the moment. Ask the club’s admin.");
     body = socialBody(body);
     const open = (await db().sql`SELECT COUNT(*)::int AS n FROM games WHERE social AND created_by = ${me.id} AND play_date >= ${nzToday()}::date AND round_closed_at IS NULL`)[0].n;
     if (open >= MAX_SOCIAL_OPEN) fail(400, `You have ${MAX_SOCIAL_OPEN} social games still to play. Play or delete one first.`);
@@ -1525,11 +1609,16 @@ route("GET", "/games/:id", async ({ me }, id) => {
   const g = await gameById(+id);
   await seeGame(me, g);
   const runs = forGame(me, g); // organisers, and a social game's member who set it up
-  const rows = await db().sql`SELECT m.id, m.name, m.status, m.handicap_index, b.answer, b.cart, b.paid, b.team, b.match_no, b.group_pos, b.tee, b.points, b.waiting_since,
-      b.round_closed_at, b.card_points, b.place_override, b.hole_points, b.play_index
-    FROM members m LEFT JOIN bookings b ON b.member_id = m.id AND b.game_id = ${g.id}
-    ORDER BY LOWER(m.name), m.id`;
-  const [guests, parts, bank, setting] = await Promise.all([guestsOf(g.id), receiptPartsFor("game", g.id), payTo(), tieSetting()]);
+  // Everything the event page needs that doesn't depend on another read, asked for together (from the code review: one
+  // after another, they took a while)
+  const [rows, guests, parts, bank, setting, rivals, scoring, challenges, tees] = await Promise.all([
+    db().sql`SELECT m.id, m.name, m.status, m.handicap_index, b.answer, b.cart, b.paid, b.team, b.match_no, b.group_pos, b.tee, b.points, b.waiting_since,
+        b.round_closed_at, b.card_points, b.club_points, b.place_override, b.hole_points, b.play_index
+      FROM members m LEFT JOIN bookings b ON b.member_id = m.id AND b.game_id = ${g.id}
+      WHERE m.status <> 'removed' OR b.member_id IS NOT NULL
+      ORDER BY LOWER(m.name), m.id`,
+    guestsOf(g.id), receiptPartsFor("game", g.id), payTo(), tieSetting(), knockoutRivals(g), scoringOf([g]), challengesOf(g, me),
+    g.course_id ? teesFor(g) : null]);
   const ties = tiesOf(g, setting);
   const owes = (r) => (r.answer === "yes" ? owesFor(g, r.cart) : 0);
   const mine = rows.find((r) => r.id === me.id);
@@ -1543,7 +1632,6 @@ route("GET", "/games/:id", async ({ me }, id) => {
   const waiting = waitingOrder(rows.filter((r) => r.answer === "wait").map((r) => ({ ...r, member_id: r.id })));
   const waitPlace = (r) => (r.answer === "wait" ? waiting.findIndex((w) => w.id === r.id) + 1 : null);
   // Knockout matches to play in this event: each player's opponent
-  const rivals = await knockoutRivals(g);
   const rival = (r) => (rivals.has(r.id) ? rows.find((x) => x.id === rivals.get(r.id)).name : "");
   const out = {
     today: nzToday(),
@@ -1552,7 +1640,7 @@ route("GET", "/games/:id", async ({ me }, id) => {
     canManage: runs.role !== "member",
     socialBy: g.social ? { name: (rows.find((r) => r.id === g.created_by) || { name: "A member" }).name, me: g.created_by === me.id } : null,
     // The round in play, when its scoring has started (as /games gives it), else null
-    scoring: (await scoringOf([g])).get(g.id) || null,
+    scoring: scoring.get(g.id) || null,
     mine: mine && mine.answer
       ? { answer: mine.answer, cart: mine.cart, paid: isPaid(mine.paid, acct(mine)), owesCents: owes(mine), team: mine.team, matchNo: mine.match_no, waitingPlace: waitPlace(mine),
           roundClosed: !!mine.round_closed_at, sentPoints: mine.card_points ?? null }
@@ -1576,24 +1664,35 @@ route("GET", "/games/:id", async ({ me }, id) => {
     // and each player's Playing Handicap (playingHcp)
     results: []
   };
+  // For organisers: rounds a phone closed whose Stableford points the club works out differently from the card
+  // (migration 0057), to check: [{ name, guest, phone, club }]
+  if (runs.role !== "member") {
+    out.pointsCheck = [...yes.map((r) => ({ ...r, guest: false })), ...guests.map((x) => ({ ...x, guest: true }))]
+      .filter((r) => r.round_closed_at && r.card_points !== null && r.club_points !== null && r.club_points !== r.card_points)
+      .map((r) => ({ name: r.name, guest: r.guest, phone: r.card_points, club: r.club_points }));
+  }
   const res = [
     ...yes.filter((r) => r.points !== null || r.place_override !== null).map((r) => ({ key: "m" + r.id, name: r.name, points: r.points, guest: false, me: r.id === me.id,
       given: r.place_override, hole_points: r.hole_points, index: r.play_index ?? r.handicap_index, tee: r.tee, mid: r.id })),
     ...guests.filter((x) => x.points !== null).map((x) => ({ key: "g" + x.id, name: x.name, points: x.points, guest: true, me: false, given: null, index: x.handicap_index, tee: x.tee, mid: null }))
   ];
   if (res.length) {
-    const ps = await playingSetup(g);
+    // The playing handicap each card was scored off: once the round is closed for everyone, from its saved cards (so a
+    // course edited later doesn't change it); for anyone without a card there, and before then, worked out now
+    const saved = g.round_closed_at ? (await savedCards([g])).get(g.id) : null;
+    const phOf = new Map(saved ? saved.players.map((p) => [p.key, p.hcp]) : []);
+    const ps = res.some((r) => !phOf.has(r.key)) ? await playingSetup(g, tees) : null;
     // A guest has no division (eventDivision() reads members' indexes only)
     out.results = placeInDivisions(placeInGame(res, (r) => r.given, ties), g, (r) => (r.guest ? null : r.index)).sort(byResult)
-      .map(({ given, hole_points, index, tee, mid, ...r }) => ({ ...r, playingHcp: playingOf(ps, g, { index, tee, memberId: mid }).hcp }));
+      .map(({ given, hole_points, index, tee, mid, ...r }) => ({ ...r, playingHcp: phOf.has(r.key) ? phOf.get(r.key) : playingOf(ps, g, { index, tee, memberId: mid }).hcp }));
   }
   // The course, for the tees in the line-up
-  if (g.course_id) {
-    const t = await teesFor(g);
+  if (tees) {
+    const t = tees;
     if (t.course) out.course = { id: t.course.id, name: t.course.name, tees: t.course.tees.map((x) => ({ id: x.id, name: x.name })), usualTee: t.course.usual_tee };
   }
   // The event's challenges and their winners (migration 0039)
-  out.challenges = await challengesOf(g, me);
+  out.challenges = challenges;
   // What each member's place earns towards the club champs (none for golf tour games, cancelled games or guests), with
   // their challenge wins' points added (challengePoints)
   if (out.results.length) {
@@ -1738,7 +1837,12 @@ route("DELETE", "/games/:id", async ({ me }, id) => {
   const g = await gameById(+id);
   me = forGame(me, g); need(me, "organiser");
   notClosed(g);
-  await db().sql`DELETE FROM games WHERE id = ${g.id}`;
+  // Not while money in or out is recorded against it (from the code review: its payments lost their event and its costs
+  // left the event reports): cancel it instead, or move or delete them on the Finance page first.
+  const gone = await db().sql`DELETE FROM games WHERE id = ${g.id}
+    AND NOT EXISTS (SELECT 1 FROM receipt_items WHERE game_id = ${g.id})
+    AND NOT EXISTS (SELECT 1 FROM money_out WHERE game_id = ${g.id}) RETURNING id`;
+  if (!gone.length) fail(409, "Payments or costs are recorded for this event, so it can’t be deleted. Cancel it instead, or delete them on the Finance page first.");
   return json({ ok: true });
 });
 
@@ -1827,7 +1931,7 @@ route("PUT", "/games/:id/bookings/:id", async ({ me, body }, id, memberId) => {
   const g = await gameById(+id);
   me = forGame(me, g); need(me, "organiser");
   notClosed(g);
-  const m = await memberById(+memberId);
+  const m = await memberById(+memberId, body.answer === null || body.answer === ""); // a removed member's answer can only be taken away
   if (body.answer === null || body.answer === "") {
     await db().sql`DELETE FROM bookings WHERE game_id = ${g.id} AND member_id = ${m.id}`;
     return json({ ok: true });
@@ -1888,7 +1992,7 @@ async function overflowToWaiting(g) {
 }
 // A member who isn't playing (any answer but Yes) has no place in the line-up, no round and no results
 const clearIfNotPlaying = (gameId, memberId) => db().sql`UPDATE bookings SET team = '', match_no = 0, points = NULL, round_closed_at = NULL,
-  round_closed_by = NULL, card = NULL, card_points = NULL, hole_points = NULL, place_override = NULL
+  round_closed_by = NULL, card = NULL, card_points = NULL, club_points = NULL, hole_points = NULL, place_override = NULL
   WHERE game_id = ${gameId} AND member_id = ${memberId} AND answer <> 'yes'`;
 
 // The knockout matches still to be played between two members in this event: the event is part of the knockout,
@@ -2189,12 +2293,12 @@ const listOf = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + "
 async function playerByKey(g, key) {
   const id = +key.slice(1);
   if (key[0] === "m") {
-    const r = (await db().sql`SELECT b.*, m.name FROM bookings b JOIN members m ON m.id = b.member_id
+    const r = (await db().sql`SELECT b.*, m.name, m.handicap_index AS member_index FROM bookings b JOIN members m ON m.id = b.member_id
       WHERE b.game_id = ${g.id} AND b.member_id = ${id} AND b.answer = 'yes'`)[0];
-    return r ? { member: true, id, name: r.name, closed: !!r.round_closed_at, matchNo: r.match_no || 0 } : fail(404, "That player isn’t playing in this game. Their answer may have changed: reload the page.");
+    return r ? { member: true, id, name: r.name, closed: !!r.round_closed_at, matchNo: r.match_no || 0, index: r.member_index, tee: r.tee } : fail(404, "That player isn’t playing in this game. Their answer may have changed: reload the page.");
   }
   const x = await guestById(g.id, id);
-  return { member: false, id, name: x.name, closed: !!x.round_closed_at, matchNo: x.match_no || 0 };
+  return { member: false, id, name: x.name, closed: !!x.round_closed_at, matchNo: x.match_no || 0, index: x.handicap_index, tee: x.tee };
 }
 // A card from the scoring app: all 18 holes, each a score from 1 to 15 or "P" for a pickup
 function vCard(holes) {
@@ -2291,6 +2395,18 @@ async function cardsFromScores(g) {
   return out;
 }
 
+// A card's Stableford points as the club works them out, with the scoring app's own maths (stablefordCard()): in an
+// own-ball game on a course from the list, off the player's Handicap Index now (kept as play_index when their round
+// closes), the tee they play and any final-game strokes. null where the club can't (a shared-ball game, a course typed
+// by hand, a course without a par for every hole). p: playerByKey()'s, with index and tee.
+async function clubPoints(g, p, holes) {
+  if (FORMAT_ALLOW[g.format] === undefined) return null;
+  const ps = await playingSetup(g);
+  if (!ps.course) return null;
+  const { tee, adjust } = playingOf(ps, g, { index: p.index, tee: p.tee, memberId: p.member ? p.id : null });
+  return stablefordCard(holes, ps.course, tee, p.index, adjust, ps.allow);
+}
+
 // The scoring app closes one player's round once all 18 holes have a score: { holes, points, holePoints } (their
 // Stableford points, and the points on each hole for countbacks; older phones don't send holePoints).
 // Players in the game and organisers can close a round (the phone scoring a match closes each player's in it); a member
@@ -2309,13 +2425,15 @@ route("POST", "/games/:id/rounds/:key/close", async ({ me, body }, id, key) => {
     fail(403, `${p.name} is in another group. Only the players in their group, or an organiser, can close their round.`);
   }
   if (p.closed) fail(400, `${p.name}’s round is already closed. Only an organiser or the admin can reopen it.`);
-  const card = JSON.stringify(vCard(body.holes)), points = vCardPoints(body.points), final = !!g.round_closed_at;
+  const holes = vCard(body.holes), card = JSON.stringify(holes), points = vCardPoints(body.points), final = !!g.round_closed_at;
   const hp = vHolePoints(body.holePoints, points), holePoints = hp ? JSON.stringify(hp) : null;
-  if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points},
+  // The club works the card's points out too (migration 0057): the phone's stand, and the club's are kept when they differ
+  const sf = await clubPoints(g, p, holes), club = sf && sf.points !== points ? sf.points : null;
+  if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, club_points = ${club},
     play_index = (SELECT m.handicap_index FROM members m WHERE m.id = bookings.member_id),
     hole_points = ${holePoints}::jsonb, points = CASE WHEN ${final}::boolean THEN ${points}::int ELSE points END, updated_at = NOW()
     WHERE game_id = ${g.id} AND member_id = ${p.id}`;
-  else await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points},
+  else await db().sql`UPDATE guests SET round_closed_at = NOW(), round_closed_by = ${me.id}, card = ${card}::jsonb, card_points = ${points}, club_points = ${club},
     hole_points = ${holePoints}::jsonb, points = CASE WHEN ${final}::boolean THEN ${points}::int ELSE points END WHERE game_id = ${g.id} AND id = ${p.id}`;
   return json({ ok: true, final });
 });
@@ -2417,6 +2535,10 @@ route("POST", "/games/:id/scores", async ({ me, body }, id) => {
   const list = body.changes ?? [];
   const bad = () => fail(400, "Those scores aren’t valid. Reload the scoring app and try again.");
   if (!Array.isArray(list) || list.length > MAX_SCORE_CHANGES) bad();
+  // Not before the round can start (startsFrom: the day before at the tee time), as the scoring app has it (from the code review)
+  if (list.length && Date.now() < nzMoment(addDays(g.play_date, -START_DAYS_BEFORE), g.tee_time).getTime()) {
+    fail(400, "Scores can be entered from the day before the event, at its tee time.");
+  }
   const ok = new Map();
   let refused = 0;
   for (const c of list) {
@@ -2442,9 +2564,9 @@ route("POST", "/games/:id/rounds/:key/reopen", async ({ me }, id, key) => {
   notClosed(g);
   const p = await playerByKey(g, key);
   if (!p.closed) fail(400, `${p.name}’s round isn’t closed.`);
-  if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NULL, round_closed_by = NULL, card = NULL, card_points = NULL, hole_points = NULL, updated_at = NOW()
+  if (p.member) await db().sql`UPDATE bookings SET round_closed_at = NULL, round_closed_by = NULL, card = NULL, card_points = NULL, club_points = NULL, hole_points = NULL, updated_at = NOW()
     WHERE game_id = ${g.id} AND member_id = ${p.id}`;
-  else await db().sql`UPDATE guests SET round_closed_at = NULL, round_closed_by = NULL, card = NULL, card_points = NULL, hole_points = NULL WHERE game_id = ${g.id} AND id = ${p.id}`;
+  else await db().sql`UPDATE guests SET round_closed_at = NULL, round_closed_by = NULL, card = NULL, card_points = NULL, club_points = NULL, hole_points = NULL WHERE game_id = ${g.id} AND id = ${p.id}`;
   return json({ ok: true });
 });
 
@@ -2461,7 +2583,7 @@ route("POST", "/games/:id/close-round", async ({ me }, id) => {
   // The event keeps the tie-break methods and stroke indexes it's closed with, so changing them later doesn't move its places
   const ties = JSON.stringify({ methods: await tieSetting(), si: g.course_si || null });
   await db().sql`WITH f AS (SELECT * FROM jsonb_to_recordset(${filled}::jsonb) AS x(member boolean, id int, card jsonb, points int, hole_points jsonb)),
-    ug AS (UPDATE games SET round_closed_at = NOW(), round_closed_by = ${me.id}, tie_break = ${ties}::jsonb, updated_at = NOW() WHERE id = ${g.id} RETURNING 1),
+    ug AS (UPDATE games SET round_closed_at = NOW(), round_closed_by = ${me.id}, tie_break = ${ties}::jsonb, cards = NULL, updated_at = NOW() WHERE id = ${g.id} RETURNING 1),
     ub AS (UPDATE bookings SET round_closed_by = CASE WHEN round_closed_at IS NULL THEN ${me.id}::int ELSE round_closed_by END,
         card = CASE WHEN round_closed_at IS NULL THEN COALESCE((SELECT f.card FROM f WHERE f.member AND f.id = bookings.member_id), card) ELSE card END,
         card_points = CASE WHEN round_closed_at IS NULL THEN COALESCE((SELECT f.points FROM f WHERE f.member AND f.id = bookings.member_id), card_points) ELSE card_points END,
@@ -2478,6 +2600,9 @@ route("POST", "/games/:id/close-round", async ({ me }, id) => {
         points = COALESCE(points, card_points, CASE WHEN round_closed_at IS NULL THEN (SELECT f.points FROM f WHERE NOT f.member AND f.id = guests.id) END)
       WHERE game_id = ${g.id} RETURNING 1)
     SELECT (SELECT COUNT(*) FROM ub) + (SELECT COUNT(*) FROM ux) AS n`;
+  // Its cards are saved now, with the course as it is today (migration 0056). The round is closed either way: if this
+  // fails, they're saved the first time they're looked at.
+  try { await savedCards([await gameById(g.id)]); } catch (e) { console.error(e); }
   return json({ ok: true });
 });
 
@@ -2488,7 +2613,7 @@ route("POST", "/games/:id/reopen-round", async ({ me }, id) => {
   const g = await gameById(+id);
   me = forGame(me, g); need(me, "organiser");
   if (!g.round_closed_at) fail(400, "The round isn’t closed.");
-  await db().sql`UPDATE games SET round_closed_at = NULL, round_closed_by = NULL, tie_break = NULL, updated_at = NOW() WHERE id = ${g.id}`;
+  await db().sql`UPDATE games SET round_closed_at = NULL, round_closed_by = NULL, tie_break = NULL, cards = NULL, updated_at = NOW() WHERE id = ${g.id}`;
   return json({ ok: true });
 });
 
@@ -2515,8 +2640,8 @@ function playResult(wins, start = 1) {
 // allowance of it, rounded (100% unless the event says otherwise). It's the strokes they get on the card, as the
 // scoring app gives them. null in a shared-ball game (team handicaps), without a Handicap Index or on a tee without
 // its ratings. playingSetup() reads what every player in the event shares; playingOf() is one player's.
-async function playingSetup(g) {
-  const t = await teesFor(g), shared = FORMAT_ALLOW[g.format] === undefined;
+async function playingSetup(g, tees = null) {
+  const t = tees || await teesFor(g), shared = FORMAT_ALLOW[g.format] === undefined;
   return playingSetupOf(g, t.course, g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map());
 }
 // The same from a course row already read (as teesFor() gives its tees) and the final-game strokes (a Map, empty outside it)
@@ -2538,7 +2663,8 @@ const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
 // closed with, else the scores shared between the phones), the strokes they received and each hole's Stableford points
 // (the ones the phone sent, else worked out); the singles match play, when the event has it (Blue's first player in
 // each match against Red's first, and so on, knockout opponents first; full course handicap, off the lower of the
-// two; a pickup loses the hole); and the knockout matches decided in the event
+// two; a pickup loses the hole). Read them with savedCards(), which keeps them once the round is closed for everyone;
+// the knockout matches decided in the event are knockoutDecidedIn()
 async function roundCards(g) {
   const ps = await playingSetup(g), course = ps.course, shared = ps.shared, allow = ps.allow;
   const par = course ? course.par.map(Number) : null, si = course ? course.si.map(Number) : null, siOk = !!si && siValid(si);
@@ -2583,30 +2709,79 @@ async function roundCards(g) {
         const pa = byKey.get(x.key), pb = byKey.get(y.key);
         const hs = [pa ? pa.courseHcp : null, pb ? pb.courseHcp : null], known = hs.filter((v) => v !== null), low = known.length ? Math.min(...known) : 0;
         const gets = hs.map((v) => (v === null ? null : v - low));
-        const strokes = gets.map((v) => Array.from({ length: 18 }, (_, i) => (v !== null && siOk ? strokesOn(v, si[i]) : 0)));
-        const holes = Array.from({ length: 18 }, (_, i) => {
-          const va = pa ? pa.card[i] : "", vb = pb ? pb.card[i] : "";
-          if (!va || !vb) return null;
-          const na = va === "P" ? null : parseInt(va, 10) - strokes[0][i], nb = vb === "P" ? null : parseInt(vb, 10) - strokes[1][i];
-          if (na === null && nb === null) return "H";
-          if (na === null) return "B";
-          if (nb === null) return "A";
-          return na < nb ? "A" : nb < na ? "B" : "H";
-        });
+        const { strokes, holes } = singlesHoles(pa ? pa.card : null, pb ? pb.card : null, gets, si, siOk);
         const start = groupStart(g, m).hole;
         singles.push({ match: m, start, knockout: ko, a: x.key, b: y.key, names: [x.name, y.name], cards: [pa ? pa.card : null, pb ? pb.card : null],
           hcps: gets, strokes, holes, result: playResult(holes, start) });
       }
     }
   }
-  // The knockout matches whose result came from this event
-  const knockout = (await db().sql`SELECT km.round, km.winner, km.score, d.name AS division, ea.name AS a, eb.name AS b,
+  return { course: course ? { par, si } : null, allowance: shared ? null : allow, shared, players, singles };
+}
+// A singles hole by hole, as the scoring app's singlesHole(): the strokes each player gets on each hole (gets: their
+// course handicap less the lower of the two, null without one) by stroke index, then who won each hole on net scores
+// ("A", "B", "H", or null for a hole not played by both); a pickup loses the hole, two halve it
+function singlesHoles(ca, cb, gets, si, siOk) {
+  const strokes = gets.map((v) => Array.from({ length: 18 }, (_, i) => (v !== null && siOk ? strokesOn(v, si[i]) : 0)));
+  const holes = Array.from({ length: 18 }, (_, i) => {
+    const va = ca ? ca[i] : "", vb = cb ? cb[i] : "";
+    if (!va || !vb) return null;
+    const na = va === "P" ? null : parseInt(va, 10) - strokes[0][i], nb = vb === "P" ? null : parseInt(vb, 10) - strokes[1][i];
+    if (na === null && nb === null) return "H";
+    if (na === null) return "B";
+    if (nb === null) return "A";
+    return na < nb ? "A" : nb < na ? "B" : "H";
+  });
+  return { strokes, holes };
+}
+// A knockout pair's match as the club works it out from their two closed cards (December 2026, from the code review:
+// the winner the phone sent was taken as it came): the singles maths, full course handicap off the lower of the two,
+// in the order their group played. { winner: a member id or null (all square), short: "3&2", "1 up" or "AS", name }, or
+// null where the club can't (a shared-ball game, a course typed by hand or without stroke indexes, a card short of 18).
+async function knockoutByCards(g, ids) {
+  if (FORMAT_ALLOW[g.format] === undefined) return null;
+  const ps = await playingSetup(g);
+  const si = ps.course ? ps.course.si.map(Number) : null;
+  if (!si || !siValid(si)) return null;
+  const rows = await db().sql`SELECT b.member_id, b.card, b.tee, b.match_no, COALESCE(b.play_index, m.handicap_index) AS idx, m.name
+    FROM bookings b JOIN members m ON m.id = b.member_id WHERE b.game_id = ${g.id} AND b.member_id IN (${ids[0]}, ${ids[1]})`;
+  const [pa, pb] = ids.map((id) => rows.find((r) => r.member_id === id));
+  const full = (r) => r && Array.isArray(r.card) && r.card.length === 18 && r.card.every((v) => /^([1-9]|1[0-5]|P)$/.test(String(v)));
+  if (!full(pa) || !full(pb)) return null;
+  const hs = [pa, pb].map((r) => playingOf(ps, g, { index: r.idx, tee: r.tee, memberId: r.member_id }).courseHcp);
+  const known = hs.filter((v) => v !== null), low = known.length ? Math.min(...known) : 0;
+  const { holes } = singlesHoles(pa.card.map(String), pb.card.map(String), hs.map((v) => (v === null ? null : v - low)), si, true);
+  const r = playResult(holes, pa.match_no ? groupStart(g, pa.match_no).hole : 1);
+  const winner = r.winner === "A" ? ids[0] : r.winner === "B" ? ids[1] : null;
+  return { winner, short: r.short, name: winner === ids[0] ? pa.name : winner === ids[1] ? pb.name : "" };
+}
+// The knockout matches whose result came from an event (read each time: an organiser can still touch a result up on
+// the knockout page, so they aren't part of the saved cards)
+async function knockoutDecidedIn(g) {
+  return (await db().sql`SELECT km.round, km.winner, km.score, d.name AS division, ea.name AS a, eb.name AS b,
       (SELECT COUNT(*)::int FROM knockout_matches x WHERE x.division_id = km.division_id AND x.round = km.round) AS in_round
     FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id
     LEFT JOIN knockout_entries ea ON ea.id = km.player_a LEFT JOIN knockout_entries eb ON eb.id = km.player_b
     WHERE km.game_id = ${g.id} AND km.winner IS NOT NULL ORDER BY d.position, km.round, km.slot`)
     .map((r) => ({ division: r.division, round: roundName(r.in_round, r.round), a: r.a || "", b: r.b || "", winner: r.winner, score: r.score || "" }));
-  return { course: course ? { par, si } : null, allowance: shared ? null : allow, shared, players, singles, knockout };
+}
+// The cards of events closed for everyone (games: rows with GAME_COLUMNS), as a Map of game id to roundCards(): the
+// copy saved when the round closed (games.cards, migration 0056), else worked out now and saved, once an event, so a
+// course edited later doesn't change them and Match Play, Call Outs and My Golf don't work them out on every view. An
+// event not closed for everyone is worked out each time and not saved. Saving only fills an empty copy of a round
+// still closed, so a round made active meanwhile isn't given one.
+async function savedCards(games) {
+  const out = new Map();
+  if (!games.length) return out;
+  const rows = await db().sql`SELECT id, cards, round_closed_at FROM games WHERE id = ANY(${games.map((g) => g.id)}::int[])`;
+  await Promise.all(games.map(async (g) => {
+    const r = rows.find((x) => x.id === g.id);
+    if (r && r.round_closed_at && r.cards) return out.set(g.id, r.cards);
+    const c = await roundCards(g);
+    if (r && r.round_closed_at) await db().sql`UPDATE games SET cards = ${JSON.stringify(c)}::jsonb WHERE id = ${g.id} AND round_closed_at IS NOT NULL AND cards IS NULL`;
+    out.set(g.id, c);
+  }));
+  return out;
 }
 
 // A previous round's cards (everyone signed in, like its results): each player's scores hole by hole, the singles
@@ -2616,7 +2791,8 @@ route("GET", "/games/:id/cards", async ({ me }, id) => {
   const g = await gameById(+id);
   await seeGame(me, g);
   if (!g.round_closed_at) fail(400, "The cards show once the round is closed for everyone.");
-  return json(await roundCards(g));
+  const [cards, knockout] = await Promise.all([savedCards([g]).then((m) => m.get(g.id)), knockoutDecidedIn(g)]);
+  return json({ ...cards, knockout });
 });
 
 // Previous rounds for a year (?year=2026, this year if left out): games whose round an organiser has closed for
@@ -2662,7 +2838,7 @@ route("POST", "/rounds/import", async ({ me, body }) => {
   const list = body.events;
   if (!Array.isArray(list) || !list.length) fail(400, "There are no results in the spreadsheet.");
   if (list.length > MAX_PAST_EVENTS) fail(400, `That’s more than ${MAX_PAST_EVENTS} events. Add them in smaller groups.`);
-  const members = await db().sql`SELECT id, name FROM members ORDER BY LOWER(name), id`;
+  const members = await db().sql`SELECT id, name FROM members WHERE status <> 'removed' ORDER BY LOWER(name), id`;
   const byId = new Map(members.map((m) => [m.id, m])), byName = new Map();
   for (const m of members) { const k = plainName(m.name); byName.set(k, byName.has(k) ? null : m); } // null: two members have it
   const courses = await db().sql`SELECT id, name FROM courses`;
@@ -3205,7 +3381,7 @@ async function matchPlayYear(year, meId) {
     if (w[0]) { const p = of(w[0], w[1]); p.ko.won++; p.ko.points += pts[koRoundKey(m.in_round, m.overall)]; }
     if (l[0]) of(l[0], l[1]).ko.lost++;
   }
-  const cards = await Promise.all(games.map((g) => roundCards(g)));
+  const cards = [...(await savedCards(games)).values()];
   let singles = 0;
   for (const c of cards) for (const m of c.singles) {
     const w = m.result.winner;
@@ -3456,7 +3632,7 @@ route("POST", "/knockouts/:id/entries", async ({ me, body }, id) => {
   if (body.memberIds !== undefined) {
     if (!Array.isArray(body.memberIds) || !body.memberIds.length || !body.memberIds.every((x) => Number.isInteger(x))) fail(400, "Choose the members to add.");
     if (count + body.memberIds.length > KO_MAX_PLAYERS) fail(400, `A knockout can have up to ${KO_MAX_PLAYERS} players.`);
-    const ms = await db().sql`SELECT id, name, handicap_index FROM members WHERE id = ANY(${body.memberIds}::int[])`;
+    const ms = await db().sql`SELECT id, name, handicap_index FROM members WHERE id = ANY(${body.memberIds}::int[]) AND status <> 'removed'`;
     if (ms.length !== new Set(body.memberIds).size) fail(400, "One of those members isn’t in the club any more.");
     for (const m of ms) {
       const r = await db().sql`INSERT INTO knockout_entries (knockout_id, member_id, name, handicap_index) VALUES (${k.id}, ${m.id}, ${m.name}, ${m.handicap_index || ""})
@@ -3615,11 +3791,19 @@ async function koSave(m, a, b, winner, score, played, gameId = null) {
   const through = winner ? (winner === "a" ? a : b) : null, before = m.winner ? (m.winner === "a" ? m.player_a : m.player_b) : null;
   if (next && through !== before && next.winner) fail(400, overall ? "The overall final has been played. Clear its result first." : "The next round’s match has been played. Clear its result first.");
   const moveOn = !!(next && through !== before), put = moveOn ? through || (next[side] === before ? null : next[side]) : null;
-  await db().sql`WITH cur AS (UPDATE knockout_matches SET player_a = ${a}, player_b = ${b}, winner = ${winner}, score = ${score}, played_on = ${played},
-      game_id = ${winner ? gameId : null} WHERE id = ${m.id} RETURNING 1)
-    UPDATE knockout_matches SET player_a = CASE WHEN ${side === "player_a"}::boolean THEN ${put}::int ELSE player_a END,
+  // Only if nobody changed the match, or played the next one, since it was read (from the code review: two saves at once
+  // could both move a winner on)
+  const nextId = moveOn ? next.id : 0;
+  const done = await db().sql`WITH cur AS (UPDATE knockout_matches SET player_a = ${a}, player_b = ${b}, winner = ${winner}, score = ${score}, played_on = ${played},
+      game_id = ${winner ? gameId : null}
+      WHERE id = ${m.id} AND winner IS NOT DISTINCT FROM ${m.winner}::text AND player_a IS NOT DISTINCT FROM ${m.player_a}::int
+        AND player_b IS NOT DISTINCT FROM ${m.player_b}::int
+        AND NOT EXISTS (SELECT 1 FROM knockout_matches n WHERE ${moveOn}::boolean AND n.id = ${nextId} AND n.winner IS NOT NULL) RETURNING 1),
+    nx AS (UPDATE knockout_matches SET player_a = CASE WHEN ${side === "player_a"}::boolean THEN ${put}::int ELSE player_a END,
       player_b = CASE WHEN ${side === "player_b"}::boolean THEN ${put}::int ELSE player_b END
-    WHERE ${moveOn}::boolean AND id = ${moveOn ? next.id : 0}`;
+      WHERE ${moveOn}::boolean AND id = ${nextId} AND EXISTS (SELECT 1 FROM cur) RETURNING 1)
+    SELECT (SELECT COUNT(*) FROM cur)::int AS n`;
+  if (!done[0].n) fail(409, "Someone else changed this match, or the next one, just now. Reload the knockout and try again.");
 }
 
 // The match a match's winner goes into, and on which side ("player_a" or "player_b"): the next round's (slot s feeds
@@ -3685,7 +3869,7 @@ route("POST", "/games/:id/knockout-replace", async ({ me, body }, id) => {
     WHERE km.id = ${Number.isInteger(body.match) ? body.match : 0} AND d.knockout_id = ${g.knockout_id}`)[0] || fail(404, "That match isn’t in this event’s knockout.");
   if (m.winner) fail(400, "That match has been played.");
   const side = m.a && m.a === body.out ? "a" : m.b && m.b === body.out ? "b" : fail(400, "That player isn’t in the match any more. Reload the page.");
-  const who = (await db().sql`SELECT id, name, handicap_index FROM members WHERE id = ${Number.isInteger(body.in) ? body.in : 0}`)[0] || fail(400, "Choose who takes their place.");
+  const who = (await db().sql`SELECT id, name, handicap_index FROM members WHERE id = ${Number.isInteger(body.in) ? body.in : 0} AND status <> 'removed'`)[0] || fail(400, "Choose who takes their place.");
   if (who.id === m.a || who.id === m.b) fail(400, `${who.name} is already in this match.`);
   const busy = await db().sql`SELECT 1 FROM knockout_matches km JOIN knockout_divisions d ON d.id = km.division_id
     JOIN knockout_entries e ON e.id = km.player_a OR e.id = km.player_b
@@ -3732,7 +3916,11 @@ route("POST", "/games/:id/knockout-result", async ({ me, body }, id) => {
     if (m.winner === side) return json({ ok: true, already: true });
     fail(400, "This knockout match already has another result. An organiser can change it on the club page.");
   }
-  await koSave(m, m.player_a, m.player_b, side, score, g.play_date, g.id);
+  // The club checks it against the two cards, where it can, and keeps its own score ("3&2")
+  const byCards = await knockoutByCards(g, ids);
+  if (byCards && !byCards.winner) fail(400, "By the cards at the club the match is all square, so there’s no result to send. An organiser can enter the result on the club page.");
+  if (byCards && byCards.winner !== winnerId) fail(400, `By the cards at the club, ${byCards.name} won ${byCards.short}. Check the scores, or ask an organiser to enter the result on the club page.`);
+  await koSave(m, m.player_a, m.player_b, side, byCards ? byCards.short : score, g.play_date, g.id);
   return json({ ok: true });
 });
 
@@ -4005,10 +4193,13 @@ async function confirmReceipt(me, payId, where) {
 }
 // Organisers and the admin delete a payment (one recorded by mistake, or one that never arrived); a member deletes one
 // of their own while it's still waiting to be checked. On an event or tour screen only a payment for that alone: one
-// that also pays for other things is changed on the Finance page.
-async function deleteReceipt(me, payId, where) {
+// that also pays for other things is changed on the Finance page. ownOnly (the AGA fees' "my payments" routes, December
+// 2026: the fees are the admin's alone): everyone but the admin is held to the member's rule, organisers included.
+async function deleteReceipt(me, payId, where, ownOnly = false) {
   need(me);
   const r = await receiptIn(payId, where);
+  if (ownOnly && me.role !== "admin" && (r.member_id !== me.id || r.status === "confirmed"))
+    fail(403, r.member_id === me.id ? "The admin has checked this payment, so only they can delete it. Ask them if it’s wrong." : "Only the admin can delete someone else’s fee payment.");
   if (me.role === "member" && (r.member_id !== me.id || r.status === "confirmed"))
     fail(403, r.member_id === me.id ? "An organiser has checked this payment, so only they can delete it. Ask them if it’s wrong." : "Only organisers can delete someone else’s payment.");
   if (where && r.parts.length > 1) fail(400, "This payment also pays for other things, so the admin changes it on the Finance page.");
@@ -4020,7 +4211,7 @@ async function deleteReceipt(me, payId, where) {
 route("POST", "/tours/:id/players/:id/payments", async ({ me, body }, id, memberId) => {
   need(me, "organiser");
   const t = await tourById(+id);
-  const m = await memberById(+memberId);
+  const m = await memberById(+memberId, true); // a removed member's payments still count
   if (!(await db().sql`SELECT 1 FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${m.id}`).length)
     fail(400, `${m.name} isn’t in this tour. Add them as joining first.`);
   const f = paymentFields(body);
@@ -4069,7 +4260,7 @@ route("POST", "/games/:id/payments", async ({ me, body }, id) => {
     const x = await guestById(g.id, +body.guestId);
     payer = { memberId: null, name: x.name }; item.guest_id = x.id;
   } else {
-    const m = await memberById(+body.memberId || 0);
+    const m = await memberById(+body.memberId || 0, true);
     if (!(await db().sql`SELECT 1 FROM bookings WHERE game_id = ${g.id} AND member_id = ${m.id}`).length) fail(400, `${m.name} hasn’t answered for this event.`);
     payer = { memberId: m.id, name: m.name };
   }
@@ -4133,7 +4324,7 @@ route("GET", "/finance", async ({ me, url }) => {
 async function receiptBody(body) {
   const f = paymentFields(body);
   let payer;
-  if (body.memberId) { const m = await memberById(+body.memberId); payer = { memberId: m.id, name: m.name }; }
+  if (body.memberId) { const m = await memberById(+body.memberId, true); payer = { memberId: m.id, name: m.name }; }
   else payer = { memberId: null, name: str(body.payerName, 80, "Payer’s name") || fail(400, "Choose the member who paid, or type the payer’s name.") };
   const list = Array.isArray(body.items) ? body.items : [];
   if (!list.length) fail(400, "Choose what the payment is for.");
@@ -4264,11 +4455,13 @@ route("GET", "/analysis", async ({ me, url }) => {
     if (a.balanceCents > 0) owing.push({ kind: "tour", id: t.id, what: t.name, date: t.start_date, upcoming: t.start_date >= today,
       totalCents: a.totalCents, paidCents: a.paidCents, checkingCents: a.checkingCents, dueCents: a.balanceCents });
   }
-  for (const kind of ["fee", "handicap"]) for (const y of [thisYear - 1, thisYear]) {
-    if (!FEES[kind].applies(m, y)) continue;
-    const amount = await feeOf(kind, y);
+  // The fees and the member's parts for both years, asked for together
+  const feeAsks = ["fee", "handicap"].flatMap((kind) => [thisYear - 1, thisYear].map((y) => ({ kind, y }))).filter((f) => FEES[f.kind].applies(m, f.y));
+  const feeData = await Promise.all(feeAsks.map((f) => Promise.all([feeOf(f.kind, f.y), feeParts(f.kind, f.y, memberId)])));
+  for (const [i, { kind, y }] of feeAsks.entries()) {
+    const [amount, myParts] = feeData[i];
     if (!amount) continue;
-    const a = feeAccount(kind, y, amount, m, (await feeParts(kind, y)).filter((x) => x.member_id === memberId), today);
+    const a = feeAccount(kind, y, amount, m, myParts, today);
     const due = a.dueSoFarCents - a.paidCents;
     if (due > 0) owing.push({ kind, id: null, what: `${PAY_KINDS[kind]} ${y}`, year: y, date: `${y}-01-01`, upcoming: false,
       totalCents: a.dueSoFarCents, paidCents: a.paidCents, checkingCents: a.checkingCents, dueCents: due });
@@ -4280,12 +4473,31 @@ route("GET", "/analysis", async ({ me, url }) => {
   const years = [...new Set([thisYear, ...played.map((g) => +g.play_date.slice(0, 4))])].sort((a, b) => b - a);
   const inYear = played.filter((g) => year === null || +g.play_date.slice(0, 4) === year).reverse();
   const courseIds = [...new Set(inYear.map((g) => g.course_id).filter(Boolean))];
-  const courses = courseIds.length ? await db().sql`SELECT * FROM courses WHERE id = ANY(${courseIds}::int[])` : [];
+  // Each round's pars and this member's playing handicap as they were when it closed, from its saved cards (migration
+  // 0056; only those two, not the whole cards); rounds without saved cards yet are worked out and saved once
+  const key = "m" + memberId, roundIds = inYear.map((g) => g.id);
+  const [courses, kept] = await Promise.all([
+    courseIds.length ? db().sql`SELECT * FROM courses WHERE id = ANY(${courseIds}::int[])` : [],
+    roundIds.length ? db().sql`SELECT id, cards IS NOT NULL AS has, cards->'course'->'par' AS par,
+        (SELECT p->'hcp' FROM jsonb_array_elements(cards->'players') p WHERE p->>'key' = ${key} LIMIT 1) AS hcp,
+        EXISTS (SELECT 1 FROM jsonb_array_elements(cards->'players') p WHERE p->>'key' = ${key}) AS mine
+      FROM games WHERE id = ANY(${roundIds}::int[])` : []]);
+  const fresh = await savedCards(inYear.filter((g) => !(kept.find((r) => r.id === g.id) || {}).has));
+  // { par, hcp } from the saved cards (hcp undefined when they have no card of this member's), or null
+  const savedOf = (g) => {
+    const c = fresh.get(g.id);
+    if (c) { const p = c.players.find((x) => x.key === key); return { par: c.course ? c.course.par : null, hcp: p ? p.hcp : undefined }; }
+    const r = kept.find((x) => x.id === g.id);
+    return r && r.has ? { par: r.par, hcp: r.mine ? r.hcp : undefined } : null;
+  };
   const rounds = [];
   for (const g of inYear) {
-    const course = courses.find((c) => c.id === g.course_id) || null, shared = FORMAT_ALLOW[g.format] === undefined;
-    const adjust = g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map();
-    const { hcp } = playingOf(playingSetupOf(g, course, adjust), g, { index: g.play_index ?? m.handicap_index, tee: g.my_tee, memberId });
+    const course = courses.find((c) => c.id === g.course_id) || null, shared = FORMAT_ALLOW[g.format] === undefined, sv = savedOf(g);
+    let hcp = sv ? sv.hcp : undefined;
+    if (hcp === undefined) {
+      const adjust = g.final && !shared ? await adjustmentsBefore(+g.play_date.slice(0, 4), g.play_date) : new Map();
+      hcp = playingOf(playingSetupOf(g, course, adjust), g, { index: g.play_index ?? m.handicap_index, tee: g.my_tee, memberId }).hcp;
+    }
     let card = null;
     if (!shared) {
       if (Array.isArray(g.card) && g.card.length === 18) card = g.card.map(String);
@@ -4295,7 +4507,7 @@ route("GET", "/analysis", async ({ me, url }) => {
       }
     }
     const nums = card ? card.map((v) => (/^\d+$/.test(v) ? +v : null)) : null;
-    const par = course && Array.isArray(course.par) ? course.par.map(Number) : null;
+    const par = sv ? (Array.isArray(sv.par) ? sv.par.map(Number) : null) : course && Array.isArray(course.par) ? course.par.map(Number) : null;
     const gross = nums && nums.every((v) => v !== null) ? nums.reduce((a, b) => a + b, 0) : null;
     rounds.push({ id: g.id, name: g.name, course: g.course, playDate: g.play_date, major: g.major, tour: g.tour, social: !!g.social, shared,
       points: g.points ?? null, place: g.place_override ?? null, playingHcp: hcp, gross,
@@ -4430,7 +4642,7 @@ async function calloutsOut(rows, me, today) {
   const answerOf = (gid, mid) => (bk.find((b) => b.game_id === gid && b.member_id === mid) || {}).answer || null;
   // The cards of each event closed for everyone with an accepted call out (once an event)
   const closed = games.filter((g) => g.round_closed_at && g.status !== "cancelled" && rows.some((c) => c.game_id === g.id && c.status === "accepted"));
-  const cards = new Map(await Promise.all(closed.map(async (g) => [g.id, await roundCards(g)])));
+  const cards = await savedCards(closed);
   return rows.map((c) => {
     const g = gameOf.get(c.game_id);
     let state = c.status, res = null;
@@ -4475,10 +4687,13 @@ route("GET", "/callouts", async ({ me, url }) => {
   need(me);
   const today = nzToday(), thisYear = +today.slice(0, 4);
   const yq = url.searchParams.get("year"), year = yq ? +vYear(yq) : thisYear;
-  const all = await db().sql`SELECT ${db().sql.raw(CALLOUT_SELECT)} ORDER BY g.play_date DESC, c.created_at DESC, c.id DESC`;
-  const years = [...new Set([thisYear, ...all.map((c) => +c.play_date.slice(0, 4))])].sort((a, b) => b - a);
-  const live = (c) => c.play_date >= today && (c.status === "open" || c.status === "accepted");
-  const rows = all.filter((c) => +c.play_date.slice(0, 4) === year || (year === thisYear && live(c)));
+  // Only the year's call outs are read (and this year's, those still to be played), not every one (from the code review)
+  const [yearRows, rows] = await Promise.all([
+    db().sql`SELECT DISTINCT EXTRACT(YEAR FROM g.play_date)::int AS y FROM callouts c JOIN games g ON g.id = c.game_id`,
+    db().sql`SELECT ${db().sql.raw(CALLOUT_SELECT)} WHERE (g.play_date >= ${year + "-01-01"} AND g.play_date <= ${year + "-12-31"})
+      OR (${year === thisYear}::boolean AND g.play_date >= ${today} AND c.status IN ('open', 'accepted'))
+      ORDER BY g.play_date DESC, c.created_at DESC, c.id DESC`]);
+  const years = [...new Set([thisYear, ...yearRows.map((r) => r.y)])].sort((a, b) => b - a);
   const out = { today, year, years, callouts: await calloutsOut(rows, me, today), ...(await calloutLists()) };
   if (url.searchParams.get("form")) {
     out.members = (await db().sql`SELECT id, name FROM members WHERE status = 'active' AND id <> ${me.id} ORDER BY LOWER(name), id`).map((m) => ({ id: m.id, name: m.name }));
@@ -4646,8 +4861,8 @@ async function eventCallouts(gameId, me) {
 route("GET", "/callout-board", async ({ me, url }) => {
   need(me);
   const today = nzToday(), yq = url.searchParams.get("year"), year = yq ? +vYear(yq) : +today.slice(0, 4);
-  const rows = (await db().sql`SELECT ${db().sql.raw(CALLOUT_SELECT)} WHERE c.status = 'accepted' AND g.round_closed_at IS NOT NULL AND g.status <> 'cancelled'
-    ORDER BY g.play_date DESC, c.created_at DESC, c.id DESC`).filter((c) => +c.play_date.slice(0, 4) === year);
+  const rows = await db().sql`SELECT ${db().sql.raw(CALLOUT_SELECT)} WHERE c.status = 'accepted' AND g.round_closed_at IS NOT NULL AND g.status <> 'cancelled'
+    AND g.play_date >= ${year + "-01-01"} AND g.play_date <= ${year + "-12-31"} ORDER BY g.play_date DESC, c.created_at DESC, c.id DESC`;
   const played = (await calloutsOut(rows, me, today)).filter((c) => c.state === "played");
   const by = new Map();
   const add = (p, outcome) => {
@@ -4836,8 +5051,12 @@ async function feeOf(kind, year) {
   const row = (await db().sql`SELECT amount_cents FROM fee_years WHERE kind = ${kind} AND year = ${year}`)[0];
   return row ? row.amount_cents : null;
 }
-const feeParts = (kind, year) => db().sql`SELECT ${db().sql.raw(RECEIPT_COLUMNS)}, i.amount_cents FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
-  WHERE i.kind = ${kind} AND i.fee_year = ${year} ORDER BY r.received_on, r.id`;
+// Every member's parts for a year, or one member's (memberId: read only theirs, from the code review)
+const feeParts = (kind, year, memberId = null) => memberId
+  ? db().sql`SELECT ${db().sql.raw(RECEIPT_COLUMNS)}, i.amount_cents FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+    WHERE i.kind = ${kind} AND i.fee_year = ${year} AND r.member_id = ${memberId} ORDER BY r.received_on, r.id`
+  : db().sql`SELECT ${db().sql.raw(RECEIPT_COLUMNS)}, i.amount_cents FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+    WHERE i.kind = ${kind} AND i.fee_year = ${year} ORDER BY r.received_on, r.id`;
 const feeYears = (kind) => db().sql`SELECT year, amount_cents FROM fee_years WHERE kind = ${kind} ORDER BY year`;
 // The routes, the same for both: /me/fee and /me/handicap for members, /finance/fees and /finance/handicap for the admin
 for (const [kind, mine, fin] of [["fee", "fee", "fees"], ["handicap", "handicap", "handicap"]]) {
@@ -4849,7 +5068,7 @@ for (const [kind, mine, fin] of [["fee", "fee", "fees"], ["handicap", "handicap"
     const year = feeYearOf(url.searchParams.get("year")), today = nzToday();
     const [m, amount, parts, bank, years] = await Promise.all([
       db().sql`SELECT ${db().sql.raw(FEE_MEMBER_COLUMNS)} FROM members WHERE id = ${me.id}`.then((r) => r[0]), feeOf(kind, year),
-      feeParts(kind, year).then((l) => l.filter((x) => x.member_id === me.id)), payTo(), feeYears(kind)]);
+      feeParts(kind, year, me.id), payTo(), feeYears(kind)]);
     return json({ kind, today, year, applies: c.applies(m, year), amountCents: amount, joinedOn: m.joined, startOn: c.start(m), endOn: c.end(m), payTo: bank,
       years: years.map((y) => y.year), myPayments: feeAccount(kind, year, amount || 0, m, parts, today) });
   });
@@ -4866,7 +5085,7 @@ for (const [kind, mine, fin] of [["fee", "fee", "fees"], ["handicap", "handicap"
   });
   route("DELETE", `/me/${mine}/payments/:id`, async ({ me }, payId) => {
     need(me);
-    await deleteReceipt(me, +payId, { kind, field: null, id: null });
+    await deleteReceipt(me, +payId, { kind, field: null, id: null }, true);
     return json({ ok: true });
   });
   // The admin: the fee for a year (an amount, or empty to take it away; the year is the :id), and the outstanding fees
@@ -5003,7 +5222,7 @@ const roleClash = (e) => !!e && (e.code === "23P01" || (!!e.cause && e.cause.cod
 route("PUT", "/tours/:id/players/:id", async ({ me, body }, id, memberId) => {
   need(me, "organiser");
   const t = await tourById(+id);
-  const m = await memberById(+memberId);
+  const m = await memberById(+memberId, body.answer === null || body.answer === ""); // a removed member's answer can only be taken away
   if (body.answer === null || body.answer === "") {
     await db().sql`DELETE FROM tour_players WHERE tour_id = ${t.id} AND member_id = ${m.id}`;
     return json(await tourDetail(t.id, me));

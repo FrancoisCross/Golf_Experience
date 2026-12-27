@@ -28,9 +28,18 @@
   [headers.values]
     Cache-Control = "public, max-age=2592000"
 
+# The app's icons (public/icons) the same, for 7 days: they change rarely, and a changed one needs a new file name too
+[[headers]]
+  for = "/icons/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+# Content-Security-Policy: only the safe parts (the pages' own scripts are inline, so scripts aren't limited): no
+# plug-ins, no other site's <base>, and only this site may show the pages in a frame.
 [[headers]]
   for = "/*"
   [headers.values]
+    Content-Security-Policy = "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
     X-Frame-Options = "SAMEORIGIN"
     Referrer-Policy = "no-referrer"
     X-Content-Type-Options = "nosniff"

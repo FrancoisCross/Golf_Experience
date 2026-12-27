@@ -16,7 +16,9 @@
 <title>AGA Golf</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- The fonts load without holding up the page (from the code review): it shows in the phone's own font until they come -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
 /* The phone app's home screen (December 2026). Its own page: the club page (index.html) and the scoring app
    (scoring.html) stay as they are. The Fairway look, with the same colour variables as the other pages: keep them in step. */
@@ -379,22 +381,13 @@ main { position: relative; margin-top: -24px; background: var(--bg); border-radi
   .hcard .dots { left: calc(50% + 0.75em); }
 }
 
-/* Leaderboard: the years, the Overall and Divisional tabs, the podium and the standings (the club page's .podium,
-   .subtabs and .lb: keep them in step) */
+/* Leaderboard: the years, the podium and the standings (the club page's .podium and .lb: keep them in step) */
 .yearnav.top { margin: 0 0 12px; }
-/* The five leaderboards, each the owner's round picture with its name under it (public/img/lb-*.webp): three on the
-   first line, the other two centred under them (the owner's layout) */
-.subtabs { display: flex; flex-wrap: wrap; justify-content: center; row-gap: 6px; margin: 0 0 14px; }
-.subtabs a { flex: 0 0 33.333%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0 6px; border-radius: 12px; text-align: center;
-  color: var(--muted); font-size: 0.8rem; font-weight: 700; text-decoration: none; line-height: 1.1; }
-.subtabs img { display: block; width: min(68px, 80%); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 2px 6px rgba(12, 48, 30, 0.25); }
 .pinkpill { display: inline-block; border-radius: 999px; padding: 2px 10px; background: #FCE4EC; color: #AD1457; font-weight: 700; font-size: 0.85rem; box-shadow: inset 0 0 0 1px #F48FB1; }
 .pinkline .pinkpill { margin-right: 6px; }
 .lb tr.pinktop td:first-child { box-shadow: inset 4px 0 0 #EC407A; }
-.subtabs a[aria-current="page"] { background: var(--green-soft); color: var(--green); }
-.subtabs a[aria-current="page"] img { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--flag); }
 .sec-title { font-size: 1.45rem; font-weight: 700; margin: 22px 2px 10px; }
-.subtabs + .sec-title, .lbtabs + .sec-title { margin-top: 4px; }
+.lbtabs + .sec-title { margin-top: 4px; }
 /* The leaderboard's tabs (the owner's design, December 2026): coloured pills, three to a row, each with a small icon */
 .lbtabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
 .lbtabs a { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 6px 7px; border-radius: 999px; box-sizing: border-box;
@@ -612,6 +605,13 @@ button.km .kp { width: 100%; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border-radius: 10px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
   background: var(--green); color: var(--on-green); border: 1px solid var(--green); }
 .loading { color: var(--muted); text-align: center; padding: 30px 0; }
+/* A thin bar at the top while a screen is on its way (from the code review: a tap seemed to do nothing on a slow
+   connection); shown only after a moment, so quick screens don't flash it */
+#busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .15s; }
+#busy.on { opacity: 1; }
+#busy::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: var(--flag, #F2C230); animation: busy 1.1s ease-in-out infinite; }
+@keyframes busy { from { left: -40%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { #busy::before { animation: none; left: 0; width: 100%; } }
 .err { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 12px; font-weight: 600; margin-bottom: 16px; }
 
 /* The golf tour (#tour, #tours, #tourform, #tourplayers): your answer, the courses and accommodation with directions,
@@ -787,6 +787,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     </div>
     </div>
   </header>
+  <div id="busy" role="progressbar" aria-label="Loading" hidden></div>
   <main id="view"><p class="loading">Loading…</p></main>
 </div>
 
@@ -849,14 +850,18 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
 
   // The same as the club page's api(): the sign-in cookie goes with it, and the server's message comes back as the error
+  // The leaderboard's tabs: a round or call out opened from one goes back to it (from the code review: they went Home)
+  const LB_BACK = /^(leaderboard|divisions|pinkboard|mpboard|chboard|coboard)(=|$)/;
+  let statusKept = null, statusAt = 0; // /status kept for a minute: getStatus()
   async function api(path, method, body) {
     const opts = { method: method || "GET", credentials: "same-origin", headers: {} };
-    if (method && method !== "GET") { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body || {}); }
+    if (method && method !== "GET") { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body || {}); statusKept = null; }
     let res;
     try { res = await fetch("/api" + path, opts); }
     catch (e) { throw new Error("Can’t reach the club server. Check your internet connection and try again."); }
     let data = {};
     try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (res.status === 401) statusKept = null; // signed out somewhere else: ask again
     if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong. Please try again."), { status: res.status });
     return data;
   }
@@ -909,13 +914,21 @@ nav.tabs svg { width: 28px; height: 28px; }
     const back = document.getElementById("back");
     back.hidden = !meNow; // signing in or joining: nowhere to go back to
     back.href = "#" + backTo;
-    back.textContent = backTo === "social" ? "‹ Social Games" : backTo.startsWith("manage=") ? "‹ Edit game" : backTo.startsWith("callouts") ? "‹ Call Outs" : backTo.startsWith("coboard") ? "‹ Leaderboard" : backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("mygolf") ? "‹ My Golf" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
+    back.textContent = backTo === "social" ? "‹ Social Games" : backTo.startsWith("manage=") ? "‹ Edit game" : backTo.startsWith("callouts") ? "‹ Call Outs" : LB_BACK.test(backTo) ? "‹ Leaderboard" : backTo === "events" ? "‹ Coming Up" : backTo.startsWith("rounds") ? "‹ Previous Rounds" : backTo.startsWith("mygolf") ? "‹ My Golf" : backTo.startsWith("event=") ? "‹ Event" : backTo.startsWith("knockouts") ? "‹ Knockouts"
       : backTo === "tours" ? "‹ All tours" : backTo.startsWith("tour") ? "‹ Tour" : "‹ Home";
     document.title = title ? `${title} · AGA Golf` : "AGA Golf";
   }
+  // /status, kept for a minute (from the code review: every screen asked for it again before anything else). Anything
+  // the app sends (api() with a method) forgets it, and so does a sign-in.
+  async function getStatus(fresh) {
+    if (!fresh && statusKept && Date.now() - statusAt < 60000) return statusKept;
+    const s = await api("/status");
+    statusKept = s.me ? s : null; statusAt = Date.now();
+    return s;
+  }
   // Signed in? Without it, every screen shows the app's own Sign in (showSignIn()).
   async function signedIn() {
-    const status = await api("/status");
+    const status = await getStatus();
     setBanner(status.banner);
     setTabs(!!status.me);
     if (!status.me) { meNow = null; showSignIn(status); return null; }
@@ -976,10 +989,11 @@ nav.tabs svg { width: 28px; height: 28px; }
       const st = koStatus(d);
       if (st.opp) { ko = { href: `#knockout=${k.id}`, sub: `${k.name} · ${plural(k.players, "player")}`, pill: `<span class="pill ask">v ${esc(st.opp)}</span>` }; break; }
     }
-    // The next golf tour (or the one on now): its name, who's joining, its dates and your answer. A tour whose bookings
-    // aren't open yet (bookingsOpenOn) has no card here (it shows in Coming Up); with none open, only the knockout's shows
-    const coming = tours.filter((t) => t.endDate >= today), tour = coming.filter((t) => t.bookingsOpen).pop() || null;
-    const tourBox = tour || !coming.length;
+    // The next golf tour (or the one on now): its name, who's joining, its dates and your answer. Only a tour whose
+    // bookings are open has a card (the owner's rule, December 2026): one not open yet (bookingsOpenOn) shows in Coming Up,
+    // and with no tour at all there's no card either (it said "No tour coming up yet"); then only the knockout's shows
+    const tour = tours.filter((t) => t.endDate >= today && t.bookingsOpen).pop() || null;
+    const tourBox = !!tour;
     // Not on the home screen yet (a phone, in the browser): a card that opens the help, until it's hidden on #install
     const installCard = (isIos() || isAndroid()) && !installed() && !installHidden()
       ? `<a class="hbox paybtn installbtn" href="#install">${PHONE_ICON}<div class="l"><b>Add AGA Golf to your home screen</b><small>Show me how</small></div><span class="chev" aria-hidden="true">›</span></a>` : "";
@@ -1001,10 +1015,9 @@ nav.tabs svg { width: 28px; height: 28px; }
       // Tournaments: the match play knockout and the golf tour, a card each, side by side (the owner's design, December 2026)
       `<div class="sec-h"><h2>Tournaments</h2></div><div class="tgrid${tourBox ? "" : " solo"}">
         <a class="hbox tbox" href="${ko.href}">${lbIcon("mpboard")}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>` +
-        (!tourBox ? "" : `<a class="hbox tbox" href="${tour ? "#tour=" + tour.id : "#tour"}">${TOUR_ICON}<b>${esc(tour ? tour.name : "Golf Tour")}</b>` +
-        (tour ? `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>`
-          : "<small>No tour coming up yet</small>") + "</a>") + "</div>" +
-      `<a class="hbox paybtn" href="#social">${PEOPLE_ICON}<div class="l"><b>Social Games</b><small>${social.length ? `${plural(social.length, "game")} coming up` : "Set up a game with friends"}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
+        (!tourBox ? "" : `<a class="hbox tbox" href="#tour=${tour.id}">${TOUR_ICON}<b>${esc(tour.name)}</b>` +
+        `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>` + "</a>") + "</div>" +
+      (appSocial || social.length ? `<a class="hbox paybtn" href="#social">${PEOPLE_ICON}<div class="l"><b>Social Games</b><small>${social.length ? `${plural(social.length, "game")} coming up` : "Set up a game with friends"}</small></div><span class="chev" aria-hidden="true">›</span></a>` : "") +
       // My Golf (December 2026, the owner asked): your season's rounds, scoring and match play
       `<a class="hbox paybtn cobtn" href="#callouts">${lbIcon("coboard")}<div class="l"><b>Call Outs</b><small>${esc(coSub)}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       `<a class="hbox paybtn" href="#mygolf">${CHART_ICON}<div class="l"><b>My Golf</b><small>Your rounds, scoring and match play</small></div><span class="chev" aria-hidden="true">›</span></a>` +
@@ -1188,13 +1201,16 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (!box) return;
     const g = d.game, was = d.mine ? d.mine.answer : null;
     const send = async (body, msg) => {
-      box.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
+      // Only the ones switched on now come back on after a failed save (from the code review: On the waiting list and a
+      // cart with every seat taken came back on too)
+      const on = [...box.querySelectorAll("button, input")].filter((el) => !el.disabled);
+      on.forEach((el) => { el.disabled = true; });
       try {
         const r = await api(`/games/${g.id}/booking`, "PUT", body);
         flashMsg = msg(r);
         router();
       } catch (e) {
-        box.querySelectorAll("button, input").forEach((el) => { el.disabled = false; });
+        on.forEach((el) => { el.disabled = false; });
         const err = document.getElementById("bookErr");
         if (err) { err.textContent = e.message; err.hidden = false; }
         else router();
@@ -1350,6 +1366,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       <div class="gmain"><b>${esc(gameTitle(g))}</b><small>${esc(line2)}</small><small>${esc(plural(g.yesCount + g.guestCount, "player"))}</small>
       <div class="gme">${pill}</div></div></a>`;
   }
+  const SOCIAL_OFF = "Setting up social games is turned off at the moment. Social games already set up still work.";
   async function showSocial(draw) {
     const { today, games } = await api("/games?social=1");
     const mine = games.filter((g) => g.social && g.status !== "cancelled");
@@ -1357,13 +1374,14 @@ nav.tabs svg { width: 28px; height: 28px; }
     const up = mine.filter((g) => !g.roundClosed && g.playDate >= addDays(today, -3));
     const done = mine.filter((g) => g.roundClosed).reverse();
     draw("Social Games", `<section class="panel"><p style="margin:0 0 12px">A game with friends, apart from the club’s events: you choose the course, the tee, the format and the players, and make the groups. ${SOCIAL_NOTE}</p>
-        <a class="btn" href="#socialform">Set up a social game</a></section>` +
+        ${appSocial ? '<a class="btn" href="#socialform">Set up a social game</a>' : `<p class="hint" style="margin:0">${SOCIAL_OFF}</p>`}</section>` +
       `<div class="sec-h"><h2>Coming up</h2></div>` + (up.length ? `<div class="glist">${up.map(socialCard).join("")}</div>` : '<p class="empty">No social games coming up.</p>') +
       (done.length ? `<div class="sec-h"><h2>Played</h2></div><div class="glist">${done.map(socialCard).join("")}</div><p class="hint">Your rounds in social games are in My Golf too.</p>` : ""));
   }
   // Setting up a social game, or changing one (#socialform=ID): its name, day, tee time, course, tee and format. Saving a
   // new one opens Edit game, to add the players and make the groups.
   async function showSocialForm(draw, id) {
+    if (!id && !appSocial) { draw("Social game", `<section class="panel"><p style="margin:0">${SOCIAL_OFF}</p></section>`); return; }
     const [d, { courses }] = await Promise.all([id ? api("/games/" + encodeURIComponent(id)) : null, api("/courses")]);
     if (d && !d.canManage) { draw("Social game", '<section class="panel"><p style="margin:0">Only the member who set up this game can change it.</p></section>'); return; }
     if (!courses.length) { draw("Social game", '<section class="panel"><p style="margin:0">There are no courses in the app yet. The admin adds them on the club website.</p></section>'); return; }
@@ -1909,7 +1927,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const g = mine.find((x) => x.id === onPhone) || mine.find((x) => x.playDate >= today) || mine.slice().reverse().find((x) => !x.mine.roundClosed);
     if (!g) {
       draw("Play", `<section class="panel"><p>You’re not playing in an event coming up. Say you’re playing in one, and it shows here with your group.</p>
-        <a class="btn" href="#events">See what’s coming up</a></section><section class="panel"><p>Or set up a game with some friends.</p><a class="btn ghost" href="#social">Social games</a></section>`);
+        <a class="btn" href="#events">See what’s coming up</a></section>${appSocial ? '<section class="panel"><p>Or set up a game with some friends.</p><a class="btn ghost" href="#social">Social games</a></section>' : ""}`);
       return;
     }
     const d = await api("/games/" + g.id), ev = d.game;
@@ -2144,7 +2162,6 @@ nav.tabs svg { width: 28px; height: 28px; }
      the teams and the players (Captains, Vice Captains, Captain's Choices, then by Handicap Index). Organisers and the admin set it up (#tourform) and give out the
      teams and roles (#tourplayers). The club page's #tour=ID shows the same: keep them in step. ---------- */
   const TOUR_ROLE = { captain: "Captain", vice: "Vice Captain", choice: "Captain’s Choice" };
-  const longDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" });
   const tourWhen = (t) => (t.startDate === t.endDate ? shortDate(t.startDate) : `${shortDate(t.startDate)} to ${shortDate(t.endDate)}`);
   const tourCount = (n, max) => String(n) + (max ? ` of ${max}` : "");
   function tourPill(t, today) {
@@ -2712,7 +2729,10 @@ nav.tabs svg { width: 28px; height: 28px; }
   // Which payment places the app shows (December 2026, the owner asked; the admin chooses on the club page's Admin › Phone
   // app, /status's appPay): Home's Payments button (fees), an event's Your payments (games), a tour's (tours)
   let appPay = { fees: true, games: true, tours: true };
-  const payShown = (st) => { if (st && st.appPay) appPay = st.appPay; };
+  // Whether members can set up social games (the same screen, /status's appSocial, migration 0058): turned off, Home has
+  // no Social Games button (unless you have one coming up) and Set up a social game is hidden; games already set up still work
+  let appSocial = true;
+  const payShown = (st) => { if (st && st.appPay) appPay = st.appPay; if (st && typeof st.appSocial === "boolean") appSocial = st.appSocial; };
   const isOrganiser = () => !!meNow && meNow.role !== "member";
   // Players a side in the draw: the club page's FORMAT_SIDE and drawSide() (keep in step); a group holds two sides
   const FORMAT_SIDE = {
@@ -2789,7 +2809,9 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (g.status === "cancelled") return "";
     const ms = matchesOf(ps), rest = ps.filter((p) => !isPlaced(p)), cap = 2 * drawSide(g.format), fixed = !!g.roundClosed;
     const used = ms.map((x) => x.m), free = Array.from({ length: MAX_MATCHES }, (_, i) => i + 1).find((n) => !used.includes(n));
-    const row = (p) => `<li class="lp${p.key === pickKey ? " picked" : ""}" data-key="${p.key}">${fixed ? "" : '<span class="grip" aria-hidden="true">⠿</span>'}` +
+    // Players and groups work from the keyboard too (Tab, then Enter or Space), as the tapping does (from the code review)
+    const hk = fixed ? "" : ' tabindex="0" role="button"';
+    const row = (p) => `<li class="lp${p.key === pickKey ? " picked" : ""}" data-key="${p.key}"${fixed ? "" : ` tabindex="0" role="button" aria-pressed="${p.key === pickKey}"`}>${fixed ? "" : '<span class="grip" aria-hidden="true">⠿</span>'}` +
       (p.team ? `<span class="tdot ${p.team}" title="${TEAM_NAME[p.team]}"></span>` : "") + nameHtml(p) + "</li>";
     // A group's tee time: each minute from half an hour before the event's first tee to three hours after it (every 5
     // minutes of the day when it has none), as the club page's line-up offers
@@ -2805,7 +2827,7 @@ nav.tabs svg { width: 28px; height: 28px; }
       const list = mt.blue.concat(mt.red), s = groupStart(g, mt.m), t = fmtTime(s.time);
       const start = fixed ? "" : `<div class="g-start"><label>Tee time<select data-gtime="${mt.m}">${options(times(s.time), s.time)}</select></label>
         <label>Starts on<select data-ghole="${mt.m}">${options(Array.from({ length: 18 }, (_, k) => [k + 1, "Hole " + (k + 1)]), s.hole)}</select></label></div>`;
-      return `<div class="grp" data-drop="${mt.m}"><div class="g-head">${t ? `<b>${t}</b>` : ""}Group ${mt.m}${s.hole !== 1 || g.startType !== "one" ? ` · Hole ${s.hole}` : ""}<small>${list.length} of ${cap}</small></div>${start}<ul>${list.map(row).join("")}</ul></div>`;
+      return `<div class="grp" data-drop="${mt.m}"><div class="g-head"${hk}>${t ? `<b>${t}</b>` : ""}Group ${mt.m}${s.hole !== 1 || g.startType !== "one" ? ` · Hole ${s.hole}` : ""}<small>${list.length} of ${cap}</small></div>${start}<ul>${list.map(row).join("")}</ul></div>`;
     };
     // Two groups on the same hole at the same time: said, not refused (a shotgun can send two groups from one hole)
     const at = (m) => { const s = groupStart(g, m); return s.time + "/" + s.hole; };
@@ -2815,12 +2837,13 @@ nav.tabs svg { width: 28px; height: 28px; }
     return `<section class="groups ged" id="gedit"><div class="ge-top"><p class="g-sum">${plural(ps.length, "player")} · ${plural(ms.length, "group")}</p>` +
       (fixed || ps.length < 2 ? "" : `<button type="button" class="btn small" data-act="draw">${ms.length ? "Draw again" : "Draw the groups"}</button>`) + "</div>" + help + clashes +
       `<div class="ggrid">${ms.map(card).join("")}` +
-      (rest.length || (!fixed && ms.length) ? `<div class="grp out" data-drop="0"><div class="g-head">Not in a group</div><ul>${rest.length ? rest.map(row).join("") : '<li class="dz-empty">Drop a player here to take them out of their group</li>'}</ul></div>` : "") +
-      (!fixed && free && ps.length ? `<div class="grp new" data-drop="${free}"><div class="g-head">New group</div><ul><li class="dz-empty">Drop a player here to start Group ${free}</li></ul></div>` : "") +
+      (rest.length || (!fixed && ms.length) ? `<div class="grp out" data-drop="0"><div class="g-head"${hk}>Not in a group</div><ul>${rest.length ? rest.map(row).join("") : '<li class="dz-empty">Drop a player here to take them out of their group</li>'}</ul></div>` : "") +
+      (!fixed && free && ps.length ? `<div class="grp new" data-drop="${free}"><div class="g-head"${hk}>New group</div><ul><li class="dz-empty">Drop a player here to start Group ${free}</li></ul></div>` : "") +
       "</div></section>";
   }
 
   async function showManage(draw, id) {
+    pickKey = null; // a player tapped on another screen or game isn't still chosen (from the code review)
     const d = await api("/games/" + encodeURIComponent(id)), g = d.game;
     if (!d.canManage) { draw("Edit game", `<section class="panel"><p style="margin:0">${g.social ? "Only the member who set up this game can change it." : "Only organisers and the admin can edit a game."}</p></section>`); return; }
     const when = dateOf(g.playDate).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" }) + " · " + g.course;
@@ -2871,7 +2894,14 @@ nav.tabs svg { width: 28px; height: 28px; }
       return t.dataset.gtime ? run(() => api(`/games/${g.id}/groups/${n}`, "PUT", { time: t.value }), `Group ${n} now tees off at ${said}.`)
         : run(() => api(`/games/${g.id}/groups/${n}`, "PUT", { hole: +t.value }), `Group ${n} now starts on ${said.toLowerCase()}.`);
     };
-    const markPick = () => view.querySelectorAll(".lp[data-key]").forEach((el) => el.classList.toggle("picked", el.dataset.key === pickKey));
+    const markPick = () => view.querySelectorAll(".lp[data-key]").forEach((el) => {
+      el.classList.toggle("picked", el.dataset.key === pickKey);
+      if (el.hasAttribute("aria-pressed")) el.setAttribute("aria-pressed", String(el.dataset.key === pickKey));
+    });
+    // Enter or Space on a player or a group's heading is a tap
+    view.onkeydown = (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches("#gedit .lp[data-key], #gedit .g-head[tabindex]")) { e.preventDefault(); e.target.click(); }
+    };
     let dragged = false; // a drag just ended: its click isn't a tap
     view.onclick = (e) => {
       if (dragged) return;
@@ -3000,7 +3030,7 @@ nav.tabs svg { width: 28px; height: 28px; }
   }
   // After signing in or joining: who it is, or why the browser didn't keep the sign-in
   async function nowSignedIn() {
-    const status = await api("/status");
+    const status = await getStatus(true);
     if (!status.me) throw new Error("Your details were right, but this browser didn’t keep the sign-in. Check that cookies aren’t blocked for this site, then try again.");
     meNow = status.me; showMe(status.me); setTabs(true); payShown(status);
     return status.me;
@@ -3085,7 +3115,12 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (!draw("Join AGA", `<section class="panel acct"><h2>Kia ora!</h2><p style="margin:0">Enter your details to join the AGA golf app, where you can book our events, score your round and follow the leaderboards.${installed() ? "" : AFTER_JOIN}</p></section>` +
       memberForm({}, "Join") + installPanel() + '<p class="linkline">Already a member? <a href="#signin">Sign in</a></p>')) return;
     wireForm(document.getElementById("acForm"), async (v) => {
-      await api("/join/" + encodeURIComponent(token), "POST", v);
+      const r = await api("/join/" + encodeURIComponent(token), "POST", v);
+      // An organiser already added that email: the club emails it a link to set up instead (from the code review)
+      if (r && r.emailed) {
+        draw("Join AGA", `<section class="panel acct"><h2>Check your email</h2><p>An organiser has already added ${esc(v.email || "you")} to the club, so we’ve emailed that address a link to set up your account. Open it on this phone.</p><p class="hint" style="margin:0">Nothing there? Look in junk mail, or ask an organiser for your invite link.</p></section>`);
+        return;
+      }
       const me = await nowSignedIn();
       showWelcome(draw, { title: `Welcome to AGA, ${firstName(me)}` });
     });
@@ -3186,7 +3221,7 @@ nav.tabs svg { width: 28px; height: 28px; }
   // minutes after a sign-in link, which then comes first) and Sign out (POST /logout, asking first in the panel), as
   // the club page's My details without its fees (Home's Payments has them). No new routes.
   async function showDetails(draw) {
-    const st = await api("/status");
+    const st = await getStatus(true);
     const me = st.me || meNow, reset = me.hasPassword ? heldReset() : null;
     const details = `<section class="panel acct"><h2>Your details</h2><form class="aform" id="meForm" novalidate>
         ${memberBoxes(me)}
@@ -3421,25 +3456,35 @@ nav.tabs svg { width: 28px; height: 28px; }
   } // the heading when a screen can't load
   // keepY: where to scroll the next screen drawn (Edit game, drawn again after a change), else the top
   let seq = 0, here = "home", backTo = "home", eventBack = "home", keepY = null;
+  // The loading bar (#busy), shown when a screen takes more than a moment
+  var busyTimer = 0; // var: render() may run before this line
+  function busy(on) {
+    const b = document.getElementById("busy");
+    clearTimeout(busyTimer);
+    if (on) busyTimer = setTimeout(() => { b.hidden = false; requestAnimationFrame(() => b.classList.add("on")); }, 250);
+    else { b.classList.remove("on"); b.hidden = true; }
+  }
   async function router() {
     const [key, arg] = location.hash.slice(1).split("="), show = SCREENS[key] || showHome;
     // An event goes back to Coming Up when it was opened from there (also after its Edit game), Edit game to its event,
     // a previous round to the year of Previous Rounds it was opened from; everything else goes back Home
     const from = key === "event" ? (here === "events" || here === "social" ? here : here.startsWith("manage=") ? eventBack : null)
       : key === "socialform" ? (arg ? "manage=" + arg : "social")
-      : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") || here.startsWith("mygolf") || here === "social" ? here : null)
+      : key === "manage" ? "event=" + arg : key === "knockout" ? (here.startsWith("knockouts") ? here : "knockouts") : key === "round" ? (here.startsWith("rounds") || here.startsWith("mygolf") || here === "social" || LB_BACK.test(here) ? here : null)
       : key === "tourform" ? (arg ? "tour=" + arg : here === "tours" ? "tours" : "tour") : key === "tourplayers" || key === "tourpay" ? "tour=" + arg
       : key === "tour" ? (here === "tours" ? "tours" : arg && here === "events" ? "events" : null)
-      : key === "callout" ? (here.startsWith("callouts") || here.startsWith("mygolf") || here.startsWith("coboard") ? here : here === "calloutnew" ? "callouts" : null) : key === "calloutnew" ? "callouts" : "home";
+      : key === "callout" ? (here.startsWith("callouts") || here.startsWith("mygolf") || LB_BACK.test(here) ? here : here === "calloutnew" ? "callouts" : null) : key === "calloutnew" ? "callouts" : "home";
     backTo = from || (here.startsWith(key + "=") ? backTo : "home");
     if (key === "event") eventBack = backTo;
     here = SCREENS[key] ? location.hash.slice(1) : "home";
     markTab(key);
     const n = ++seq;
+    busy(true);
     const draw = (title, html, sub, tags) => {
       if (n !== seq) return false;
+      busy(false);
       setHead(title, sub, tags);
-      view.onclick = view.onchange = view.onpointerdown = view.onpointermove = view.onpointerup = view.onpointercancel = null;
+      view.onclick = view.onchange = view.onkeydown = view.onpointerdown = view.onpointermove = view.onpointerup = view.onpointercancel = null;
       view.innerHTML = html; window.scrollTo(0, keepY || 0); keepY = null;
       return true;
     };
@@ -3448,7 +3493,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (pre) pre.catch(() => {}); // signed out: the sign-in message shows instead
     try {
       if (ACCOUNT[key]) { // a link: signed in or not
-        const st = await api("/status"); setBanner(st.banner);
+        const st = await getStatus(true); setBanner(st.banner);
         meNow = st.me || null; setTabs(!!st.me); if (st.me) showMe(st.me); payShown(st);
         if (n === seq) await ACCOUNT[key](draw, arg);
         return;
@@ -3458,9 +3503,12 @@ nav.tabs svg { width: 28px; height: 28px; }
       await show(draw, arg, pre);
     } catch (e) {
       if (n !== seq) return;
+      busy(false);
       setHead(SCREEN_TITLE[key] || "");
       view.innerHTML = `<p class="err">${esc(e.message)}</p><button type="button" class="btn" id="retry">Try again</button>`;
       document.getElementById("retry").onclick = router;
+    } finally {
+      if (n === seq) busy(false); // a screen that drew nothing (signed out: Sign in shows)
     }
   }
   window.addEventListener("hashchange", router);
