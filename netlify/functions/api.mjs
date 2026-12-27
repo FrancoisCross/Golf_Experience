@@ -5765,6 +5765,193 @@ route("PUT", "/tours/:id/games/:id/result", async ({ me, body }, id, gid) => {
   return json((await tourBoards([t], me))[0]);
 });
 
+/* ---------- Season teams (migration 0066, December 2026, the owner asked) ----------
+   Members grouped into even teams at random, balanced by Handicap Index and area (suburb). At each club event the best
+   count_best Stableford scores of a team's members add up for the team; the most points over the season wins. */
+const MAX_TEAMS = 10, MAX_TEAM_PLAYERS = 200;
+const TEAM_NAMES = ["Eagles", "Hawks", "Falcons", "Lions", "Rhinos", "Leopards", "Kiwis", "Sharks", "Buffaloes", "Cheetahs"];
+/* The formula. people: [{ id, handicap_index, suburb }]; answers an array of teams, each a list of ids.
+   1. Everyone in handicap order (equal ones in random order), cut into pots of one player a team: the lowest handicaps are
+      pot 1, the next pot 2, and so on. When it doesn't divide evenly, the short pot is the middle one, so the extra players
+      have average handicaps. Someone without an index counts as the average.
+   2. Each pot is dealt out at random, one to each team: every team gets one low handicap, one next to lowest...
+   3. Players of the same pot swap teams for as long as it evens up the teams' average handicaps, or helps the area rule.
+   The whole deal is done a few times from new random starts and the most even one kept, so a new draw gives new teams. */
+function makeTeams(people, n, area) {
+  const known = people.map((p) => indexNum(p.handicap_index)).filter((x) => x !== null);
+  const mean = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
+  const all = people.map((p) => ({ id: p.id, h: indexNum(p.handicap_index) ?? mean, area: p.suburb ? plainName(p.suburb) : "" }));
+  const areas = [...new Set(all.map((p) => p.area).filter(Boolean))];
+  // Lower is better: how far the teams' averages are from the club's, then how the areas are spread (squares of each
+  // area's players in a team: lowest when spread evenly, highest when together)
+  const cost = (teams) => {
+    let c = 0;
+    for (const t of teams) {
+      const ps = t.filter(Boolean);
+      if (ps.length) c += 100 * (ps.reduce((a, p) => a + p.h, 0) / ps.length - mean) ** 2;
+      for (const a of areas) { const k = ps.filter((p) => p.area === a).length; c += area === "together" ? -k * k : k * k; }
+    }
+    return c;
+  };
+  let best = null;
+  for (let run = 0; run < 6; run++) {
+    const list = shuffle(all.slice()).sort((a, b) => a.h - b.h), pots = Math.ceil(list.length / n), extra = list.length % n, mid = Math.floor(pots / 2);
+    const teams = Array.from({ length: n }, () => []);
+    for (let k = 0; k < pots; k++) {
+      const pot = list.splice(0, extra && k === mid ? extra : n);
+      while (pot.length < n) pot.push(null);
+      shuffle(pot).forEach((p, t) => teams[t].push(p));
+    }
+    let now = cost(teams);
+    for (let better = true, pass = 0; better && pass < 30; pass++) {
+      better = false;
+      for (let k = 0; k < pots; k++) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+        const swap = () => { [teams[a][k], teams[b][k]] = [teams[b][k], teams[a][k]]; };
+        swap();
+        const c = cost(teams);
+        if (c < now - 1e-9) { now = c; better = true; } else swap();
+      }
+    }
+    if (!best || now < best.now) best = { now, teams };
+  }
+  return shuffle(best.teams).map((t) => t.filter(Boolean).map((p) => p.id));
+}
+const COMP_COLUMNS = "c.id, c.name, to_char(c.start_date, 'YYYY-MM-DD') AS start_date, to_char(c.end_date, 'YYYY-MM-DD') AS end_date, c.count_best, c.area, c.shown";
+async function compById(id, me) {
+  const c = (await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE c.id = ${id}`)[0];
+  return c && (c.shown || me.role !== "member") ? c : fail(404, "Those teams don’t exist. They may have been deleted.");
+}
+// Competitions with their teams and players (lowest handicap first). Organisers also get each player's suburb.
+async function compsOut(comps, me) {
+  if (!comps.length) return [];
+  const ids = comps.map((c) => c.id), org = me.role !== "member";
+  const [teams, rows] = await Promise.all([
+    db().sql`SELECT id, comp_id, position, name FROM comp_teams WHERE comp_id = ANY(${ids}::int[]) ORDER BY position`,
+    db().sql`SELECT x.team_id, m.id, m.name, m.handicap_index, m.suburb FROM comp_team_members x JOIN members m ON m.id = x.member_id WHERE x.comp_id = ANY(${ids}::int[])`]);
+  return comps.map((c) => ({ id: c.id, name: c.name, startDate: c.start_date, endDate: c.end_date, countBest: c.count_best, area: c.area, shown: c.shown,
+    teams: teams.filter((t) => t.comp_id === c.id).map((t) => {
+      const ps = rows.filter((r) => r.team_id === t.id).sort(byIndex), hs = ps.map((p) => indexNum(p.handicap_index)).filter((x) => x !== null);
+      return { id: t.id, name: t.name, position: t.position, average: hs.length ? Math.round(hs.reduce((a, b) => a + b, 0) / hs.length * 10) / 10 : null,
+        players: ps.map((p) => ({ memberId: p.id, name: p.name, me: p.id === me.id, handicapIndex: p.handicap_index || "", ...(org ? { suburb: p.suburb || "" } : {}) })) };
+    }) }));
+}
+function compFields(b, cur = {}) {
+  const f = { name: b.name === undefined ? cur.name : str(b.name, 60, "Name"), start: b.startDate === undefined ? cur.start_date : vDate(b.startDate, "the first day"),
+    end: b.endDate === undefined ? cur.end_date : vDate(b.endDate, "the last day"), best: b.countBest === undefined ? cur.count_best : Number(b.countBest) };
+  if (!f.name) fail(400, "Give the competition a name.");
+  if (f.end < f.start) fail(400, "The last day can’t be before the first day.");
+  if (!Number.isInteger(f.best) || f.best < 1 || f.best > 50) fail(400, "Choose how many scores count for a team at each event, from 1 to 50.");
+  return f;
+}
+// The teams for a request to make them: { teams, area, memberIds }, as { area, lists }
+async function dealTeams(b) {
+  const n = Number(b.teams), area = b.area === "together" ? "together" : "mix", ids = [...new Set(Array.isArray(b.memberIds) ? b.memberIds : [])];
+  if (!Number.isInteger(n) || n < 2 || n > MAX_TEAMS) fail(400, `Choose from 2 to ${MAX_TEAMS} teams.`);
+  if (ids.some((x) => !Number.isInteger(x))) fail(400, "The players aren’t valid.");
+  if (ids.length < n * 2) fail(400, `Tick at least ${n * 2} members for ${n} teams.`);
+  if (ids.length > MAX_TEAM_PLAYERS) fail(400, `Up to ${MAX_TEAM_PLAYERS} members can be in the teams.`);
+  const people = await db().sql`SELECT id, handicap_index, suburb FROM members WHERE id = ANY(${ids}::int[]) AND status <> 'removed'`;
+  if (people.length !== ids.length) fail(400, "Someone you ticked isn’t a member any more. Open the screen again.");
+  return { area, lists: makeTeams(people, n, area) };
+}
+const teamRows = (lists) => JSON.stringify(lists.flatMap((l, i) => l.map((id) => ({ position: i + 1, member_id: id }))));
+route("GET", "/teams", async ({ me }) => {
+  need(me);
+  const rows = await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE c.shown OR ${me.role !== "member"} ORDER BY c.start_date DESC, c.id DESC`;
+  return json({ today: nzToday(), comps: await compsOut(rows, me) });
+});
+route("GET", "/teams/:id", async ({ me }, id) => { need(me); return json({ today: nzToday(), comp: (await compsOut([await compById(+id, me)], me))[0] }); });
+// Makes a competition and its teams, seen by organisers only until it's shown
+route("POST", "/teams", async ({ me, body }) => {
+  need(me, "organiser");
+  const f = compFields(body), { area, lists } = await dealTeams(body);
+  const names = JSON.stringify(lists.map((_, i) => ({ position: i + 1, name: TEAM_NAMES[i] })));
+  const [r] = await db().sql`WITH c AS (INSERT INTO team_comps (name, start_date, end_date, count_best, area, created_by) VALUES (${f.name}, ${f.start}, ${f.end}, ${f.best}, ${area}, ${me.id}) RETURNING id),
+      t AS (INSERT INTO comp_teams (comp_id, position, name) SELECT c.id, x.position, x.name FROM c, jsonb_to_recordset(${names}::jsonb) AS x(position int, name text) RETURNING id, comp_id, position),
+      p AS (INSERT INTO comp_team_members (comp_id, member_id, team_id) SELECT t.comp_id, x.member_id, t.id FROM t JOIN jsonb_to_recordset(${teamRows(lists)}::jsonb) AS x(position int, member_id int) ON x.position = t.position RETURNING 1)
+    SELECT id FROM c`;
+  return json({ today: nzToday(), comp: (await compsOut([await compById(r.id, me)], me))[0] });
+});
+// Makes the teams again with the same players and settings (or another area rule); only while they're hidden from members
+route("POST", "/teams/:id/draw", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const c = await compById(+id, me);
+  if (c.shown) fail(400, "Everyone can see these teams. Hide them first to make them again.");
+  const [cur] = await compsOut([c], me);
+  const { area, lists } = await dealTeams({ teams: cur.teams.length, area: body.area ?? c.area, memberIds: cur.teams.flatMap((t) => t.players.map((p) => p.memberId)) });
+  await db().sql`WITH a AS (UPDATE team_comps SET area = ${area} WHERE id = ${c.id} RETURNING id)
+    UPDATE comp_team_members m SET team_id = t.id FROM a, jsonb_to_recordset(${teamRows(lists)}::jsonb) AS x(position int, member_id int), comp_teams t
+    WHERE m.comp_id = a.id AND m.member_id = x.member_id AND t.comp_id = a.id AND t.position = x.position`;
+  return json({ today: nzToday(), comp: (await compsOut([await compById(c.id, me)], me))[0] });
+});
+// { name, startDate, endDate, countBest, shown, teamNames: { teamId: name } }: only what's sent changes
+route("PATCH", "/teams/:id", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const c = await compById(+id, me), f = compFields(body, c), shown = body.shown === undefined ? c.shown : vFlag("Choose whether everyone sees the teams.")(body.shown);
+  const names = Object.entries(body.teamNames || {}).map(([tid, name]) => ({ id: Number(tid), name: str(name, 40, "Team name") || fail(400, "Give every team a name.") }));
+  if (names.some((x) => !Number.isInteger(x.id))) fail(400, "The team names aren’t valid.");
+  await db().sql`WITH c AS (UPDATE team_comps SET name = ${f.name}, start_date = ${f.start}, end_date = ${f.end}, count_best = ${f.best}, shown = ${shown} WHERE id = ${c.id} RETURNING id)
+    UPDATE comp_teams t SET name = x.name FROM c, jsonb_to_recordset(${JSON.stringify(names)}::jsonb) AS x(id int, name text) WHERE t.comp_id = c.id AND t.id = x.id`;
+  return json({ today: nzToday(), comp: (await compsOut([await compById(c.id, me)], me))[0] });
+});
+// Puts a member in a team (someone new, or from another team: their points go with them), or takes them out (teamId null)
+route("PUT", "/teams/:id/members/:id", async ({ me, body }, id, memberId) => {
+  need(me, "organiser");
+  const c = await compById(+id, me);
+  if (body.teamId === null) await db().sql`DELETE FROM comp_team_members WHERE comp_id = ${c.id} AND member_id = ${+memberId}`;
+  else {
+    const t = (await db().sql`SELECT id FROM comp_teams WHERE comp_id = ${c.id} AND id = ${Number(body.teamId) || 0}`)[0] || fail(400, "Choose a team.");
+    const m = await memberById(+memberId);
+    await db().sql`INSERT INTO comp_team_members (comp_id, member_id, team_id) VALUES (${c.id}, ${m.id}, ${t.id}) ON CONFLICT (comp_id, member_id) DO UPDATE SET team_id = EXCLUDED.team_id`;
+  }
+  return json({ today: nzToday(), comp: (await compsOut([c], me))[0] });
+});
+route("DELETE", "/teams/:id", async ({ me }, id) => {
+  need(me, "organiser");
+  await db().sql`DELETE FROM team_comps WHERE id = ${(await compById(+id, me)).id}`;
+  return json({ ok: true });
+});
+// The Teams leaderboard: the competitions running in a year (this year's adds the ones still to start)
+route("GET", "/team-board", async ({ me, url }) => {
+  need(me);
+  const today = nzToday(), yq = url.searchParams.get("year"), year = yq ? +vYear(yq) : +today.slice(0, 4);
+  const rows = await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE (c.shown OR ${me.role !== "member"}) AND c.end_date >= ${year + "-01-01"}::date
+    AND (c.start_date <= ${year + "-12-31"}::date OR ${year === +today.slice(0, 4)}) ORDER BY c.start_date, c.id`;
+  const comps = await compsOut(rows, me);
+  // Every member's Stableford points in the club's events, as for the club champs: the round closed for everyone, and no golf
+  // tour, social or cancelled events
+  const scores = comps.length ? await db().sql`SELECT g.id, g.name, g.format, g.back_format, g.major, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, b.member_id, b.points FROM bookings b JOIN games g ON g.id = b.game_id
+    WHERE b.answer = 'yes' AND b.points IS NOT NULL AND g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND NOT g.social AND NOT g.tour
+      AND g.play_date >= ${comps.map((c) => c.startDate).sort()[0]}::date AND g.play_date <= ${comps.map((c) => c.endDate).sort().pop()}::date ORDER BY g.play_date DESC, g.tee_time DESC, g.id DESC` : [];
+  return json({ today, year, comps: comps.map((c) => {
+    const events = new Map(), teams = c.teams.map((t) => ({ ...t, total: 0, wins: 0, players: t.players.map((p) => ({ ...p, played: 0, points: 0, counted: 0 })) }));
+    for (const s of scores.filter((x) => x.play_date >= c.startDate && x.play_date <= c.endDate)) {
+      const t = teams.find((x) => x.players.some((p) => p.memberId === s.member_id));
+      if (!t) continue;
+      if (!events.has(s.id)) events.set(s.id, { id: s.id, name: s.name, format: s.format, backFormat: s.back_format, major: s.major, playDate: s.play_date, by: new Map() });
+      const by = events.get(s.id).by;
+      if (!by.has(t.id)) by.set(t.id, []);
+      by.get(t.id).push({ p: t.players.find((p) => p.memberId === s.member_id), points: Number(s.points) });
+    }
+    const out = [...events.values()].map(({ by, ...e }) => {
+      const list = teams.map((t) => {
+        const ss = (by.get(t.id) || []).sort((a, b) => b.points - a.points), best = ss.slice(0, c.countBest), points = best.reduce((a, x) => a + x.points, 0);
+        ss.forEach((x) => { x.p.played++; x.p.points += x.points; });
+        best.forEach((x) => { x.p.counted += x.points; });
+        t.total += points;
+        return { teamId: t.id, points, players: ss.length };
+      });
+      const top = Math.max(...list.map((x) => x.points));
+      if (top > 0) for (const x of list) if (x.points === top) { x.won = true; teams.find((t) => t.id === x.teamId).wins++; }
+      return { ...e, scores: list };
+    });
+    teams.sort((a, b) => b.total - a.total || b.wins - a.wins || a.position - b.position);
+    teams.forEach((t, i) => { const q = teams[i - 1]; t.place = q && q.total === t.total && q.wins === t.wins ? q.place : i + 1;
+      t.players.sort((a, b) => b.counted - a.counted || b.points - a.points || a.name.localeCompare(b.name)); });
+    return { ...c, teams, events: out };
+  }) });
+});
+
 // Emails every member who has set up their account, with a link to book
 route("POST", "/games/:id/email", async (c, id) => {
   need(c.me, "organiser");

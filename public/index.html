@@ -572,7 +572,7 @@ details.addbox[open] > summary { margin-bottom: 12px; }
 .subtabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 14px; }
 .subtabs a { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 12px; text-align: center; border: 2px solid var(--line); border-radius: 10px;
   background: var(--surface); color: var(--ink); font-weight: 700; text-decoration: none; }
-@media (min-width: 1024px) { .subtabs:has(a:nth-child(7)) { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .subtabs:has(a:nth-child(8)) { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 .subtabs a[aria-current="page"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 h4.divh { margin: 18px 0 6px; font-size: 1.05rem; }
 fieldset.lock { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -725,6 +725,37 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tbgame > .btn { margin-top: 10px; }
 @media (max-width: 600px) { .tmatches.tbm li { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } .tbm .tmt { grid-column: 1 / -1; } }
 .tdotn { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; background: var(--a); } .tdotn.red { background: var(--b); }
+/* Season teams (December 2026, the owner asked): the Teams leaderboard; the phone app's, kept in step */
+.tmc { width: 12px; height: 12px; border-radius: 4px; display: inline-block; margin-right: 8px; background: var(--tc); flex: none; }
+.tmrow { border-top: 1px solid var(--line); }
+.tmrow summary { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 12px 4px; cursor: pointer; list-style: none; }
+.tmrow summary::-webkit-details-marker { display: none; }
+.tmrow summary small { display: block; color: var(--muted); font-weight: 400; }
+.tmrow .tmpos { font-weight: 700; }
+.tmrow .tmpts { font-size: 1.35rem; font-weight: 700; text-align: right; }
+.tmrow .tmpts::after { content: " ▾"; font-size: 0.8rem; color: var(--muted); }
+.tmrow[open] .tmpts::after { content: " ▴"; }
+.tmbar { height: 7px; border-radius: 9px; background: var(--surface-2); margin-top: 5px; overflow: hidden; }
+.tmbar i { display: block; height: 100%; background: var(--tc); border-radius: 9px; }
+.tmev { padding: 10px 0; border-top: 1px solid var(--line); }
+.tmev:first-of-type { border-top: 0; }
+.tmev small { color: var(--muted); }
+.tmev ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tmev li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); font-size: 0.88rem; }
+.tmev li .tmc { margin-right: 4px; }
+.tmev li.won { background: var(--flag-soft); box-shadow: inset 0 0 0 2px var(--flag); font-weight: 700; }
+/* Setting the teams up (#teams, #newteams, #teamset) */
+.tmgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-bottom: 14px; align-items: start; }
+.tmcard { background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--tc); border-radius: 12px; padding: 12px; }
+.tmcard input { font-weight: 700; }
+.tmcard ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.tmcard li { display: grid; grid-template-columns: minmax(0, 1fr) 6.6em; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.tmcard li small { display: block; color: var(--muted); }
+.tmcard select { padding: 4px 6px; min-height: 34px; width: 100%; }
+.tmpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 14px; max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.form .tmpick label { display: flex; flex-direction: row; gap: 10px; align-items: center; padding: 6px 0; font-weight: 500; }
+.form .tmpick input { width: 20px; padding: 0; margin: 0; height: 20px; min-height: 0; flex: none; }
+.tmpick small { display: block; color: var(--muted); }
 .dmatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .dmatch { border-radius: 12px; padding: 8px; background: #FFFFFF; color: #13261C; min-width: 0; }
 .dmatch.over { box-shadow: 0 0 0 3px #F5C518; }
@@ -1125,6 +1156,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   </nav>
   <nav class="side-group" aria-label="Competitions"><span>Competitions</span>
     <a class="sl" href="#leaderboard" data-side="leaderboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>Leaderboard</a>
+    <a class="sl" href="#teamboard" data-side="teams"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2"/><circle cx="19" cy="10" r="2"/><path d="M6.500 20c.4-4 2.500-6 5.500-6s5.100 2 5.500 6M2 18c.2-2 1.200-3.500 3-3.500M22 18c-.2-2-1.200-3.500-3-3.500"/></svg>Season teams</a>
     <a class="sl" href="#knockouts" data-side="knockouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM9 7h4v10H9M13 12h7"/></svg>Match play knockout</a>
     <a class="sl" href="#points" data-side="points"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Points table</a>
   </nav>
@@ -1359,7 +1391,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The menu link each screen marks, by the start of its address (#game=12 is "game"); a screen not listed marks the
   // link of its tab (an event marks Events, Previous rounds or Leaderboard, as its back link does)
   const SIDE_OF = { "": "", dashboard: "dashboard", games: "games", newgame: "games", editgame: "games", rounds: "rounds", year: "year",
-    leaderboard: "leaderboard", divisions: "leaderboard", pinkboard: "leaderboard", mpboard: "leaderboard", chboard: "leaderboard", coboard: "leaderboard", tourboard: "leaderboard", adjust: "leaderboard",
+    leaderboard: "leaderboard", divisions: "leaderboard", pinkboard: "leaderboard", mpboard: "leaderboard", chboard: "leaderboard", coboard: "leaderboard", tourboard: "leaderboard", teamboard: "teams", teams: "teams", newteams: "teams", teamset: "teams", adjust: "leaderboard",
     points: "points", knockouts: "knockouts", knockout: "knockouts", tours: "tours", tour: "tours", newtour: "tours", edittour: "tours", tourgames: "tours", tourdraw: "tours",
     courses: "courses", course: "courses", newcourse: "courses", editcourse: "courses", members: "members", member: "members", handicaps: "handicaps",
     memberships: "memberships", finance: "finance", finout: "finout", finoutrep: "finout", finevents: "finevents", finevent: "finevents",
@@ -1635,6 +1667,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if ((m = h.match(/^admin(?:=(\d{4}))?$/))) return await showAdminFees(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^chboard(?:=(\d{4}))?$/))) return await showChallengeBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^pinkboard(?:=(\d{4}))?$/))) return await showPinkBoard(m[1] ? +m[1] : new Date().getFullYear());
+      if ((m = h.match(/^teamboard(?:=(\d{4}))?$/))) return await showTeamBoardYear(m[1] ? +m[1] : 0);
+      if (h === "teams") return await showTeamComps();
+      if (h === "newteams") return await showNewTeams();
+      if ((m = h.match(/^teamset=(\d+)$/))) return await showTeamSet(+m[1]);
       if ((m = h.match(/^tourboard(?:=(\d{4}))?$/))) return await showTourBoardYear(m[1] ? +m[1] : 0);
       if ((m = h.match(/^coboard(?:=(\d{4}))?$/))) return await showCalloutBoard(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^mpboard(?:=(\d{4}))?$/))) return await showMatchBoard(m[1] ? +m[1] : new Date().getFullYear());
@@ -2394,7 +2430,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The two leaderboards, as tabs: everyone together, and each division on its own
   // (and, December 2026, the Challenges and Match Play leaderboards)
   const lbTabs = (y, which) => `<nav class="subtabs" aria-label="Leaderboards">` + [["leaderboard", "overall", "Overall leaderboard"], ["divisions", "divisions", "Divisional leaderboard"],
-    ["pinkboard", "pink", "Pink Scooter"], ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"], ["coboard", "callouts", "Call Outs"], ["tourboard", "tour", "Tour"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
+    ["pinkboard", "pink", "Pink Scooter"], ["mpboard", "matchplay", "Match Play"], ["chboard", "challenges", "Challenges"], ["coboard", "callouts", "Call Outs"], ["tourboard", "tour", "Tour"], ["teamboard", "teams", "Teams"]].map(([h, k, l]) => `<a href="#${h}=${y}"${which === k ? ' aria-current="page"' : ""}>${l}</a>`).join("") + "</nav>";
 
   /* ---------- The Pink Scooter award: a point for each event a full member finished last in ---------- */
   async function showPinkBoard(y) {
@@ -3623,8 +3659,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const inTour = g.tourId && !/^(tourboard|rounds|leaderboard|divisions|\w+board|analysis)/.test(backTo);
     const back = inTour ? "tour=" + g.tourId : backTo === "games" && g.roundClosed ? "rounds" : backTo;
     const backName = inTour ? esc(g.tourName) : back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
-      : back.startsWith("tourboard") ? "Tour leaderboard" : back.startsWith("coboard") ? "Call Outs" : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
-    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") || back.startsWith("coboard") || back.startsWith("tourboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
+      : back.startsWith("teamboard") ? "Teams" : back.startsWith("tourboard") ? "Tour leaderboard" : back.startsWith("coboard") ? "Call Outs" : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
+    const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") || back.startsWith("coboard") || back.startsWith("tourboard") || back.startsWith("teamboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
       : back.startsWith("dashboard") ? "dashboard" : "games";
     let html = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="panel evhead">${g.name ? `<h2>${esc(g.name)}${kindTag(g)}</h2><p class="big">${esc(longDate(g.playDate) + ", " + where)}</p>`
@@ -4553,6 +4589,121 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       const s = e.target.closest("[data-tbres]"); if (!s) return;
       const t = d.tours.find((x) => x.games.some((g) => g.eventId === tbEdit)), g = t.games.find((x) => x.eventId === tbEdit);
       act(() => api("PUT", `/tours/${t.id}/games/${g.tourGameId}/result`, { key: s.dataset.tbres, result: s.value }), s.value ? "Result saved." : "Result cleared.");
+    };
+  }
+  /* ---------- Season teams: the Teams leaderboard (December 2026, the owner asked) ----------
+     From GET /team-board: each team's points over the season (the best countBest Stableford scores of its members at each club
+     event), its players, and each event's team scores. The phone app's is the same: keep them in step. */
+  const TEAM_COLOURS = ["#C28A00", "#7B4FB5", "#1B8A5A", "#D2601A", "#1C8FA8", "#C2407E", "#6B7A1E", "#8A5A3C", "#4C5BC2", "#5E6B73"];
+  const teamDot = (t) => `<span class="tmc" style="--tc:${TEAM_COLOURS[(t.position - 1) % 10]}" aria-hidden="true"></span>`;
+  const teamDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" });
+  function teamCompCard(c, today) {
+    const top = Math.max(1, ...c.teams.map((t) => t.total)), over = c.endDate < today;
+    const row = (t) => `<details class="tmrow"${t.players.some((p) => p.me) ? " open" : ""}><summary><span class="tmpos">${c.events.length ? placeText(t, c.teams) : "–"}</span>
+        <span><b>${teamDot(t)}${esc(t.name)}</b>${t.players.some((p) => p.me) ? ' <span class="pill yes">Your team</span>' : ""}<small>${plural(t.players.length, "player")}${t.average === null ? "" : ` · average handicap ${t.average.toFixed(1)}`}${t.wins ? ` · ${plural(t.wins, "event")} won` : ""}</small>
+        <span class="tmbar" style="display:block" aria-hidden="true"><i style="width:${t.total / top * 100}%;--tc:${TEAM_COLOURS[(t.position - 1) % 10]}"></i></span></span><span class="tmpts">${fmtPts(t.total)}</span></summary>
+      <div class="scroll"><table class="lb"><thead><tr><th>Player</th><th class="n">Handicap</th><th class="n">Games</th><th class="n">Counted</th></tr></thead><tbody>${t.players.map((p) =>
+        `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b></td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
+    const ev = (e) => `<div class="tmev"><a href="#game=${e.id}"><b>${esc(e.name || formatName(e))}</b></a> <small>${esc(shortDate(e.playDate))}</small><ul>${e.scores.slice().sort((a, b) => b.points - a.points).map((s) => {
+      const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small></li>`; }).join("")}</ul></div>`;
+    const lead = c.events.length ? c.teams.filter((t) => t.place === 1).map((t) => t.name) : [];
+    return `<section class="panel"><h2>${esc(c.name)}</h2><p class="hint" style="margin-top:0">${teamDay(c.startDate)} to ${teamDay(c.endDate)}. At each club event, each team’s best ${c.countBest === 1 ? "Stableford score counts" : c.countBest + " Stableford scores count"}. The most points over the season wins.</p>
+      ${c.shown ? "" : '<p class="tghide">Only organisers see these teams until they’re shown.</p>'}
+      ${lead.length ? `<p><b>${esc(lead.join(" and "))} ${over ? (lead.length > 1 ? "share the win" : "won!") : lead.length > 1 ? "share the lead" : "lead"}</b></p>` : `<p class="hint">${c.startDate > today ? "The season hasn’t started yet." : "No events counted yet. Points show once an event’s round is closed."}</p>`}
+      ${c.teams.map(row).join("")}</section>
+      ${c.events.length ? `<section class="panel"><h3 style="margin-top:0">Each event</h3>${c.events.map(ev).join("")}</section>` : ""}`;
+  }
+  async function showTeamBoardYear(y) {
+    const d = await api("GET", "/team-board" + (y ? "?year=" + y : ""));
+    backTo = "teamboard=" + d.year;
+    render(`<div class="head-row"><h2 class="section-h">${d.year} leaderboard</h2><div class="actions">${isOrg() ? '<a class="btn" href="#teams">Set up the teams</a>' : ""}${yearNav("teamboard", d.year, +d.today.slice(0, 4))}</div></div>
+      ${lbTabs(d.year, "teams")}
+      ${d.comps.length ? d.comps.map((c) => teamCompCard(c, d.today)).join("") : `<section class="panel"><p class="empty">No team competition in ${d.year}.</p></section>`}`, "leaderboard");
+  }
+  /* Setting up season teams (organisers): the list, a new competition (tick who's in; the server's makeTeams() deals them into
+     even teams), and its teams, where players can be moved, teams renamed, made again, and shown to everyone */
+  const teamDates = (c) => `${longDate(c.startDate)} to ${longDate(c.endDate)}`;
+  async function showTeamComps() {
+    if (!isOrg()) return go("teamboard");
+    const { comps } = await api("GET", "/teams");
+    render(`<a class="back" href="#teamboard">‹ Teams leaderboard</a>
+      <div class="head-row"><h2 class="section-h">Season teams</h2><a class="btn btn-primary" href="#newteams">Make new teams</a></div>
+      <section class="panel">${comps.length ? `<ul class="mlist">${comps.map((c) => `<li><div><a href="#teamset=${c.id}"><b>${esc(c.name)}</b></a> ${c.shown ? '<span class="pill yes">Everyone sees it</span>' : '<span class="pill ask">Organisers only</span>'}
+        <small>${esc(teamDates(c))} · ${plural(c.teams.length, "team")}, ${plural(c.teams.reduce((n, t) => n + t.players.length, 0), "player")}</small></div></li>`).join("")}</ul>` : '<p class="empty">No teams yet. Make new teams groups the members into even teams for a season.</p>'}</section>`, "leaderboard");
+  }
+  async function showNewTeams() {
+    if (!isOrg()) return go("teamboard");
+    const { members } = await api("GET", "/members");
+    const now = new Date(), next = now.getMonth() >= 10, y = now.getFullYear() + (next ? 1 : 0), pad = (n) => String(n).padStart(2, "0");
+    const start = next ? y + "-01-01" : `${y}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const line = (m) => `<label><input type="checkbox" data-pick="${m.id}"${m.membership === "full" ? " checked" : ""}><span>${esc(m.name)}<small>${m.handicapIndex ? "Handicap " + esc(m.handicapIndex) : "No handicap"} · ${m.suburb ? esc(m.suburb) : "no suburb"}${m.membership === "full" ? "" : " · " + esc(MEMBERSHIP_NAME[m.membership])}</small></span></label>`;
+    render(`<a class="back" href="#teams">‹ Season teams</a>
+      <section class="panel"><h2>Make new teams</h2><form class="form" id="f">
+        ${input("Name", "name", `AGA Teams ${y}`, 'required maxlength="60" autocomplete="off"')}
+        <div class="row2">${input("First day", "startDate", start, 'type="date" required')}${input("Last day", "endDate", y + "-12-31", 'type="date" required', "Club events between these days count.")}</div>
+        <div class="row2"><label>Number of teams<select name="teams">${Array.from({ length: 9 }, (_, i) => i + 2).map((n) => `<option${n === 5 ? " selected" : ""}>${n}</option>`).join("")}</select><span class="hint" id="tmSizes"></span></label>
+          <label>Scores that count for a team at each event<select name="countBest">${Array.from({ length: 20 }, (_, i) => i + 1).map((n) => `<option${n === 5 ? " selected" : ""}>${n}</option>`).join("")}</select><span class="hint">Only a team’s best scores count, so a team isn’t far behind when a few of its players are away.</span></label></div>
+        <label>People from the same area<select name="area"><option value="mix">Mix them over the teams</option><option value="together">Keep them together where the handicaps allow</option></select><span class="hint">By Suburb or Town in the members’ details. Even handicaps always come first.</span></label>
+        <div><b>Who’s in</b> <span id="tmCount"></span><div class="actions" style="margin-top:6px"><button type="button" class="btn small" data-all="full">Tick all full members</button><button type="button" class="btn small" data-all="none">Untick everyone</button></div>
+          <div class="tmpick">${members.map(line).join("")}</div><p class="hint" id="tmMissing"></p></div>
+        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Make the teams</button></div>
+        <p class="hint">Only organisers see the teams until you show them, and you can make them again as often as you like before then.</p>
+      </form></section>`, "leaderboard");
+    const form = document.getElementById("f"), boxes = [...form.querySelectorAll("[data-pick]")];
+    const picked = () => members.filter((m) => boxes.find((b) => +b.dataset.pick === m.id).checked);
+    const upd = () => {
+      const ps = picked(), n = +form.elements.teams.value, lo = Math.floor(ps.length / n), more = ps.length % n;
+      document.getElementById("tmCount").textContent = `(${ps.length} ticked)`;
+      document.getElementById("tmSizes").textContent = lo < 2 ? "Tick more members." : more ? `${plural(more, "team")} of ${lo + 1} and ${plural(n - more, "team")} of ${lo}` : `${n} teams of ${lo}`;
+      const h = ps.filter((m) => !m.handicapIndex).length, s = ps.filter((m) => !m.suburb).length;
+      document.getElementById("tmMissing").textContent = [h ? `${h} without a handicap ${h === 1 ? "counts" : "count"} as average.` : "", s ? `${s} without a suburb ${s === 1 ? "is" : "are"} placed by handicap only.` : ""].filter(Boolean).join(" ");
+    };
+    form.addEventListener("change", upd);
+    form.addEventListener("click", (e) => { const b = e.target.closest("[data-all]"); if (!b) return;
+      boxes.forEach((x) => { x.checked = b.dataset.all === "full" && members.find((m) => m.id === +x.dataset.pick).membership === "full"; }); upd(); });
+    upd();
+    wire("f", async (v) => {
+      const r = await api("POST", "/teams", { name: v.name, startDate: v.startDate, endDate: v.endDate, teams: +v.teams, countBest: +v.countBest, area: v.area, memberIds: picked().map((m) => m.id) });
+      flash("The teams are made. Only organisers see them until you show them."); go("teamset=" + r.comp.id);
+    });
+  }
+  async function showTeamSet(id) {
+    if (!isOrg()) return go("teamboard");
+    const [{ comp: c }, { members }] = await Promise.all([api("GET", "/teams/" + id), api("GET", "/members")]);
+    const inIt = new Set(c.teams.flatMap((t) => t.players.map((p) => p.memberId))), avgs = c.teams.map((t) => t.average).filter((x) => x !== null);
+    const opts = (cur) => c.teams.map((t) => `<option value="${t.id}"${t.id === cur ? " selected" : ""}>${esc(t.name)}</option>`).join("");
+    const areas = (t) => { const n = {}; t.players.forEach((p) => { const a = (p.suburb || "").trim(); if (a) n[a] = (n[a] || 0) + 1; }); return Object.entries(n).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([a, k]) => (k > 1 ? `${a} ×${k}` : a)).join(", "); };
+    const card = (t) => `<div class="tmcard" style="--tc:${TEAM_COLOURS[(t.position - 1) % 10]}"><input data-tname="${t.id}" value="${esc(t.name)}" maxlength="40" aria-label="Team name">
+      <p class="hint" style="margin:6px 0 0"><b>${plural(t.players.length, "player")} · average handicap ${t.average === null ? "–" : t.average.toFixed(1)}</b>${areas(t) ? `<br>${esc(areas(t))}` : ""}</p>
+      <ul>${t.players.map((p) => `<li><div>${esc(p.name)}<small>${p.handicapIndex ? esc(p.handicapIndex) : "No handicap"}${p.suburb ? " · " + esc(p.suburb) : ""}</small></div><select data-tmove="${p.memberId}" aria-label="${esc(p.name)}’s team">${opts(t.id)}<option value="">Take out</option></select></li>`).join("")}</ul></div>`;
+    render(`<a class="back" href="#teams">‹ Season teams</a>
+      <section class="panel"><div class="head-row"><h2 style="margin:0">${esc(c.name)}</h2>${c.shown ? '<span class="pill yes">Everyone sees it</span>' : '<span class="pill ask">Organisers only</span>'}</div>
+        <p class="hint">${esc(teamDates(c))}. Each team’s best ${plural(c.countBest, "score")} ${c.countBest === 1 ? "counts" : "count"} at each club event. ${c.area === "mix" ? "People from the same area are mixed over the teams." : "People from the same area are kept together where the handicaps allow."}</p>
+        ${avgs.length > 1 ? `<p><b>The teams’ average handicaps are ${Math.max(...avgs) === Math.min(...avgs) ? "the same" : `within ${(Math.max(...avgs) - Math.min(...avgs)).toFixed(1)} of each other`}.</b></p>` : ""}
+        <div class="actions"><button type="button" class="btn btn-primary" data-tshow>${c.shown ? "Hide the teams" : "Show the teams to everyone"}</button>${c.shown ? "" : '<button type="button" class="btn" data-tagain>Make the teams again</button>'}<a class="btn" href="#teamboard=${c.startDate.slice(0, 4)}">Leaderboard</a><button type="button" class="btn danger" data-tdelete>Delete</button></div></section>
+      <div class="tmgrid">${c.teams.map(card).join("")}</div>
+      <section class="panel"><h3>Add a member</h3><div class="actions"><select id="tmAdd" aria-label="Member to add"><option value="">Choose a member…</option>${members.filter((m) => !inIt.has(m.id)).map((m) => `<option value="${m.id}">${esc(m.name)}${m.handicapIndex ? ` (${esc(m.handicapIndex)})` : ""}</option>`).join("")}</select>
+        <select id="tmTo" aria-label="Team">${opts(0)}</select><button type="button" class="btn" data-tadd>Add to the team</button></div><p class="hint">A member who joins or changes team during the season brings all their points since the first day with them.</p></section>
+      <section class="panel"><h3>Settings</h3><form class="form" id="f">${input("Name", "name", c.name, 'required maxlength="60" autocomplete="off"')}
+        <div class="row2">${input("First day", "startDate", c.startDate, 'type="date" required')}${input("Last day", "endDate", c.endDate, 'type="date" required')}</div>
+        ${input("Scores that count for a team at each event", "countBest", String(c.countBest), 'type="number" min="1" max="50" required', "A change counts for the events already played too.")}
+        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save</button></div></form></section>`, "leaderboard");
+    wire("f", async (v) => { await api("PATCH", "/teams/" + c.id, { name: v.name, startDate: v.startDate, endDate: v.endDate, countBest: +v.countBest }); flash("Saved."); refresh(); });
+    const nameOf = (mid) => (members.find((m) => m.id === mid) || { name: "The member" }).name, teamName = (tid) => c.teams.find((t) => t.id === tid).name;
+    view.onchange = (e) => {
+      const n = e.target.closest("[data-tname]"), m = e.target.closest("[data-tmove]");
+      if (n) act(() => api("PATCH", "/teams/" + c.id, { teamNames: { [n.dataset.tname]: n.value } }), "Team name saved.");
+      if (m) act(() => api("PUT", `/teams/${c.id}/members/${m.dataset.tmove}`, { teamId: m.value ? +m.value : null }), m.value ? `${nameOf(+m.dataset.tmove)} is now in ${teamName(+m.value)}.` : `${nameOf(+m.dataset.tmove)} is out of the teams.`);
+    };
+    view.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.tshow !== undefined) act(() => api("PATCH", "/teams/" + c.id, { shown: !c.shown }), c.shown ? "Only organisers see the teams now." : "Everyone can see the teams, on the Leaderboard’s Teams tab.");
+      if (b.dataset.tagain !== undefined) ask("Make the teams again? Everyone is dealt into new teams, and any players you moved are dealt again too.", "Make them again", () => act(() => api("POST", `/teams/${c.id}/draw`), "New teams made."));
+      if (b.dataset.tdelete !== undefined) ask(`Delete ${c.name}? Its teams and their leaderboard go. The members’ results stay.`, "Delete", () => act(async () => { await api("DELETE", "/teams/" + c.id); location.hash = "teams"; }, "Deleted."));
+      if (b.dataset.tadd !== undefined) {
+        const mid = +document.getElementById("tmAdd").value, to = +document.getElementById("tmTo").value;
+        if (mid) act(() => api("PUT", `/teams/${c.id}/members/${mid}`, { teamId: to }), `${nameOf(mid)} is now in ${teamName(to)}.`);
+      }
     };
   }
   // Organisers: the tour's games, each opening its draw. A game is a golf tour event: Add a game opens the event form with

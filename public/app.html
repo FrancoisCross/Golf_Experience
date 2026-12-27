@@ -739,8 +739,29 @@ button.km .kp { width: 100%; }
 .tbgame > .btn { margin-top: 10px; }
 @media (max-width: 600px) { .tmatches.tbm li { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } .tbm .tmt { grid-column: 1 / -1; } }
 .tdotn { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; background: var(--a); } .tdotn.red { background: var(--b); }
-/* the seventh tab, alone in its row */
-.lbtabs a:last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+/* eight tabs: the last two share their row */
+.lbtabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.lbtabs a { grid-column: span 2; }
+.lbtabs a:nth-child(n + 7) { grid-column: span 3; }
+/* Season teams (December 2026, the owner asked): the Teams leaderboard; the club page's, kept in step */
+.tmc { width: 12px; height: 12px; border-radius: 4px; display: inline-block; margin-right: 8px; background: var(--tc); flex: none; }
+.tmrow { border-top: 1px solid var(--line); }
+.tmrow summary { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 12px 4px; cursor: pointer; list-style: none; }
+.tmrow summary::-webkit-details-marker { display: none; }
+.tmrow summary small { display: block; color: var(--muted); font-weight: 400; }
+.tmrow .tmpos { font-weight: 700; }
+.tmrow .tmpts { font-size: 1.35rem; font-weight: 700; text-align: right; }
+.tmrow .tmpts::after { content: " ▾"; font-size: 0.8rem; color: var(--muted); }
+.tmrow[open] .tmpts::after { content: " ▴"; }
+.tmbar { height: 7px; border-radius: 9px; background: var(--surface-2); margin-top: 5px; overflow: hidden; }
+.tmbar i { display: block; height: 100%; background: var(--tc); border-radius: 9px; }
+.tmev { padding: 10px 0; border-top: 1px solid var(--line); }
+.tmev:first-of-type { border-top: 0; }
+.tmev small { color: var(--muted); }
+.tmev ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tmev li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); font-size: 0.88rem; }
+.tmev li .tmc { margin-right: 4px; }
+.tmev li.won { background: var(--flag-soft); box-shadow: inset 0 0 0 2px var(--flag); font-weight: 700; }
 .dmatches { display: grid; gap: 8px; margin-bottom: 8px; }
 .dmatch { border-radius: 12px; padding: 8px; background: #FFFFFF; color: #13261C; min-width: 0; }
 .dmatch.over { box-shadow: 0 0 0 3px #F5C518; }
@@ -934,7 +955,7 @@ nav.tabs svg { width: 28px; height: 28px; }
 
   // The same as the club page's api(): the sign-in cookie goes with it, and the server's message comes back as the error
   // The leaderboard's tabs: a round or call out opened from one goes back to it (from the code review: they went Home)
-  const LB_BACK = /^(leaderboard|divisions|pinkboard|mpboard|chboard|coboard|tourboard)(=|$)/;
+  const LB_BACK = /^(leaderboard|divisions|pinkboard|mpboard|chboard|coboard|tourboard|teamboard)(=|$)/;
   let statusKept = null, statusAt = 0; // /status kept for a minute: getStatus()
   async function api(path, method, body) {
     const opts = { method: method || "GET", credentials: "same-origin", headers: {} };
@@ -1901,12 +1922,13 @@ nav.tabs svg { width: 28px; height: 28px; }
     ["mpboard", "Match Play", "#43567A", '<path d="M5 21 15 4"/><path d="M15 4l5 2.5-4.5 2.5"/><path d="M19 21 9 4"/><path d="M9 4 4 6.5l4.5 2.5"/>'],
     ["chboard", "Challenges", "#8C5226", '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="4"/><circle cx="11" cy="13" r="0.8" fill="currentColor"/><path d="M11 13 20 4M17 4h3v3"/>'],
     ["coboard", "Call Outs", "#7E3340", '<path d="M3 10v4h3l6 5V5L6 10z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'],
-    ["tourboard", "Tour: Blue v Red", "#1F5F6B", '<path d="M6 21V4"/><path d="M6 4h11l-2.5 3.5L17 11H6"/><path d="M3 21h8"/>']
+    ["tourboard", "Tour", "#1F5F6B", '<path d="M6 21V4"/><path d="M6 4h11l-2.5 3.5L17 11H6"/><path d="M3 21h8"/>'],
+    ["teamboard", "Teams", "#5B4A8A", '<circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2"/><circle cx="19" cy="10" r="2"/><path d="M6.5 20c.4-4 2.500-6 5.500-6s5.100 2 5.500 6"/>']
   ];
   async function showLeaderboard(draw, y, which) {
     const year = /^\d{4}$/.test(y || "") ? +y : null;
-    const key = ["divisions", "chboard", "mpboard", "pinkboard", "coboard", "tourboard"].includes(which) ? which : "leaderboard";
-    const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : key === "coboard" ? "/callout-board" : key === "tourboard" ? "/tour-board" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
+    const key = ["divisions", "chboard", "mpboard", "pinkboard", "coboard", "tourboard", "teamboard"].includes(which) ? which : "leaderboard";
+    const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : key === "coboard" ? "/callout-board" : key === "tourboard" ? "/tour-board" : key === "teamboard" ? "/team-board" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
     // Six tabs as coloured pills, each with a small icon (the owner's design, December 2026, replacing their round pictures):
     // Overall, Divisional and Pink Scooter, then Match Play, Challenges and Call Outs (the owner's order, LB_TABS)
     const top = `<div class="yearnav top"><a class="btn ghost" href="#${key}=${d.year - 1}">‹ ${d.year - 1}</a>` +
@@ -1916,6 +1938,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     if (key === "chboard") return draw(`${d.year} Leaderboard`, top + challengeBoard(d));
     if (key === "mpboard") return draw(`${d.year} Leaderboard`, top + matchBoard(d));
     if (key === "pinkboard") return draw(`${d.year} Leaderboard`, top + pinkBoard(d));
+    if (key === "teamboard") return draw(`${d.year} Leaderboard`, top + teamBoardYear(d));
     if (key === "tourboard") { if (draw(`${d.year} Leaderboard`, top + tourBoardYear(d))) wireTourBoardYear(d); return; }
     if (key === "coboard") return draw(`${d.year} Leaderboard`, top + calloutBoard(d));
     const links = `<div class="lblinks"><a href="./#points=${d.year}">Points table ›</a>${key === "leaderboard" ? `<a href="./#adjust=${d.year}">Final adjustments ›</a>` : ""}</div>`;
@@ -3653,6 +3676,31 @@ nav.tabs svg { width: 28px; height: 28px; }
       again();
     };
   }
+  /* ---------- Season teams: the Teams leaderboard (December 2026, the owner asked) ----------
+     From GET /team-board: each team's points over the season (the best countBest Stableford scores of its members at each club
+     event), its players, and each event's team scores. The club page's is the same: keep them in step. */
+  const TEAM_COLOURS = ["#C28A00", "#7B4FB5", "#1B8A5A", "#D2601A", "#1C8FA8", "#C2407E", "#6B7A1E", "#8A5A3C", "#4C5BC2", "#5E6B73"];
+  const teamDot = (t) => `<span class="tmc" style="--tc:${TEAM_COLOURS[(t.position - 1) % 10]}" aria-hidden="true"></span>`;
+  const teamDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" });
+  function teamCompCard(c, today) {
+    const top = Math.max(1, ...c.teams.map((t) => t.total)), over = c.endDate < today;
+    const row = (t) => `<details class="tmrow"${t.players.some((p) => p.me) ? " open" : ""}><summary><span class="tmpos">${c.events.length ? placeText(t, c.teams) : "–"}</span>
+        <span><b>${teamDot(t)}${esc(t.name)}</b>${t.players.some((p) => p.me) ? ' <span class="pill yes">Your team</span>' : ""}<small>${plural(t.players.length, "player")}${t.average === null ? "" : ` · average handicap ${t.average.toFixed(1)}`}${t.wins ? ` · ${plural(t.wins, "event")} won` : ""}</small>
+        <span class="tmbar" style="display:block" aria-hidden="true"><i style="width:${t.total / top * 100}%;--tc:${TEAM_COLOURS[(t.position - 1) % 10]}"></i></span></span><span class="tmpts">${fmtPts(t.total)}</span></summary>
+      <div class="scroll"><table class="lb lbd"><thead><tr><th>Player</th><th class="n">Handicap</th><th class="n">Games</th><th class="n">Counted</th></tr></thead><tbody>${t.players.map((p) =>
+        `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b></td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
+    const ev = (e) => `<div class="tmev"><a href="#round=${e.id}"><b>${esc(e.name || formatName(e))}</b></a> <small>${esc(shortDate(e.playDate))}</small><ul>${e.scores.slice().sort((a, b) => b.points - a.points).map((s) => {
+      const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small></li>`; }).join("")}</ul></div>`;
+    const lead = c.events.length ? c.teams.filter((t) => t.place === 1).map((t) => t.name) : [];
+    return `<section class="panel"><h2>${esc(c.name)}</h2><p class="hint" style="margin-top:0">${teamDay(c.startDate)} to ${teamDay(c.endDate)}. At each club event, each team’s best ${c.countBest === 1 ? "Stableford score counts" : c.countBest + " Stableford scores count"}. The most points over the season wins.</p>
+      ${c.shown ? "" : '<p class="tghide">Only organisers see these teams until they’re shown.</p>'}
+      ${lead.length ? `<p><b>${esc(lead.join(" and "))} ${over ? (lead.length > 1 ? "share the win" : "won!") : lead.length > 1 ? "share the lead" : "lead"}</b></p>` : `<p class="hint">${c.startDate > today ? "The season hasn’t started yet." : "No events counted yet. Points show once an event’s round is closed."}</p>`}
+      ${c.teams.map(row).join("")}</section>
+      ${c.events.length ? `<section class="panel"><h3 style="margin-top:0">Each event</h3>${c.events.map(ev).join("")}</section>` : ""}`;
+  }
+  // The Leaderboard's Teams tab. Organisers set the teams up on the club website.
+  const teamBoardYear = (d) => (d.comps.length ? d.comps.map((c) => teamCompCard(c, d.today)).join('<div class="tgap"></div>') : `<section class="panel"><p class="empty" style="margin:0">No team competition in ${d.year}.</p></section>`) +
+    (isOrganiser() ? '<div class="tgap"></div><a class="btn ghost" href="./#teams">Set up the teams on the website</a>' : "");
   // Organisers: the tour's games, each opening its draw. A game is a golf tour event: Add a game and Edit the game open the
   // club page's event form, as Edit the event does
   async function showTourGames(draw, id) {
@@ -3832,14 +3880,14 @@ nav.tabs svg { width: 28px; height: 28px; }
   // backTo is where a screen's back link goes: Coming Up when the event was opened from there, else Home.
   const SCREENS = { events: showEvents, event: showEvent, rounds: showRounds, round: showRound,
     leaderboard: (draw, y) => showLeaderboard(draw, y, "leaderboard"), divisions: (draw, y) => showLeaderboard(draw, y, "divisions"),
-    chboard: (draw, y) => showLeaderboard(draw, y, "chboard"), mpboard: (draw, y) => showLeaderboard(draw, y, "mpboard"), pinkboard: (draw, y) => showLeaderboard(draw, y, "pinkboard"), coboard: (draw, y) => showLeaderboard(draw, y, "coboard"), tourboard: (draw, y) => showLeaderboard(draw, y, "tourboard"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
+    chboard: (draw, y) => showLeaderboard(draw, y, "chboard"), mpboard: (draw, y) => showLeaderboard(draw, y, "mpboard"), pinkboard: (draw, y) => showLeaderboard(draw, y, "pinkboard"), coboard: (draw, y) => showLeaderboard(draw, y, "coboard"), teamboard: (draw, y) => showLeaderboard(draw, y, "teamboard"), tourboard: (draw, y) => showLeaderboard(draw, y, "tourboard"), play: showPlay, manage: showManage, knockouts: showKnockouts, knockout: showKnockout,
     social: showSocial, socialform: showSocialForm, tour: showTour, tours: showTours, tourform: showTourForm, tourplayers: showTourPlayers, tourpay: showTourPay, tourgames: showTourGames, tourdraw: showTourDraw, payments: showPayments, install: showInstall, mygolf: showMyGolf, me: showDetails, callouts: showCallouts, callout: showCallout, calloutnew: showCalloutNew };
-  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", chboard: "Leaderboard", mpboard: "Leaderboard", pinkboard: "Leaderboard", coboard: "Leaderboard", tourboard: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
+  const SCREEN_TITLE = { events: "Coming Up", event: "Event", rounds: "Previous Rounds", round: "Previous round", leaderboard: "Leaderboard", divisions: "Leaderboard", chboard: "Leaderboard", mpboard: "Leaderboard", pinkboard: "Leaderboard", coboard: "Leaderboard", tourboard: "Leaderboard", teamboard: "Leaderboard", play: "Play", manage: "Edit game", knockouts: "Match Play Knockouts", knockout: "Knockout",
     social: "Social Games", socialform: "Social game", tour: "Golf Tour", tours: "Golf Tours", tourform: "Golf Tour", tourplayers: "Teams and players", tourpay: "Payments", tourgames: "Games and the draw", tourdraw: "The draw", payments: "Payments", install: "Add to Home Screen", mygolf: "My Golf", me: "My details", callouts: "Call Outs", callout: "Call Out", calloutnew: "Call someone out" };
   // The tab bar's tab for each screen: Play, the tour's screens under Tour, the leaderboards under Leaderboard, everything else under Home
   // The tab bar is Home, Play and Leaderboard (the owner's choice, December 2026: no Tour tab); the tour's screens,
   // reached from Home's Golf Tour button and Coming Up, are under Home
-  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", chboard: "leaderboard", mpboard: "leaderboard", pinkboard: "leaderboard", coboard: "leaderboard", tourboard: "leaderboard", play: "play" };
+  const TAB_OF = { leaderboard: "leaderboard", divisions: "leaderboard", chboard: "leaderboard", mpboard: "leaderboard", pinkboard: "leaderboard", coboard: "leaderboard", tourboard: "leaderboard", teamboard: "leaderboard", play: "play" };
   function markTab(key) {
     const tab = TAB_OF[key] || "home";
     document.querySelectorAll("nav.tabs a").forEach((a) => {
