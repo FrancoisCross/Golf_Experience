@@ -502,3 +502,16 @@ Each report can be downloaded as a CSV for the treasurer or accountant.
 6. **Cash flow, GST** and the year-end statement.
 
 Several stages go live together, to save Netlify credits.
+
+## A tour's games are golf tour events (December 2026)
+
+- A game on a tour is now an ordinary event of the type **Golf tour**, set up on the one event form. Start from the event and choose the tour, or start from the tour with **Add a game**, which opens the same form with the tour chosen. A golf tour event already set up can be linked on the tour’s Games and the draw.
+- The tour and the event stay in step: the event’s course goes in the tour’s courses for that day, a day that already has a course fills it in, and changing a course’s day on Edit tour moves its events.
+- An event in a tour shows in the tour’s **Schedule**, under its course with all its details, and not in the lists of events; the tour itself is in those lists. Once its round is closed it’s also in Previous rounds.
+- **Joining the tour accepts its games:** everyone joining is down as playing in all of them, and in games added later. They can still say No to one game and stay on the tour. Leaving the tour takes them out of its games still to come.
+- **Singles go off in fours:** two singles matches share each tee time, on the tour’s draw and in an event’s groups.
+- The formats are the club’s standard ones. **Multi-format game** gives the front 9 and the back 9 a format each; the same players stay together for all 18 holes. The scoring app can’t score two formats yet.
+- Taking a game off the tour deletes its draw and keeps its event. Deleting a tour keeps its events.
+- Not built yet: copying the tour’s draw into the event’s groups for the scoring app, and Ryder Cup points.
+
+Database: `0061_tour_game_course.sql` (a tour game’s course) and `0062_tour_events.sql` (each tour game linked to an event; tour games already set up become events), and `0063_tour_players_play.sql` (players already joining a tour are put in its games).

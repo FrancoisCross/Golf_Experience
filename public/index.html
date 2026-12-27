@@ -716,6 +716,17 @@ fieldset.lock:disabled { opacity: 0.7; }
 .trow { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; }
 .trow + .trow { margin-top: 8px; }
 .trow [hidden] { display: none; }
+.fchips .chip { white-space: normal; max-width: 100%; }
+.tsched { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--line); }
+.tsched a { color: inherit; }
+.tsched small { display: block; }
+.tsched .pill { margin-top: 6px; }
+.tourbox { margin-top: 12px; }
+.tourbox label, .tourbox select { min-width: 0; max-width: 100%; }
+.tourbox .hint { margin-bottom: 0; }
+#multiBox { margin-bottom: 14px; }
+.tourline { margin: 4px 0 0; font-size: 0.95rem; }
+.tourline a { color: inherit; text-decoration: underline; }
 /* Courses: the card (front and back nine) and the tees */
 /* A previous round's scorecards: the same cards as the scoring app (public/scoring.html), a nine to a table. Scores are
    marked against par: a red circle under par (ringed for an eagle or better), light blue for a bogey, dark blue for a
@@ -801,6 +812,7 @@ h1, h2, h3, .section-h { letter-spacing: -0.02em; }
 .panel h3 { font-size: 1.15rem; }
 .big { font-size: 1.15rem; }
 .facts b, .totals b { font-size: 1.15rem; }
+@media (max-width: 599px) { .facts b { white-space: normal; } } /* a tour’s dates were wider than a phone */
 .gdate span { font-size: 1.6rem; }
 .nextcard h2 { font-size: 1.7rem; }
 details.addbox > summary, .tbhead { font-size: 1.1rem; }
@@ -1551,7 +1563,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         if (el) el.scrollIntoView();
         return;
       }
+      // The event form goes back to the tour's games or draw when opened from there
+      if (h === "newgame" || !/^(newgame|editgame|tourgames|tourdraw)=/.test(h)) formBack = "";
       if (h === "newgame") return await showGameForm(null);
+      if ((m = h.match(/^newgame=tour-(\d+)$/))) return await showGameForm(null, +m[1]);
       if ((m = h.match(/^editgame=(\d+)$/))) return await showGameForm(+m[1]);
       if ((m = h.match(/^year(?:=(\d{4}))?$/))) return await showYear(m[1] ? +m[1] : new Date().getFullYear());
       if ((m = h.match(/^rounds(?:=(\d{4}))?$/))) return await showRounds(m[1] ? +m[1] : new Date().getFullYear());
@@ -1676,7 +1691,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The individual games (team totals): an event can add singles match play to them (matchPlay)
   const IND_FORMATS = ["stroke", "stableford", "modsf", "parbogey", "maxscore"];
   const hasSingles = (g) => !!g.matchPlay && IND_FORMATS.includes(g.format);
-  const formatName = (g) => (FORMAT_NAME[g.format] || g.format) + (hasSingles(g) ? " + singles match play" : "");
+  const shortFormat = (f) => (FORMAT_NAME[f] || f).replace(/ \(.*\)$| \/ (Ambrose|Pinehurst)$/, "");
+  // A golf tour event can have two formats: "Foursomes front 9, Scramble back 9"
+  const formatName = (g) => g.backFormat ? `${shortFormat(g.format)} front 9, ${shortFormat(g.backFormat)} back 9` : (FORMAT_NAME[g.format] || g.format) + (hasSingles(g) ? " + singles match play" : "");
   const gameTitle = (g) => g.name || formatName(g);
   const kindTag = (g) => (g.major ? '<span class="tag">Major</span>' : g.tour ? '<span class="tag tour">Golf tour</span>' : "") + (g.final ? '<span class="tag final">Final game</span>' : "") +
     (g.knockoutId ? '<span class="tag ko">Knockout</span>' : "");
@@ -1810,6 +1827,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       <div class="gme">${tourPill(t, today)}</div></a>`;
   }
   // The tours, for the events list and the calendar: none when they can't be read (the events still show)
+  // An event that's part of a tour shows in the tour's schedule, not in the lists of events (the owner's rule)
+  const notInTour = (games) => games.filter((g) => !g.tourId);
   const toursOrNone = () => api("GET", "/tours").then((r) => r.tours, (e) => { if (e.stale || e.status === 401) throw e; return []; });
 
   /* ---------- The dashboard (#dashboard, December 2026, the owner asked) ----------
@@ -2003,7 +2022,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       isAdmin() ? opt(api("GET", "/finance/fees?year=" + y)) : none, isAdmin() ? opt(api("GET", "/finance/handicap?year=" + y)) : none,
       opt(api("GET", "/leaderboard?year=" + y)), opt(api("GET", "/challenge-board?year=" + y))]);
     backTo = "dashboard";
-    const coming = gl.games.filter((g) => g.playDate >= gl.today && g.status !== "cancelled" && !g.roundClosed).slice(0, DASH_EVENTS);
+    const coming = notInTour(gl.games).filter((g) => g.playDate >= gl.today && g.status !== "cancelled" && !g.roundClosed).slice(0, DASH_EVENTS);
     // Organisers: who has paid for the next few events (from each event's own page). Last year's rounds only when this
     // year hasn't had enough for the chart yet (each request costs the club's Netlify credits)
     const detail = {};
@@ -2188,7 +2207,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const [{ today, games }, tours] = await Promise.all([api("GET", "/games"), toursOrNone()]);
     backTo = "games";
     // A round an organiser has closed for everyone is a previous round: it's under Previous rounds, not here
-    const live = games.filter((g) => !g.roundClosed);
+    const live = notInTour(games).filter((g) => !g.roundClosed);
     if (WIDE.matches) return gamesTable(today, live, tours);
     const up = live.filter((g) => g.playDate >= today), past = live.filter((g) => g.playDate < today).reverse();
     const next = up.find((g) => g.status !== "cancelled");
@@ -2256,7 +2275,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   }
 
   async function showYear(y) {
-    const [{ today, games }, allTours] = await Promise.all([api("GET", "/games?year=" + y), toursOrNone()]);
+    const [{ today, games: all }, allTours] = await Promise.all([api("GET", "/games?year=" + y), toursOrNone()]), games = notInTour(all);
     backTo = "year=" + y;
     const thisYear = +today.slice(0, 4), thisMonth = today.slice(0, 7);
     const tours = allTours.filter((t) => t.startDate <= `${y}-12-31` && t.endDate >= `${y}-01-01`).reverse(); // the year's, first first
@@ -2819,6 +2838,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       (priceText(g) ? ` ${priceText(g)}.` : "") + ` Let us know if you’re playing: ${pageUrl("game=" + g.id)}`;
   }
 
+  // A golf tour event's tour, and for organisers its draw there
+  const tourLine = (g) => (g.tourId ? `<p class="tourline">Part of <a href="#tour=${g.tourId}">${esc(g.tourName)}</a>${isOrg() ? ` · <a href="#tourdraw=${g.tourId}-${g.tourGameId}">Make the draw</a>` : ""}</p>` : "") +
+    (g.backFormat ? '<p class="tourline">Two formats, so it can’t be scored in the scoring app yet: keep the scores on a card.</p>' : "");
   function organiserPanel(d) {
     const g = d.game;
     const statusBtns = g.status === "open"
@@ -3173,7 +3195,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const zone = (place, empty, list) => `<div class="dz" data-drop="${place}">` + (list.length ? list.map(row).join("") : canDrag ? `<p class="dz-empty">${esc(empty)}</p>` : "") + "</div>";
     const carts = players.filter((p) => p.cart).length;
     let html = `<section class="panel" id="lineup"><h3>Line-up (${players.length} playing${carts ? `, ${plural(carts, "cart")}` : ""})</h3>
-      <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. ${{ one: "Matches tee off in order from hole 1, Match 1 first.", two: `Matches start two at a time: 1, 3, 5… on hole ${g.startHoleA} and 2, 4, 6… on hole ${g.startHoleB}.`, shotgun: "It’s a shotgun start: every match starts at the same time, each on its own hole." }[g.startType || "one"]}
+      <p class="hint" style="margin-top:0">Choose a match and team for each player, or press Random draw. ${{ one: "Matches tee off in order from hole 1, Match 1 first.", two: `Matches start two at a time: 1, 3, 5… on hole ${g.startHoleA} and 2, 4, 6… on hole ${g.startHoleB}.`, shotgun: "It’s a shotgun start: every match starts at the same time, each on its own hole." }[g.format === "singles" ? "" : g.startType || "one"] || "Singles matches go off two at a time, four players together: 1 and 2, then 3 and 4, and so on."}
         The times and holes are filled in from the event: change any of them on the match. Use ↑ and ↓ to swap a match with the one before or after it.
         ${canDrag && players.length ? "You can also drag a player onto a team (they go at its end), or onto another player to swap them, in the same team too to change the order. " : ""}Each team keeps the order you put it in: in singles match play, Blue’s first player plays Red’s first. Everyone playing sees the line-up on this page, and the scoring app fills in its players from it.</p>`;
     if (players.length >= 2) html += `<div class="actions"><button type="button" class="btn btn-primary" data-act="draw">Random draw</button></div>
@@ -3196,7 +3218,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const options = (list, cur) => list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`).join("");
     // Two matches on the same hole at the same time: said, not refused (a shotgun can send two groups from one hole)
     const at = (m) => { const s = groupStart(g, m); return s.time + "/" + s.hole; };
-    const clashes = ms.filter((x, i) => ms.findIndex((y) => at(y.m) === at(x.m)) < i).map((x) => [ms.find((y) => at(y.m) === at(x.m)).m, x.m, groupStart(g, x.m)]).filter((c) => c[2].time);
+    // (in the Singles match play format two matches go off together: 1 and 2, 3 and 4…)
+    const with4 = (a, b) => g.format === "singles" && Math.ceil(a / 2) === Math.ceil(b / 2), clash = (x) => ms.find((y) => y.m < x.m && at(y.m) === at(x.m) && !with4(y.m, x.m));
+    const clashes = ms.filter(clash).map((x) => [clash(x).m, x.m, groupStart(g, x.m)]).filter((c) => c[2].time);
     if (clashes.length) html += clashes.map(([a, b, s]) => `<p class="warnbox">Matches ${a} and ${b} both start on hole ${s.hole} at ${fmtTime(s.time)}. Change one if that isn’t what you want.</p>`).join("");
     ms.forEach((mt, i) => {
       const st = groupStart(g, mt.m);
@@ -3219,7 +3243,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
           ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Add guest</button></div>
         </form>
         <p class="hint">A guest is added to this event only. They owe the same as a member, shown under Bookings and money.</p></details>
-      ${g.roundClosed ? "" : canStart(g) ? `<div class="actions" style="margin-top:14px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>
+      ${g.roundClosed || g.backFormat ? "" : canStart(g) ? `<div class="actions" style="margin-top:14px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>
         <a class="btn" href="scoring.html?game=${g.id}">Open the players in the scoring app</a></div>` : `<p class="hint" style="margin-top:14px">${esc(startText(g))}</p>`}</section>`;
     guestFormOpen = false;
     return html;
@@ -3466,7 +3490,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const canEmail = status.emailEnabled && !cancelled && g.playDate >= d.today;
     const top = `<a class="back" href="#${back}">‹ ${backName}</a>
       <section class="evtop"><div><div class="tags">${kindTag(g)}<span class="chip">${esc(state)}</span>${g.divisions && g.divisions.length ? `<span class="chip">${esc(plural(g.divisions.length, "division"))}</span>` : ""}</div>
-        <h2>${esc(g.name || longDate(g.playDate))}</h2><p>${esc(meta)}</p></div>
+        <h2>${esc(g.name || longDate(g.playDate))}</h2><p>${esc(meta)}</p>${tourLine(g)}</div>
         <div class="actions">${org && !cancelled ? `<a class="btn" href="${esc(waUrl("", shareText(g)))}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ""}
           ${org && canEmail ? '<button type="button" class="btn" data-act="email">Email all members</button>' : ""}
           ${org && !g.roundClosed ? `<a class="btn on" href="#editgame=${g.id}">Edit event</a>` : ""}
@@ -3553,8 +3577,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     // A new Yes goes on the waiting list when the game is full, or others are already waiting
     const toWaitingList = !!sp.max && (sp.left === 0 || d.waiting.length > 0);
     const notYet = yesWaits(g, d.today);
-    const back = backTo === "games" && g.roundClosed ? "rounds" : backTo;
-    const backName = back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
+    // An event in a tour goes back to the tour, unless opened from the results
+    const inTour = g.tourId && !/^(rounds|leaderboard|divisions|\w+board|analysis)/.test(backTo);
+    const back = inTour ? "tour=" + g.tourId : backTo === "games" && g.roundClosed ? "rounds" : backTo;
+    const backName = inTour ? esc(g.tourName) : back.startsWith("year") ? "Year calendar" : back.startsWith("leaderboard") ? "Leaderboard" : back.startsWith("divisions") ? "Divisional leaderboard" : back.startsWith("pinkboard") ? "Pink Scooter"
       : back.startsWith("coboard") ? "Call Outs" : back.startsWith("rounds") ? "Previous rounds" : back.startsWith("dashboard") ? "Dashboard" : "All events";
     const tab = back.startsWith("leaderboard") || back.startsWith("divisions") || back.startsWith("pinkboard") || back.startsWith("coboard") ? "leaderboard" : back.startsWith("rounds") ? "rounds"
       : back.startsWith("dashboard") ? "dashboard" : "games";
@@ -3592,6 +3618,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
           <button type="button" data-ans="no" aria-pressed="${!!(mine && mine.answer === "no")}">No, not this time</button></div>`;
         if (mine && mine.answer === "yes") html += `<label class="check"><input type="checkbox" id="myCart"${mine.cart ? " checked" : ""}${noCart && !mine.cart ? " disabled" : ""}> I’d like a cart${g.priceCartCents ? ` (${money(g.priceCartCents)})` : ""}</label>` +
           (noCart && !mine.cart ? `<p class="hint">${cs.max ? `All ${cs.seats} cart seats are taken` : "There are no carts for this event"}. Ask an organiser if you need one.</p>` : "");
+        if (g.tourId && mine && mine.answer === "yes") html += `<p class="hint">Joining ${esc(g.tourName)} puts you down for all its games. If you can’t play this one, say No here: you stay on the tour.</p>`;
         if (mine && mine.answer === "wait") {
           // The first person waiting can take a free spot themselves
           const canTake = mine.waitingPlace === 1 && (sp.max === null || sp.left > 0);
@@ -3615,7 +3642,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         if (isPlaced(mine)) html += `<p class="owe">You’re in Match ${mine.matchNo} for ${teamSpan(mine.team)}.</p>`;
         if (mine.roundClosed) html += `<p class="owe">Your round is closed${mine.sentPoints === null ? "" : `, with ${mine.sentPoints} Stableford points sent`}. Only an organiser can reopen it, or change your answer.</p>`;
         // Two ways into the scoring app: straight to the scores, or the groups first (not for a previous round)
-        if (!g.roundClosed && canStart(g)) html += `<div class="actions" style="margin-top:12px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>` +
+        if (!g.roundClosed && !g.backFormat && canStart(g)) html += `<div class="actions" style="margin-top:12px"><a class="btn btn-primary" href="scoring.html?game=${g.id}#scores">Start round</a>` +
           (d.bookings ? '<button type="button" class="btn" data-act="tolineup">Set up the groups</button>' : `<a class="btn" href="scoring.html?game=${g.id}">See the players</a>`) + "</div>";
         // Before the day before: no way into the scoring app yet (organisers can still set up the groups here)
         else if (!g.roundClosed) html += `<div class="actions" style="margin-top:12px"><button type="button" class="btn btn-primary" disabled>Start round</button>` +
@@ -3831,8 +3858,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       if (t.dataset.cart) return act(() => api("PUT", `/games/${id}/bookings/${t.dataset.cart}`, { cart: t.checked }));
       if (t.dataset.paid) return act(() => api("PUT", `/games/${id}/bookings/${t.dataset.paid}`, { paid: t.checked }));
       // A match's tee time or starting hole
-      if (t.dataset.gtime) return act(() => api("PUT", `/games/${id}/groups/${t.dataset.gtime}`, { time: t.value }), `Match ${t.dataset.gtime} now tees off at ${t.selectedOptions[0].text}.`);
-      if (t.dataset.ghole) return act(() => api("PUT", `/games/${id}/groups/${t.dataset.ghole}`, { hole: +t.value }), `Match ${t.dataset.ghole} now starts on hole ${t.value}.`);
+      if (t.dataset.gtime) return act(() => api("PUT", `/games/${id}/groups/${t.dataset.gtime}`, { time: t.value }), `Match ${t.dataset.gtime} now tees off at ${t.selectedOptions[0].text}${d.game.format === "singles" ? ", with the match going off with it" : ""}.`);
+      if (t.dataset.ghole) return act(() => api("PUT", `/games/${id}/groups/${t.dataset.ghole}`, { hole: +t.value }), `Match ${t.dataset.ghole} now starts on hole ${t.value}${d.game.format === "singles" ? ", with the match going off with it" : ""}.`);
       if (t.dataset.gcart) return act(() => api("PATCH", `/games/${id}/guests/${t.dataset.gcart}`, { cart: t.checked }));
       if (t.dataset.gpaid) return act(() => api("PATCH", `/games/${id}/guests/${t.dataset.gpaid}`, { paid: t.checked }));
       // A player in the line-up: "m12" is member 12, "g3" is guest 3
@@ -3858,20 +3885,25 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   // The knockouts an event can be part of: that year's, and the one it's part of already
   const koChoices = (ks, g) => [["", "Not part of the knockout"]].concat(ks.map((k) => [String(k.id), k.name]),
     g.knockoutId && !ks.some((k) => k.id === g.knockoutId) ? [[String(g.knockoutId), g.knockoutName || "Match play knockout"]] : []);
-  async function showGameForm(id) {
+  let formBack = ""; // the tour screen the event form was opened from
+  async function showGameForm(id, tourId) {
     if (!isOrg()) return go("games");
-    const [g, { courses }, { challenges: chList }, near] = await Promise.all([
+    const [g, { courses }, { challenges: chList }, { tours, today: now }, near] = await Promise.all([
       id ? api("GET", "/games/" + id).then((r) => ({ ...r.game, challenges: r.challenges || [] }))
         : { name: "", major: false, tour: false, course: "Wainui", courseId: undefined, format: "stableford", matchPlay: true, tee: undefined, playDate: "", teeTime: "", startType: "one", priceGameCents: 0, priceCartCents: 0, notes: "", maxPlayers: null, maxCarts: null,
           divisions: [{ name: "Division A", from: null, to: "18.0" }, { name: "Division B", from: "18.1", to: null }], challenges: [] },
-      api("GET", "/courses"), api("GET", "/challenges"),
+      api("GET", "/courses"), api("GET", "/challenges"), api("GET", "/tours"),
       // The events around now, for the preview's day bookings open (left out if they can't be read)
       api("GET", "/games").catch((e) => { if (e.stale || e.status === 401) throw e; return { games: [], today: "" }; })]);
     // The course: one from the list (Wainui for a new game). An older game's course typed by hand stays as "Other".
     if (g.courseId === undefined) { const w = courses.find((c) => c.name === "Wainui") || courses[0]; g.courseId = w ? w.id : null; }
+    // A game added from a tour: a golf tour event with that tour chosen, without divisions (it's Blue v Red)
+    if (tourId && tours.some((t) => t.id === tourId)) Object.assign(g, { tour: true, tourId, divisions: [] });
+    const tourChoices = [["", "Not part of a tour"]].concat(tours.filter((t) => t.endDate >= now || t.id === g.tourId).reverse().map((t) => [String(t.id), `${t.name}, ${shortDate(t.startDate)}`]));
+    const multi = !!g.backFormat, backTo2 = formBack || (id ? "game=" + id : tourId ? "tourgames=" + tourId : "games");
     let koYear = (g.playDate || String(new Date().getFullYear())).slice(0, 4);
     const ks = (await api("GET", "/knockouts?year=" + koYear)).knockouts;
-    const other = g.courseId === null && g.course;
+    const other = g.courseId === null && g.course; // typed by hand: an older event's, or a tour's course that isn't in the list
     // The tee everyone plays from: one of the course's tees (its usual tee for a new event), or empty for the course's usual tee
     const teesOf = (courseId) => {
       const c = courses.find((x) => String(x.id) === String(courseId));
@@ -3883,27 +3915,32 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const singlesBox = `<div id="mpBox"${IND_FORMATS.includes(g.format) ? "" : " hidden"}><label class="check"><input type="checkbox" name="matchPlay"${g.matchPlay ? " checked" : ""}> Also play singles match play</label>
       <span class="hint">In each group, Blue’s first player plays Red’s first, and so on, hole by hole on net scores. The Stableford points still decide the results.</span></div>`;
     const courseField = courses.length
-      ? select("Course", "courseId", (other ? [["", "Other: " + g.course]] : []).concat(courses.map((c) => [String(c.id), c.name])), g.courseId === null ? "" : String(g.courseId),
-        "The scoring app uses this course’s card and tees. The admin looks after the list of courses.") + (other ? `<input type="hidden" name="course" value="${esc(g.course)}">` : "")
+      ? select("Course", "courseId", courses.map((c) => [String(c.id), c.name]).concat([["", "Another course (type its name)"]]), g.courseId === null ? "" : String(g.courseId),
+        "The scoring app uses this course’s card and tees. The admin looks after the list of courses.") + `<div id="courseTyped"${other ? "" : " hidden"}>${input("Course name", "course", other || "", 'maxlength="60" autocomplete="off"', "A course that isn’t in the list has no card in the scoring app.")}</div>`
       : input("Course", "course", g.course, 'required maxlength="60"');
     // The form in numbered cards, with the fields that go together side by side (v2, the owner asked), and on a computer
     // a preview of the event beside it, kept up to date as the form changes (updPreview())
     const card = (n, title, sub, body) => `<fieldset class="fcard"><legend><span class="n">${n}</span>${title}${sub ? ` <small>· ${sub}</small>` : ""}</legend>${body}</fieldset>`;
-    render(`<a class="back" href="${id ? "#game=" + id : "#games"}">‹ ${id ? "Back to the event" : "All events"}</a>
+    render(`<a class="back" href="#${backTo2}">‹ ${/^tour/.test(backTo2) ? "Back to the tour" : id ? "Back to the event" : "All events"}</a>
       <div class="dash-h"><div><h2>${id ? "Edit event" : "New event"}</h2><p>${id ? "Changes show to members straight away." : "Members can say whether they’re playing from the day after the event before it."}</p></div></div>
       <div class="fwrap"><form class="form" id="f">
         ${card(1, "The event", "", `<div class="fgrid c3">${input("Event name", "name", g.name, 'maxlength="80" autocomplete="off" placeholder="For example Christmas Stableford"', "Optional. Without a name, the event is shown by its format.")}
           ${select("Type of event", "kind", [["normal", "Normal event"], ["major", "Major"], ["tour", "Golf tour"]], g.tour ? "tour" : g.major ? "major" : "normal",
             "Majors use the Major column of the points table. Golf tour events don’t count for the club champs.")}
           <div><label class="check" style="margin-top:22px"><input type="checkbox" name="final"${g.final ? " checked" : ""}> Final game of the year</label>
-            <span class="hint">Ranked members get extra strokes, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>`)}
+            <span class="hint">Ranked members get extra strokes, from the <a href="#adjust=${(g.playDate || String(new Date().getFullYear())).slice(0, 4)}">final adjustments</a>. One event a year.</span></div></div>
+          <div id="tourBox" class="tourbox"${g.tour ? "" : " hidden"}>${select("Golf tour", "tourId", tourChoices, String(g.tourId || ""),
+            "The event then shows in the tour’s schedule, with its course, and not in the list of events. You make its draw there too. Leave it if it isn’t part of a tour.")}
+            <p class="hint" id="tourDays"></p></div>`)}
         ${card(2, "When and where", "", `<div class="fgrid c3">${input("Date", "playDate", g.playDate, 'type="date" required')}${select("How the groups start", "startType", Object.entries(START_NAME), g.startType || "one",
             id ? "Changing this fills in every group’s tee time and starting hole again." : "Once the groups are made, you can change any group’s tee time and starting hole.")}
           <div id="holesBox" class="row2"${g.startType === "two" ? "" : " hidden"}>${["A", "B"].map((x) => select(x === "A" ? "First hole" : "Second hole", "startHole" + x,
             Array.from({ length: 18 }, (_, k) => [String(k + 1), "Hole " + (k + 1)]), String(g["startHole" + x] || (x === "A" ? 1 : 10)))).join("")}</div>
           ${select("First tee time", "teeTime", teeTimes(g.teeTime), g.teeTime || "", "Optional. From 6:00 am to 5:00 pm.")}
           ${courseField}${teeField}</div><div class="fchips"><span class="chip ok" id="pvOpen" hidden></span><span class="chip blue" id="pvStart" hidden></span><span class="chip" id="startHow"></span></div>`)}
-        ${card(3, "Format and handicaps", "", `<div class="fgrid c3">${formatSelect(g.format)}
+        ${card(3, "Format and handicaps", "", `<div id="multiBox"${g.tour ? "" : " hidden"}><label class="check"><input type="checkbox" name="multi"${multi ? " checked" : ""}> Multi-format game</label>
+            <span class="hint">A different format on each nine. The same players stay together for all 18 holes. The scoring app can’t score two formats yet.</span></div>
+          <div class="fgrid c3"><div id="frontBox">${formatSelect(g.format)}</div><div id="backBox"${multi ? "" : " hidden"}>${formatSelect(g.backFormat || "").replace('name="format"', 'name="backFormat"').replace("Game format", "Back 9 format")}</div>
           <div id="allowBox"${FORMAT_ALLOW[g.format] === undefined ? " hidden" : ""}>${select("Handicap allowance", "allowance", allowChoices(g.allowance), String(g.allowance ?? 100),
             "The % of their course handicap each player plays off: 100% unless you choose less.")}</div>
           ${singlesBox}</div>
@@ -3926,13 +3963,52 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
             <span class="hint">Longest drive, Nearest the pin and the like, each on a hole if you choose one. A member who wins one gets its points for this event on the club champs leaderboard. ${isAdmin() ? 'You keep the list and the points under <a href="#challenges">Admin › Challenges</a>.' : "The admin keeps the list and the points."}</span>
             <div id="evChRows"></div>
             <div class="actions"><button type="button" class="btn" data-evch="add">Add a challenge</button></div></div>`)}
-        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">${id ? "Save changes" : "Create event"}</button><a class="btn" href="${id ? "#game=" + id : "#games"}">Cancel</a></div>
+        ${errP}<div class="actions"><button class="btn btn-primary" type="submit">${id ? "Save changes" : "Create event"}</button><a class="btn" href="#${backTo2}">Cancel</a></div>
       </form>
       <aside class="fpreview" aria-label="Preview"><div class="pv"><div class="pv-top"><small id="pvWhen"></small><b id="pvName"></b><span id="pvKind"></span></div><dl class="evdl" id="pvList"></dl></div>
         <section class="panel"><h3>What happens next</h3><ol><li>The event shows under Events and in the phone app.</li><li>Members say whether they’re playing in the AGA Golf app, from the day after the event before it.</li>
           <li>You draw the groups on the event’s page, from the day before.</li><li>After the round, close it for everyone and give the positions.</li></ol></section></aside></div>`, "games");
     // A new course has other tees: offer them, starting from its usual tee. Singles match play goes with the individual games.
     const form = document.getElementById("f");
+    // Two formats, front 9 and back 9: only for a golf tour event with Multi-format game ticked
+    const isMulti = () => form.kind.value === "tour" && form.multi.checked;
+    const fitFormat = () => {
+      document.getElementById("multiBox").hidden = document.getElementById("tourBox").hidden = form.kind.value !== "tour";
+      document.getElementById("backBox").hidden = !isMulti();
+      document.querySelector("#frontBox label").firstChild.nodeValue = isMulti() ? "Front 9 format" : "Game format";
+      document.getElementById("mpBox").hidden = isMulti() || !IND_FORMATS.includes(form.format.value);
+      document.getElementById("allowBox").hidden = isMulti() || FORMAT_ALLOW[form.format.value] === undefined;
+    };
+    const showTyped = () => { const box = document.getElementById("courseTyped"); if (box) box.hidden = form.courseId.value !== ""; };
+    const setCourse = (v) => { form.courseId.value = v; form.courseId.dispatchEvent(new Event("change", { bubbles: true })); };
+    // The tour chosen: its days, and the course and start time it has on the event's day, filled in when the day or the
+    // tour is chosen (not for an event just opened). A first tee typed here stays.
+    let tourNow = null, autoTee = "";
+    const fillFromTour = () => {
+      const c = tourNow && tourNow.courses.find((x) => x.playDate === form.playDate.value);
+      if (!c || !form.courseId) return;
+      setCourse(c.courseId ? String(c.courseId) : "");
+      if (!c.courseId) form.course.value = c.course;
+      if (c.teeTime && (!form.teeTime.value || form.teeTime.value === autoTee)) {
+        if (![...form.teeTime.options].some((o) => o.value === c.teeTime)) form.teeTime.add(new Option(fmtTime(c.teeTime), c.teeTime));
+        form.teeTime.value = autoTee = c.teeTime;
+      }
+    };
+    const loadTour = async (fill) => {
+      const tid = form.kind.value === "tour" ? form.tourId.value : "", line = document.getElementById("tourDays");
+      tourNow = null; line.textContent = ""; form.playDate.min = form.playDate.max = "";
+      if (!tid) return;
+      const d = await api("GET", "/tours/" + tid).catch(() => null);
+      if (!d || !form.isConnected || form.kind.value !== "tour" || form.tourId.value !== tid) return;
+      tourNow = d;
+      form.playDate.min = d.tour.startDate; form.playDate.max = d.tour.endDate;
+      line.textContent = d.courses.length ? "Courses so far: " + d.courses.map((c) => `${shortDate(c.playDate)}, ${c.course}`).join("; ") + "." : "The tour has no courses yet.";
+      if (fill) {
+        if (!form.playDate.value) form.playDate.value = (d.courses[0] || { playDate: d.tour.startDate }).playDate;
+        fillFromTour();
+      }
+      updPreview();
+    };
     // The preview beside the form, and under the date when bookings open and the round can start (the server's
     // bookingsOpenOn(): the day after the latest earlier event that isn't cancelled or a golf tour event, from the events
     // of the last 90 days and to come; and the day before at the first tee)
@@ -3948,9 +4024,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       document.getElementById("pvKind").innerHTML = v.kind === "major" ? '<span class="tag" style="margin:0">Major</span>' : v.kind === "tour" ? '<span class="tag" style="margin:0">Golf tour</span>' : "";
       const row = (t, x) => (x ? `<dt>${t}</dt><dd>${esc(x)}</dd>` : "");
       const price = (x) => { const n = parseFloat(String(x || "").replace(/[^\d.]/g, "")); return n ? money(Math.round(n * 100)) : ""; };
-      document.getElementById("startHow").textContent = { one: "Every group starts on hole 1, 8 minutes apart", two: v.startHoleA === v.startHoleB ? "Choose two different starting holes" : `Two groups at a time, on holes ${v.startHoleA} and ${v.startHoleB}, 8 minutes apart`, shotgun: "Every group starts at the first tee time, each on its own hole" }[v.startType];
-      document.getElementById("pvList").innerHTML = row("Start", { one: "Hole 1", two: `Holes ${v.startHoleA} and ${v.startHoleB}`, shotgun: "Shotgun" }[v.startType]) + row("Course", form.courseId ? opt("courseId") : v.course) + row("Tee", opt("tee")) +
-        row("Format", opt("format") + (v.matchPlay && IND_FORMATS.includes(v.format) ? " + singles" : "")) + row("Handicap", document.getElementById("allowBox").hidden ? "" : opt("allowance")) +
+      document.getElementById("startHow").textContent = { one: "Every group starts on hole 1, 8 minutes apart", two: v.startHoleA === v.startHoleB ? "Choose two different starting holes" : `Two groups at a time, on holes ${v.startHoleA} and ${v.startHoleB}, 8 minutes apart`, shotgun: "Every group starts at the first tee time, each on its own hole" }[v.startType] + (v.format === "singles" ? ". Two singles matches go off together, four players a tee time" : "");
+      document.getElementById("pvList").innerHTML = row("Start", { one: "Hole 1", two: `Holes ${v.startHoleA} and ${v.startHoleB}`, shotgun: "Shotgun" }[v.startType]) + row("Tour", v.kind === "tour" && v.tourId ? (tours.find((t) => String(t.id) === v.tourId) || { name: "" }).name : "") +
+        row("Course", form.courseId && form.courseId.value ? opt("courseId") : v.course) + row("Tee", opt("tee")) +
+        row("Format", isMulti() ? `${opt("format")}, then ${opt("backFormat")}` : opt("format") + (v.matchPlay && IND_FORMATS.includes(v.format) ? " + singles" : "")) + row("Handicap", document.getElementById("allowBox").hidden ? "" : opt("allowance")) +
         row("Players", v.maxPlayers ? `Up to ${v.maxPlayers}` : "No limit") + row("Carts", v.maxCarts ? `${v.maxCarts} (${v.maxCarts * CART_SEATS} seats)` : "No limit") +
         row("Price", [price(v.priceGame) ? price(v.priceGame) + " a game" : "Free", price(v.priceCart) ? price(v.priceCart) + " a cart" : ""].filter(Boolean).join(" · "));
       const open = document.getElementById("pvOpen"), start = document.getElementById("pvStart");
@@ -3990,6 +4067,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     };
     drawCh(g.challenges.map((c) => ({ challengeId: c.challengeId, hole: c.hole })));
     updPreview();
+    fitFormat();
+    loadTour(!id);
     form.addEventListener("click", (e) => {
       const c = e.target.closest("[data-evch]");
       if (c) {
@@ -4013,12 +4092,14 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       }
       if (e.target.name === "startType") document.getElementById("holesBox").hidden = e.target.value !== "two";
       if (e.target.name === "format") {
-        document.getElementById("mpBox").hidden = !IND_FORMATS.includes(e.target.value);
         // The choice stays; a shared-ball game has none
         const keep = form.allowance.value;
         form.allowance.innerHTML = allowChoices(keep ? +keep : null).map(([v, l]) => `<option value="${esc(v)}"${v === keep ? " selected" : ""}>${esc(l)}</option>`).join("");
-        document.getElementById("allowBox").hidden = FORMAT_ALLOW[e.target.value] === undefined;
       }
+      if (["kind", "multi", "format"].includes(e.target.name)) fitFormat();
+      if (e.target.name === "courseId") showTyped();
+      if (e.target.name === "kind" || e.target.name === "tourId") loadTour(true);
+      if (e.target.name === "playDate") fillFromTour();
       // Another year: that year's knockouts
       const y = e.target.name === "playDate" && /^\d{4}-/.test(e.target.value) ? e.target.value.slice(0, 4) : null;
       if (y && y !== koYear) {
@@ -4035,7 +4116,11 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     });
     wire("f", async (v) => {
       v.major = v.kind === "major"; v.tour = v.kind === "tour"; delete v.kind;
-      v.matchPlay = !!v.matchPlay && IND_FORMATS.includes(v.format);
+      v.tourId = v.tour && v.tourId ? +v.tourId : null;
+      v.backFormat = v.tour && v.multi ? v.backFormat : ""; delete v.multi;
+      if (v.courseId === "" && !v.course) throw new Error("Type the course’s name, or choose one from the list.");
+      if (v.courseId) delete v.course;
+      v.matchPlay = !!v.matchPlay && !v.backFormat && IND_FORMATS.includes(v.format);
       v.allowance = v.allowance && FORMAT_ALLOW[v.format] !== undefined ? +v.allowance : null;
       v.final = !!v.final;
       v.knockoutId = v.knockoutId ? +v.knockoutId : null;
@@ -4044,7 +4129,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       for (const k of Object.keys(v)) if (/^d(name|from|to)\d+$/.test(k) || /^ch[ch]\d+$/.test(k)) delete v[k];
       const r = id ? await api("PATCH", "/games/" + id, v) : await api("POST", "/games", v);
       flash((id ? "Event saved." : "Event created. Now tell members about it.") + movedText(r.movedToWaiting));
-      go("game=" + r.game.id);
+      // An event in a tour shows in the tour's schedule (or goes back to its draw, when changed from there)
+      const tid = r.game.tourId;
+      if (tid && !id) flash(`The event is in ${r.game.tourName}’s schedule.`);
+      go(!tid ? "game=" + r.game.id : id && backTo2 === `tourdraw=${tid}-${r.game.tourGameId}` ? backTo2 : "tour=" + tid);
     });
   }
 
@@ -4098,6 +4186,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         `<button type="button" class="${v || "none"}" data-tlast="${v}" aria-pressed="${mine.lastTeam === v}">${l}</button>`).join("")}</div>` : "";
     // Yes, Maybe and No side by side (Maybe from December 2026, the owner asked; the app's tourAnswer() is the same)
     const maybeBtn = `<button type="button" data-ans="maybe" data-tans="maybe" aria-pressed="${a === "maybe"}"${started && a !== "maybe" ? " disabled" : ""}>Maybe</button>`;
+    // Joining the tour accepts its games (the server puts you in them)
+    if (a === "yes") more = '<p class="hint">You’re down to play in all the tour’s games. If you can’t play one, ask an organiser, or say No to it in the phone app.</p>';
+    else if (!started && (!more || !mine)) more += '<p class="hint">Joining puts you down to play in all the tour’s games.</p>';
     if (a === "maybe" && !started) more = more || '<p class="hint">You’ve said Maybe. Say Yes or No when you know, so the organisers can plan.</p>';
     return `<section class="panel"><h3>Are you joining?</h3>
       <div class="seg tans" role="group" aria-label="Are you joining?">${yesBtn}${maybeBtn}<button type="button" data-ans="no" data-tans="no" aria-pressed="${a === "no"}">No, not this time</button></div>
@@ -4313,24 +4404,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
      match play. Organisers set up the games (#tourgames=ID) and make each one's draw, usually the night before
      (#tourdraw=TOURID-GAMEID): the matches, who plays whom, and each one's tee time. Members see a draw once an organiser
      shows it. The phone app's are the same (tourGames(), showTourGames(), showTourDraw(), drawMove()): keep them in step. */
-  const TOUR_FORMATS = [["Ryder Cup games", ["two_stc", "better_ball", "foursomes", "scramble", "singles"]],
-    ["Other team games", ["greensomes", "texas", "chapman", "shamble", "best_balls", "yellow"]]];
-  // The tour's names: Combined is what the club calls 2 scores to count (both net scores added; the owner's word)
-  const tourFormat = (f) => (f === "two_stc" ? "Combined (both scores added)" : FORMAT_NAME[f] || f);
-  const TOUR_SHORT = { two_stc: "combined", better_ball: "four-ball", foursomes: "foursomes", singles: "singles", scramble: "scramble", greensomes: "greensomes",
-    texas: "Texas scramble", chapman: "Chapman", shamble: "shamble", best_balls: "best balls", yellow: "yellow ball" };
-  // A game split at the turn (migration 0060): "Front 9 foursomes, back 9 scramble"; the long form for the draw's panel
-  const tgFormatText = (g) => (g.backFormat ? `Front 9 ${TOUR_SHORT[g.format]}, back 9 ${TOUR_SHORT[g.backFormat]}` : tourFormat(g.format));
-  const tgFormatLong = (g) => (g.backFormat ? `${tourFormat(g.format)} on the front 9, then ${tourFormat(g.backFormat)} on the back 9` : tourFormat(g.format));
-  // Players a side: what suits both nines when split, as the server's tourSides()
+  // Players a side: what suits both nines when it has two formats, as the server's sidesOf()
   const tgSides = (g) => { const a = FORMAT_SIDE[g.format] || [1, 4], b = (g.backFormat && FORMAT_SIDE[g.backFormat]) || a; return [Math.max(a[0], b[0]), Math.min(a[1], b[1])]; };
-  const tgTitle = (g) => g.name || tgFormatText(g);
-  const tgSub = (g) => [shortDate(g.playDate), g.courses.join(" / "), g.name ? tgFormatText(g) : "", g.teeTime ? "first tee " + fmtTime(g.teeTime) : ""].filter(Boolean).join(" · ");
-  const tgFormatOpts = (v) => TOUR_FORMATS.map(([l, list]) => `<optgroup label="${esc(l)}">` +
-    list.map((f) => `<option value="${f}"${f === v ? " selected" : ""}>${esc(tourFormat(f))}</option>`).join("") + "</optgroup>").join("");
+  const tgTitle = (g) => g.name || formatName(g);
+  const tgSub = (g) => [g.cancelled ? "Cancelled" : "", shortDate(g.playDate), g.courses.join(" / "), g.name ? formatName(g) : "", g.teeTime ? "first tee " + fmtTime(g.teeTime) : ""].filter(Boolean).join(" · ");
   const matchCount = (n) => (n === 1 ? "1 match" : n + " matches");
   const sideText = (n) => (n === 1 ? "1 player" : n + " players");
-  const nextDay = (x) => { const dt = new Date(x + "T12:00:00Z"); dt.setUTCDate(dt.getUTCDate() + 1); return dt.toISOString().slice(0, 10); };
   const plusMinutes = (time, n) => { const [h, m] = time.split(":").map(Number), t = (h * 60 + m + n) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
   // A game's matches, read only: a line a match, Blue's side v Red's side, your own match marked
   function tgMatches(g) {
@@ -4350,41 +4429,42 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     return `<section class="panel"><div class="head-row"><h3 style="margin:0">Games and the draw</h3>${org ? `<a class="btn" href="#tourgames=${d.tour.id}">Set up the games</a>` : ""}</div>` +
       (d.games.length ? d.games.map(card).join("") : '<p class="empty">No games set up yet.</p>') + "</section>";
   }
-  // A game's details: the day (the tour's days, with the courses played), the format, a name, the first tee and notes
-  function tgFormHtml(d, g, id, button) {
-    const t = d.tour, days = [];
-    for (let x = t.startDate; x <= t.endDate && days.length < 40; x = nextDay(x)) days.push(x);
-    const on = (x) => d.courses.filter((c) => c.playDate === x), first = d.courses[0];
-    const v = g || { playDate: first ? first.playDate : t.startDate, format: "two_stc", backFormat: "", name: "", teeTime: first ? first.teeTime : "", notes: "" };
-    return `<form class="form tgform" id="${id}" data-keep>
-        <label>Day<select name="playDate">${days.map((x) => `<option value="${x}"${x === v.playDate ? " selected" : ""}>${esc(shortDate(x) + (on(x).length ? " · " + on(x).map((c) => c.course).join(" / ") : ""))}</option>`).join("")}</select></label>
-      <div class="row2"><label>Format<select name="format">${tgFormatOpts(v.format)}</select></label>
-        <label>Back 9<select name="backFormat"><option value="">Same format, all 18 holes</option>${tgFormatOpts(v.backFormat)}</select>
-          <span class="hint">To split the day at the turn, choose another format for the back 9. The same players stay together for all 18 holes.</span></label></div>
-      <div class="row2"><label>Name <span class="hint">Optional</span><input name="name" maxlength="60" autocomplete="off" value="${esc(v.name)}" placeholder="Morning four-ball"></label>
-        <label>First tee <span class="hint">Optional</span><input name="teeTime" type="time" step="300" value="${esc(v.teeTime)}"></label></div>
-      <label>Notes <span class="hint">Optional</span><input name="notes" maxlength="500" autocomplete="off" value="${esc(v.notes)}"></label>
-      <div class="actions"><button type="submit" class="btn btn-primary">${esc(button)}</button></div></form>`;
+  // The tour's schedule: under each course, the golf tour events played there with their details (a tour's events show here
+  // and not in the lists of events). A closed one opens its results. The phone app's is the same.
+  function schedGames(d, c) {
+    const list = (d.games || []).filter((g) => g.tourCourseId === c.id);
+    const pill = (g) => (g.cancelled ? '<span class="pill">Cancelled</span>' : g.roundClosed ? '<span class="pill">Played</span>' : g.myAnswer === "yes" ? '<span class="pill yes">You’re playing</span>'
+      : g.myAnswer === "wait" ? '<span class="pill ask">Waiting list</span>' : g.myAnswer === "no" ? '<span class="pill">Not playing</span>' : g.playDate >= d.today && d.mine && d.mine.answer === "yes" ? '<span class="pill ask">Not answered</span>' : "");
+    return list.map((g) => {
+      const how = [g.name ? formatName(g) : "", g.teeTime ? (g.startType === "shotgun" ? "shotgun start " : "first tee ") + fmtTime(g.teeTime) : g.startType === "shotgun" ? "shotgun start" : "", g.teeName ? "off " + g.teeName : "",
+        g.allowance === null ? "" : g.allowance + "% handicap"].filter(Boolean).join(" · ");
+      const more = [g.playing === 1 ? "1 player" : g.playing + " players", priceText(g)].filter(Boolean).join(" · ");
+      return `<div class="tsched"><a href="#game=${g.eventId}"><b>${esc(tgTitle(g))}</b></a>${how ? `<small>${esc(how)}</small>` : ""}<small>${esc(more)}</small>` +
+        (g.notes ? `<small>${esc(g.notes)}</small>` : "") + pill(g) + "</div>";
+    }).join("");
   }
-  const tgValues = (f) => ({ playDate: f.elements.playDate.value, format: f.elements.format.value, backFormat: f.elements.backFormat.value, name: f.elements.name.value, teeTime: f.elements.teeTime.value, notes: f.elements.notes.value });
-  // Organisers: the tour's games, each opening its draw, and Add a game
+  // Organisers: the tour's games, each opening its draw. A game is a golf tour event: Add a game opens the event form with
+  // the tour chosen, and an event already set up can be linked (the same as choosing the tour on its form).
   async function showTourGames(id) {
     if (!isOrg()) return go("tour=" + id);
-    const d = await api("GET", "/tours/" + id), t = d.tour;
+    const [d, near] = await Promise.all([api("GET", "/tours/" + id), api("GET", "/games")]), t = d.tour;
+    formBack = "tourgames=" + t.id;
     const row = (g) => `<li><div><a href="#tourdraw=${t.id}-${g.id}"><b>${esc(tgTitle(g))}</b></a><small>${esc(tgSub(g))}</small>` +
       `<small>${esc(g.matchCount ? matchCount(g.matchCount) + " in the draw" : "No draw yet")}</small></div>` +
       (g.shown ? '<span class="pill yes">Shown</span>' : g.matchCount ? '<span class="pill ask">Not shown yet</span>' : "") + "</li>";
+    const free = near.games.filter((g) => g.tour && !g.tourId && !g.roundClosed && g.status !== "cancelled" && g.playDate >= t.startDate && g.playDate <= t.endDate);
     render(`<a class="back" href="#tour=${t.id}">‹ ${esc(t.name)}</a>
-      <div class="head-row"><h2 class="section-h">Games and the draw</h2></div>
-      <p class="hint" style="margin-top:0">Each game is played Blue v Red on one of the tour’s days: a team game such as four-ball or foursomes, or singles match play.
+      <div class="head-row"><h2 class="section-h">Games and the draw</h2><a class="btn btn-primary" href="#newgame=tour-${t.id}">Add a game</a></div>
+      <p class="hint" style="margin-top:0">Each game is a golf tour event, played Blue v Red on one of the tour’s days. Add a game opens the event form with this tour chosen.
         Open a game to make its draw: who plays whom, and the tee times. Members see a draw once you show it, usually the night before.</p>
       ${d.games.length ? `<ul class="mlist panel">${d.games.map(row).join("")}</ul>` : '<section class="panel"><p class="empty">No games set up yet.</p></section>'}
-      <section class="panel"><h3>Add a game</h3>${tgFormHtml(d, null, "tgAdd", "Add the game")}</section>`, "games");
-    view.onsubmit = (e) => {
-      if (e.target.id !== "tgAdd") return;
-      e.preventDefault();
-      const f = e.target;
-      act(async () => { const r = await api("POST", `/tours/${t.id}/games`, tgValues(f)); f.dataset.sent = "1"; location.hash = `tourdraw=${t.id}-${r.gameId}`; }, "Game added. Now make its draw.");
+      ${free.length ? `<section class="panel"><h3>Link an event already set up</h3><p class="hint" style="margin-top:0">Golf tour events on the tour’s days that aren’t part of a tour yet.</p>
+        <div class="actions"><select id="tgLink" aria-label="Event to link">${free.map((g) => `<option value="${g.id}">${esc([shortDate(g.playDate), g.name || formatName(g), g.course].join(" · "))}</option>`).join("")}</select>
+        <button type="button" class="btn" data-tglink="1">Link it to this tour</button></div></section>` : ""}`, "games");
+    view.onclick = (e) => {
+      if (!e.target.closest("[data-tglink]")) return;
+      const gid = document.getElementById("tgLink").value;
+      act(() => api("PATCH", "/games/" + gid, { tour: true, tourId: t.id }), "The event is part of the tour now, and its course is in the tour’s courses.");
     };
   }
   // Moves a player in a draw (ms: [{ teeTime, blue, red }] with member ids), as a click or drop on the board asks: to
@@ -4422,6 +4502,26 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     side.push(mid);
     return done(null);
   }
+  // A new match's tee time in the tour's draw: 8 minutes after the last one. Singles matches, one a side, go off in twos,
+  // so four players share a tee time (December 2026, the owner's rule). drawTimes(): every match's time worked out that
+  // way from the first one's. The same on both pages.
+  const onePair = (m) => m.blue.length <= 1 && m.red.length <= 1;
+  const singlesGame = (g) => tgSides(g)[1] === 1 || (!!g.matchPlay && !g.backFormat);
+  function drawTee(list, g) {
+    const last = list[list.length - 1];
+    if (!last) return g.teeTime;
+    if (!last.teeTime) return "";
+    const share = singlesGame(g) && onePair(last) && list.filter((m) => m.teeTime === last.teeTime).length === 1;
+    return share ? last.teeTime : plusMinutes(last.teeTime, 8);
+  }
+  function drawTimes(ms, g) {
+    const out = [];
+    for (const m of ms) {
+      const mate = out[out.length - 1], t = out.length ? drawTee(out, g) : m.teeTime || g.teeTime;
+      out.push({ ...m, teeTime: out.length && t && t === mate.teeTime && !onePair(m) ? plusMinutes(t, 8) : t });
+    }
+    return out;
+  }
   // The draw as a WhatsApp message: the game, then a line a match
   const drawShare = (t, g) => "https://wa.me/?text=" + encodeURIComponent(`${t.name}: ${tgTitle(g)}, ${shortDate(g.playDate)}${g.courses.length ? " at " + g.courses.join(" / ") : ""}\n` +
     g.matches.map((m) => `${m.teeTime ? fmtTime(m.teeTime) + " " : ""}Match ${m.matchNo}: ${m.blue.map((p) => p.name).join(" & ") || "?"} (Blue) v ${m.red.map((p) => p.name).join(" & ") || "?"} (Red)`).join("\n") +
@@ -4434,6 +4534,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const d = await api("GET", "/tours/" + tid), t = d.tour, g = d.games.find((x) => x.id === gid);
     if (!g) return render(`<a class="back" href="#tourgames=${t.id}">‹ Games and the draw</a><section class="panel"><p class="empty">That game isn’t in this tour any more. It may have been deleted.</p></section>`, "games");
     tourPick = 0;
+    formBack = `tourdraw=${t.id}-${g.id}`;
     const [fewest, most] = tgSides(g);
     const ms = g.matches.map((m) => ({ teeTime: m.teeTime, blue: m.blue.map((p) => p.memberId), red: m.red.map((p) => p.memberId) }));
     const people = new Map(d.players.map((p) => [p.memberId, p]));
@@ -4456,24 +4557,26 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const zone = (team) => { const ps = pool(team); return `<div class="tbzone ${team}" data-tzone="pool"><div class="tbhead"><span class="tdot ${team}"></span>${TOUR_TEAM[team]} not in a match<small>${ps.length}</small></div>` +
       `<ul>${ps.length ? ps.map((p) => chip(p.memberId)).join("") : '<li class="dz-empty">Everyone is in a match</li>'}</ul></div>`; };
     const left = pool("blue").length + pool("red").length;
+    // Singles: the matches go off in twos. A draw made with other times gets a button to set them
+    const timed = singlesGame(g) ? drawTimes(ms, g) : ms, retime = !g.roundClosed && !!timed.length && !!timed[0].teeTime && timed.some((m, i) => m.teeTime !== ms[i].teeTime);
+    const pairs = singlesGame(g) ? `<p class="tb-help">Singles matches go off two at a time, so four players share a tee time.${retime ? ' <button type="button" class="btn small" data-mtimes="1">Set the tee times</button>' : ""}</p>` : "";
     const short = ms.filter((m) => m.blue.length < fewest || m.red.length < fewest).length;
     const state = [left ? `${sideText(left)} not in a match yet.` : "", short ? `${short === 1 ? "1 match needs" : short + " matches need"} more players.` : ""].filter(Boolean).join(" ");
     render(`<a class="back" href="#tourgames=${t.id}">‹ Games and the draw</a>
       <section class="panel"><div class="head-row"><div><h2 style="margin:0">${esc(tgTitle(g))}</h2><p class="hint" style="margin:2px 0 0">${esc(t.name)} · ${esc(tgSub(g))}</p></div>
           <div class="actions"><button type="button" class="btn${g.shown ? "" : " btn-primary"}" data-tgshow="1">${g.shown ? "Hide the draw" : "Show the draw to everyone"}</button>` +
-          (g.matches.length ? `<a class="btn" href="${esc(drawShare(t, g))}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : "") + `</div></div>
-        <p><b>${esc(tgFormatLong(g))}</b>: ${esc(fewest === most ? sideText(most) : `${fewest} to ${most} players`)} a side.${g.notes ? " " + esc(g.notes) : ""}</p>
+          (g.matches.length ? `<a class="btn" href="${esc(drawShare(t, g))}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>` : "") +
+          (g.roundClosed ? "" : `<a class="btn" href="#editgame=${g.eventId}">Edit the game</a>`) + `<a class="btn" href="#game=${g.eventId}">Its event</a><button type="button" class="btn danger" data-tgdel="1">Take off the tour</button></div></div>
+        <p><b>${esc(formatName(g))}</b>: ${esc(fewest === most ? sideText(most) : `${fewest} to ${most} players`)} a side.${g.notes ? " " + esc(g.notes) : ""}</p>
         <p class="hint">${esc(state || (ms.length ? "Everyone is in a match." : "No matches yet."))} ${g.shown ? "Everyone can see this draw." : "Only organisers see this draw until you show it."}</p></section>
       ${noTeam.length ? `<p class="hint">Not in a team yet, so not in the draw: ${esc(noTeam.map((p) => p.name).join(", "))}. Put them in Blue or Red on <a href="#tour=${t.id}">the tour’s page</a>.</p>` : ""}
       <section class="tboard dboard" id="tboard"><h3>The draw</h3><p class="tb-help" id="tbHelp">Click a player, then click the match they play in (click a player there to swap them). Or drag a player by ⠿.</p>
-        <div class="dmatches">${ms.map(match).join("")}${ms.length < MAX_MATCHES ? '<div class="dmatch dnew" data-tzone="new"><p class="dz-empty">New match: put a player here</p></div>' : ""}</div>
-        <div class="tbcols dpools">${zone("blue")}${zone("red")}</div></section>
-      <section class="panel"><h3>Change the game</h3>${tgFormHtml(d, g, "tgEdit", "Save the changes")}
-        <div class="actions" style="margin-top:12px"><button type="button" class="btn danger" data-tgdel="1">Delete the game</button></div></section>`, "games");
+        ${pairs}<div class="dmatches">${ms.map(match).join("")}${ms.length < MAX_MATCHES ? '<div class="dmatch dnew" data-tzone="new"><p class="dz-empty">New match: put a player here</p></div>' : ""}</div>
+        <div class="tbcols dpools">${zone("blue")}${zone("red")}</div></section>`, "games");
     // While a change is saving, clicks on the board wait for the page to be drawn again (so a quick second click isn't lost)
     let saving = false;
     const save = (next, msg) => { saving = true; view.classList.add("saving"); return act(async () => { await api("PUT", `/tours/${t.id}/games/${g.id}/draw`, { rev: g.drawRev, matches: next }); }, msg); };
-    const teeOf = (list) => (!list.length ? g.teeTime : list[list.length - 1].teeTime ? plusMinutes(list[list.length - 1].teeTime, 8) : "");
+    const teeOf = (list) => drawTee(list, g);
     const onBoard = wireTourBoard((mid, z, onto) => {
       const p = people.get(mid) || {}, r = drawMove(ms, mid, p.team, !p.problem && !!p.team, z, onto, most, teeOf, nameOf);
       if (!r) return;
@@ -4495,18 +4598,13 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         return save(next, `Match ${i + 1} is now match ${i}.`);
       }
       if (saving) return;
+      if (b && b.dataset.mtimes) return save(timed, "The tee times are set: two matches at a time, 8 minutes apart.");
       if (!e.target.closest("input, select, button, a") && onBoard(e)) return;
       if (!b || b.disabled) return;
       if (b.dataset.tgshow) return act(async () => { await api("PUT", `/tours/${t.id}/games/${g.id}`, { shown: !g.shown }); },
         g.shown ? "The draw is hidden from members again." : "Everyone can see the draw now. Let them know on WhatsApp.");
-      if (b.dataset.tgdel) return ask(`Delete ${tgTitle(g)}${g.matchCount ? " and its draw" : ""}? This can’t be undone.`, "Delete the game",
-        () => act(async () => { await api("DELETE", `/tours/${t.id}/games/${g.id}`); location.hash = "tourgames=" + t.id; }, "Game deleted."));
-    };
-    view.onsubmit = (e) => {
-      if (e.target.id !== "tgEdit") return;
-      e.preventDefault();
-      const f = e.target;
-      act(async () => { await api("PUT", `/tours/${t.id}/games/${g.id}`, tgValues(f)); f.dataset.sent = "1"; }, "The game is saved.");
+      if (b.dataset.tgdel) return ask(`Take ${tgTitle(g)} off the tour${g.matchCount ? ", and delete its draw" : ""}? Its event stays under Events.`, "Take it off the tour",
+        () => act(async () => { await api("DELETE", `/tours/${t.id}/games/${g.id}`); location.hash = "tourgames=" + t.id; }, "The game is off the tour. Its event is still under Events."));
     };
   }
   async function showTour(id) {
@@ -4516,8 +4614,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     tourPick = 0;
     const facts = [["Dates", tourWhen(t)], !t.bookingsOpen ? ["Bookings open", longDate(t.bookingsOpenOn)] : null, t.costCents ? ["Cost", money(t.costCents)] : null, ["Players", tourCount(d.players.length, t.maxPlayers) + (d.waiting.length ? `, ${d.waiting.length} waiting` : "")]].filter(Boolean);
     const courses = d.courses.length ? `<ul class="mlist tlist">${d.courses.map((c) => `<li><div><b>${esc(c.course)}</b>
-        <small>${esc(longDate(c.playDate))}${c.teeTime ? ", first tee " + esc(fmtTime(c.teeTime)) : ""}</small>${c.address ? `<small>${esc(c.address)}</small>` : ""}</div>${dirLink(c.directions)}</li>`).join("")}</ul>`
-      : '<p class="empty">No courses added yet.</p>';
+        <small>${esc(longDate(c.playDate))}${c.teeTime && !schedGames(d, c) ? ", first tee " + esc(fmtTime(c.teeTime)) : ""}</small>${c.address ? `<small>${esc(c.address)}</small>` : ""}${schedGames(d, c)}</div>${dirLink(c.directions)}</li>`).join("")}</ul>`
+      : '<p class="empty">Nothing in the schedule yet.</p>';
     const nights = (s) => (s.checkIn && s.checkOut ? `${longDate(s.checkIn)} to ${longDate(s.checkOut)}` : s.checkIn ? "From " + longDate(s.checkIn) : s.checkOut ? "Until " + longDate(s.checkOut) : "");
     const stays = d.stays.length ? `<ul class="mlist tlist">${d.stays.map((s) => `<li><div><b>${esc(s.name)}</b>${s.address ? `<small>${esc(s.address)}</small>` : ""}${nights(s) ? `<small>${esc(nights(s))}</small>` : ""}</div>${dirLink(s.directions)}</li>`).join("")}</ul>`
       : '<p class="empty">No accommodation added yet.</p>';
@@ -4533,7 +4631,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         <div class="facts">${facts.map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join("")}</div>
         ${t.notes ? `<p class="notes">${esc(t.notes)}</p>` : ""}</section>
       ${tourAnswerHtml(d)}${tourMyMoneyHtml(d)}
-      <section class="panel"><h3>Courses</h3>${courses}</section>
+      <section class="panel"><div class="head-row"><h3 style="margin:0">Schedule</h3>${org ? `<a class="btn" href="#newgame=tour-${t.id}">Add an event</a>` : ""}</div>${courses}</section>
       <section class="panel"><h3>Accommodation</h3>${stays}</section>
       ${tourTeamsHtml(d)}${tourGamesHtml(d, org)}${org ? tourBoardHtml(d) : ""}${tourPlayersHtml(d, org)}${add}${tourMoneyHtml(d)}`, "games");
     wireMyMoney();
@@ -4584,7 +4682,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
           : `Delete the payment of ${x ? money(x.amountCents) + " from " + x.name : "this amount"}? Only do this if it was recorded by mistake${x && x.confirmed === false ? " or never arrived" : ""}.`, "Delete the payment",
           () => act(async () => { await api("DELETE", `/tours/${t.id}/payments/${b.dataset.tpdel}`); }, "Payment deleted."));
       }
-      if (b.dataset.tdel) return ask(`Delete ${t.name}? Its courses, accommodation, players, teams, games and their draws, and payments go too. This can’t be undone.`, "Delete the tour",
+      if (b.dataset.tdel) return ask(`Delete ${t.name}? Its courses, accommodation, players, teams, draws and payments go too. Its games stay under Events. This can’t be undone.`, "Delete the tour",
         () => act(async () => { await api("DELETE", "/tours/" + t.id); location.hash = "tours"; }, "Tour deleted."));
     };
     // Recording a payment: the form keeps what was typed if it fails, and starts afresh once it's saved
@@ -5396,7 +5494,7 @@ ended: "Resigned" }
     const courseOpts = (v) => list.map((c) => `<option value="${c.id}"${String(v) === String(c.id) ? " selected" : ""}>${esc(c.name)}</option>`).join("") +
       `<option value=""${v === null || v === "" ? " selected" : ""}>Another course (type its name)</option>`;
     // The courses and places to stay: a row each, drawn again when one is added or removed
-    const courseRow = (c, i) => `<div class="trow" data-crow="${i}"><div class="row2"><label>Course<select name="c${i}id">${courseOpts(c.courseId)}</select></label>
+    const courseRow = (c, i) => `<div class="trow" data-crow="${i}" data-cid="${c.id || ""}"><div class="row2"><label>Course<select name="c${i}id">${courseOpts(c.courseId)}</select></label>
         <label data-cname${c.courseId ? " hidden" : ""}>Course name<input name="c${i}name" value="${esc(c.courseId ? "" : c.course)}" maxlength="60" autocomplete="off"></label></div>
       <div class="row2">${input("Day played", `c${i}date`, c.playDate, 'type="date" required')}${input("Start time", `c${i}time`, c.teeTime, 'type="time"', "Optional: the first tee time")}</div>
       <div class="row2">${input("Address", `c${i}addr`, c.address, 'maxlength="200" autocomplete="off"', "For Google Maps directions")}
@@ -5417,7 +5515,7 @@ ended: "Resigned" }
           ${input("Number of players", "maxPlayers", t.maxPlayers === null ? "" : String(t.maxPlayers), 'inputmode="numeric" maxlength="3" autocomplete="off" placeholder="No limit"',
             "Optional. Once this many are joining, anyone else who says Yes goes on a waiting list.")}</div>
         <label>Notes<textarea name="notes" rows="3" maxlength="2000">${esc(t.notes)}</textarea><span class="hint">Optional, for example travel, dress code or what’s included.</span></label>
-        <h3 class="trh">Courses</h3><p class="hint" style="margin:0">Each course is played on a day of the tour. They’re listed in the order they’re played.</p>
+        <h3 class="trh">Courses</h3><p class="hint" style="margin:0">Each course is played on a day of the tour. They’re listed in the order they’re played. A golf tour event linked to this tour adds its course here too, and it moves with its course when you change the day here.</p>
         <div id="tCourses"></div><div class="actions"><button type="button" class="btn" data-tadd="c">Add a course</button></div>
         <h3 class="trh">Accommodation</h3>
         <div id="tStays"></div><div class="actions"><button type="button" class="btn" data-tadd="s">Add a place to stay</button></div>
@@ -5426,7 +5524,7 @@ ended: "Resigned" }
     const form = document.getElementById("f"), cBox = document.getElementById("tCourses"), sBox = document.getElementById("tStays");
     const val = (n) => (form.elements[n] ? form.elements[n].value.trim() : "");
     const readCourses = () => [...cBox.querySelectorAll("[data-crow]")].map((r) => { const i = r.dataset.crow;
-      return { courseId: val(`c${i}id`) ? +val(`c${i}id`) : null, course: val(`c${i}name`), playDate: val(`c${i}date`), teeTime: val(`c${i}time`), address: val(`c${i}addr`), mapsUrl: val(`c${i}map`) }; });
+      return { id: +r.dataset.cid || null, courseId: val(`c${i}id`) ? +val(`c${i}id`) : null, course: val(`c${i}name`), playDate: val(`c${i}date`), teeTime: val(`c${i}time`), address: val(`c${i}addr`), mapsUrl: val(`c${i}map`) }; });
     const readStays = () => [...sBox.querySelectorAll("[data-srow]")].map((r) => { const i = r.dataset.srow;
       return { name: val(`s${i}name`), address: val(`s${i}addr`), checkIn: val(`s${i}in`), checkOut: val(`s${i}out`), mapsUrl: val(`s${i}map`) }; });
     const drawRows = (cs, ss) => {
