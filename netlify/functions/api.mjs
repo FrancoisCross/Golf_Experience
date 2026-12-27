@@ -5766,8 +5766,8 @@ route("PUT", "/tours/:id/games/:id/result", async ({ me, body }, id, gid) => {
 });
 
 /* ---------- Season teams (migration 0066, December 2026, the owner asked) ----------
-   Members grouped into even teams at random, balanced by Handicap Index and area (suburb). At each club event the best
-   count_best Stableford scores of a team's members add up for the team; the most points over the season wins. */
+   Members grouped into even teams at random, balanced by Handicap Index and area (suburb). At each club event the 3
+   best, 2 middle and the worst Stableford scores of a team's members (teamPicks()) add up; the most points over the season wins. */
 const MAX_TEAMS = 10, MAX_TEAM_PLAYERS = 200;
 const TEAM_NAMES = ["Eagles", "Hawks", "Falcons", "Lions", "Rhinos", "Leopards", "Kiwis", "Sharks", "Buffaloes", "Cheetahs"];
 /* The formula. people: [{ id, handicap_index, suburb }]; answers an array of teams, each a list of ids.
@@ -5816,7 +5816,7 @@ function makeTeams(people, n, area) {
   }
   return shuffle(best.teams).map((t) => t.filter(Boolean).map((p) => p.id));
 }
-const COMP_COLUMNS = "c.id, c.name, to_char(c.start_date, 'YYYY-MM-DD') AS start_date, to_char(c.end_date, 'YYYY-MM-DD') AS end_date, c.count_best, c.area, c.shown";
+const COMP_COLUMNS = "c.id, c.name, to_char(c.start_date, 'YYYY-MM-DD') AS start_date, to_char(c.end_date, 'YYYY-MM-DD') AS end_date, c.area, c.shown";
 async function compById(id, me) {
   const c = (await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE c.id = ${id}`)[0];
   return c && (c.shown || me.role !== "member") ? c : fail(404, "Those teams don’t exist. They may have been deleted.");
@@ -5828,7 +5828,7 @@ async function compsOut(comps, me) {
   const [teams, rows] = await Promise.all([
     db().sql`SELECT id, comp_id, position, name FROM comp_teams WHERE comp_id = ANY(${ids}::int[]) ORDER BY position`,
     db().sql`SELECT x.team_id, m.id, m.name, m.handicap_index, m.suburb FROM comp_team_members x JOIN members m ON m.id = x.member_id WHERE x.comp_id = ANY(${ids}::int[])`]);
-  return comps.map((c) => ({ id: c.id, name: c.name, startDate: c.start_date, endDate: c.end_date, countBest: c.count_best, area: c.area, shown: c.shown,
+  return comps.map((c) => ({ id: c.id, name: c.name, startDate: c.start_date, endDate: c.end_date, area: c.area, shown: c.shown,
     teams: teams.filter((t) => t.comp_id === c.id).map((t) => {
       const ps = rows.filter((r) => r.team_id === t.id).sort(byIndex), hs = ps.map((p) => indexNum(p.handicap_index)).filter((x) => x !== null);
       return { id: t.id, name: t.name, position: t.position, average: hs.length ? Math.round(hs.reduce((a, b) => a + b, 0) / hs.length * 10) / 10 : null,
@@ -5837,10 +5837,9 @@ async function compsOut(comps, me) {
 }
 function compFields(b, cur = {}) {
   const f = { name: b.name === undefined ? cur.name : str(b.name, 60, "Name"), start: b.startDate === undefined ? cur.start_date : vDate(b.startDate, "the first day"),
-    end: b.endDate === undefined ? cur.end_date : vDate(b.endDate, "the last day"), best: b.countBest === undefined ? cur.count_best : Number(b.countBest) };
+    end: b.endDate === undefined ? cur.end_date : vDate(b.endDate, "the last day") };
   if (!f.name) fail(400, "Give the competition a name.");
   if (f.end < f.start) fail(400, "The last day can’t be before the first day.");
-  if (!Number.isInteger(f.best) || f.best < 1 || f.best > 50) fail(400, "Choose how many scores count for a team at each event, from 1 to 50.");
   return f;
 }
 // The teams for a request to make them: { teams, area, memberIds }, as { area, lists }
@@ -5855,10 +5854,14 @@ async function dealTeams(b) {
   return { area, lists: makeTeams(people, n, area) };
 }
 const teamRows = (lists) => JSON.stringify(lists.flatMap((l, i) => l.map((id) => ({ position: i + 1, member_id: id }))));
-route("GET", "/teams", async ({ me }) => {
+// ?now=1 is the phone app's Home: only the ones that aren't over (hidden ones for organisers only), the soonest first, with each team's points
+route("GET", "/teams", async ({ me, url }) => {
   need(me);
-  const rows = await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE c.shown OR ${me.role !== "member"} ORDER BY c.start_date DESC, c.id DESC`;
-  return json({ today: nzToday(), comps: await compsOut(rows, me) });
+  const rows = url.searchParams.get("now")
+    ? await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE (c.shown OR ${me.role !== "member"}) AND c.end_date >= ${nzToday()} ORDER BY c.start_date, c.id`
+    : await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE c.shown OR ${me.role !== "member"} ORDER BY c.start_date DESC, c.id DESC`;
+  const comps = await compsOut(rows, me);
+  return json({ today: nzToday(), comps: url.searchParams.get("now") ? (await scoreTeams(comps)).map(({ events, ...c }) => c) : comps });
 });
 route("GET", "/teams/:id", async ({ me }, id) => { need(me); return json({ today: nzToday(), comp: (await compsOut([await compById(+id, me)], me))[0] }); });
 // Makes a competition and its teams, seen by organisers only until it's shown
@@ -5866,7 +5869,7 @@ route("POST", "/teams", async ({ me, body }) => {
   need(me, "organiser");
   const f = compFields(body), { area, lists } = await dealTeams(body);
   const names = JSON.stringify(lists.map((_, i) => ({ position: i + 1, name: TEAM_NAMES[i] })));
-  const [r] = await db().sql`WITH c AS (INSERT INTO team_comps (name, start_date, end_date, count_best, area, created_by) VALUES (${f.name}, ${f.start}, ${f.end}, ${f.best}, ${area}, ${me.id}) RETURNING id),
+  const [r] = await db().sql`WITH c AS (INSERT INTO team_comps (name, start_date, end_date, count_best, area, created_by) VALUES (${f.name}, ${f.start}, ${f.end}, 6, ${area}, ${me.id}) RETURNING id),
       t AS (INSERT INTO comp_teams (comp_id, position, name) SELECT c.id, x.position, x.name FROM c, jsonb_to_recordset(${names}::jsonb) AS x(position int, name text) RETURNING id, comp_id, position),
       p AS (INSERT INTO comp_team_members (comp_id, member_id, team_id) SELECT t.comp_id, x.member_id, t.id FROM t JOIN jsonb_to_recordset(${teamRows(lists)}::jsonb) AS x(position int, member_id int) ON x.position = t.position RETURNING 1)
     SELECT id FROM c`;
@@ -5884,13 +5887,13 @@ route("POST", "/teams/:id/draw", async ({ me, body }, id) => {
     WHERE m.comp_id = a.id AND m.member_id = x.member_id AND t.comp_id = a.id AND t.position = x.position`;
   return json({ today: nzToday(), comp: (await compsOut([await compById(c.id, me)], me))[0] });
 });
-// { name, startDate, endDate, countBest, shown, teamNames: { teamId: name } }: only what's sent changes
+// { name, startDate, endDate, shown, teamNames: { teamId: name } }: only what's sent changes
 route("PATCH", "/teams/:id", async ({ me, body }, id) => {
   need(me, "organiser");
   const c = await compById(+id, me), f = compFields(body, c), shown = body.shown === undefined ? c.shown : vFlag("Choose whether everyone sees the teams.")(body.shown);
   const names = Object.entries(body.teamNames || {}).map(([tid, name]) => ({ id: Number(tid), name: str(name, 40, "Team name") || fail(400, "Give every team a name.") }));
   if (names.some((x) => !Number.isInteger(x.id))) fail(400, "The team names aren’t valid.");
-  await db().sql`WITH c AS (UPDATE team_comps SET name = ${f.name}, start_date = ${f.start}, end_date = ${f.end}, count_best = ${f.best}, shown = ${shown} WHERE id = ${c.id} RETURNING id)
+  await db().sql`WITH c AS (UPDATE team_comps SET name = ${f.name}, start_date = ${f.start}, end_date = ${f.end}, shown = ${shown} WHERE id = ${c.id} RETURNING id)
     UPDATE comp_teams t SET name = x.name FROM c, jsonb_to_recordset(${JSON.stringify(names)}::jsonb) AS x(id int, name text) WHERE t.comp_id = c.id AND t.id = x.id`;
   return json({ today: nzToday(), comp: (await compsOut([await compById(c.id, me)], me))[0] });
 });
@@ -5911,19 +5914,21 @@ route("DELETE", "/teams/:id", async ({ me }, id) => {
   await db().sql`DELETE FROM team_comps WHERE id = ${(await compById(+id, me)).id}`;
   return json({ ok: true });
 });
-// The Teams leaderboard: the competitions running in a year (this year's adds the ones still to start)
-route("GET", "/team-board", async ({ me, url }) => {
-  need(me);
-  const today = nzToday(), yq = url.searchParams.get("year"), year = yq ? +vYear(yq) : +today.slice(0, 4);
-  const rows = await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE (c.shown OR ${me.role !== "member"}) AND c.end_date >= ${year + "-01-01"}::date
-    AND (c.start_date <= ${year + "-12-31"}::date OR ${year === +today.slice(0, 4)}) ORDER BY c.start_date, c.id`;
-  const comps = await compsOut(rows, me);
+// The scores that count for a team at an event (the owner's rule, December 2026): the 3 best, the worst, and the 2 in the middle
+// of all its scores (with an odd number, the middle one and the one above it), or the nearest ones the others haven't taken.
+// Up to 6 players, every score counts once. ss is sorted, best first. (team_comps.count_best is no longer used.)
+function teamPicks(ss) {
+  const n = ss.length, from = Math.max(3, Math.floor(n / 2) - 1);
+  return { best: ss.slice(0, 3), middle: ss.slice(from, Math.min(from + 2, n - 1)), worst: n > 3 ? ss.slice(-1) : [] };
+}
+// The competitions with each team's points, events won and place (the leaders first), and each event's scores
+async function scoreTeams(comps) {
   // Every member's Stableford points in the club's events, as for the club champs: the round closed for everyone, and no golf
   // tour, social or cancelled events
   const scores = comps.length ? await db().sql`SELECT g.id, g.name, g.format, g.back_format, g.major, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, b.member_id, b.points FROM bookings b JOIN games g ON g.id = b.game_id
     WHERE b.answer = 'yes' AND b.points IS NOT NULL AND g.round_closed_at IS NOT NULL AND g.status <> 'cancelled' AND NOT g.social AND NOT g.tour
       AND g.play_date >= ${comps.map((c) => c.startDate).sort()[0]}::date AND g.play_date <= ${comps.map((c) => c.endDate).sort().pop()}::date ORDER BY g.play_date DESC, g.tee_time DESC, g.id DESC` : [];
-  return json({ today, year, comps: comps.map((c) => {
+  return comps.map((c) => {
     const events = new Map(), teams = c.teams.map((t) => ({ ...t, total: 0, wins: 0, players: t.players.map((p) => ({ ...p, played: 0, points: 0, counted: 0 })) }));
     for (const s of scores.filter((x) => x.play_date >= c.startDate && x.play_date <= c.endDate)) {
       const t = teams.find((x) => x.players.some((p) => p.memberId === s.member_id));
@@ -5935,11 +5940,12 @@ route("GET", "/team-board", async ({ me, url }) => {
     }
     const out = [...events.values()].map(({ by, ...e }) => {
       const list = teams.map((t) => {
-        const ss = (by.get(t.id) || []).sort((a, b) => b.points - a.points), best = ss.slice(0, c.countBest), points = best.reduce((a, x) => a + x.points, 0);
+        const ss = (by.get(t.id) || []).sort((a, b) => b.points - a.points), picks = teamPicks(ss), counts = Object.values(picks).flat(), points = counts.reduce((a, x) => a + x.points, 0);
         ss.forEach((x) => { x.p.played++; x.p.points += x.points; });
-        best.forEach((x) => { x.p.counted += x.points; });
+        counts.forEach((x) => { x.p.counted += x.points; });
         t.total += points;
-        return { teamId: t.id, points, players: ss.length };
+        const pts = (k) => picks[k].map((x) => x.points);
+        return { teamId: t.id, points, players: ss.length, best: pts("best"), middle: pts("middle"), worst: pts("worst") };
       });
       const top = Math.max(...list.map((x) => x.points));
       if (top > 0) for (const x of list) if (x.points === top) { x.won = true; teams.find((t) => t.id === x.teamId).wins++; }
@@ -5949,7 +5955,16 @@ route("GET", "/team-board", async ({ me, url }) => {
     teams.forEach((t, i) => { const q = teams[i - 1]; t.place = q && q.total === t.total && q.wins === t.wins ? q.place : i + 1;
       t.players.sort((a, b) => b.counted - a.counted || b.points - a.points || a.name.localeCompare(b.name)); });
     return { ...c, teams, events: out };
-  }) });
+  });
+}
+// The Teams leaderboard: the competitions running in a year (this year's adds the ones still to start)
+route("GET", "/team-board", async ({ me, url }) => {
+  need(me);
+  const today = nzToday(), yq = url.searchParams.get("year"), year = yq ? +vYear(yq) : +today.slice(0, 4);
+  const rows = await db().sql`SELECT ${db().sql.raw(COMP_COLUMNS)} FROM team_comps c WHERE (c.shown OR ${me.role !== "member"}) AND c.end_date >= ${year + "-01-01"}::date
+    AND (c.start_date <= ${year + "-12-31"}::date OR ${year === +today.slice(0, 4)}) ORDER BY c.start_date, c.id`;
+  const comps = await compsOut(rows, me);
+  return json({ today, year, comps: await scoreTeams(comps) });
 });
 
 // Emails every member who has set up their account, with a link to book

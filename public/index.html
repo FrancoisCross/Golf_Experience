@@ -740,8 +740,9 @@ fieldset.lock:disabled { opacity: 0.7; }
 .tmev { padding: 10px 0; border-top: 1px solid var(--line); }
 .tmev:first-of-type { border-top: 0; }
 .tmev small { color: var(--muted); }
-.tmev ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.tmev li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); font-size: 0.88rem; }
+.tmev ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 6px; }
+.tmev li .tmhow { flex-basis: 100%; font-weight: 400; }
+.tmev li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 6px 12px; border-radius: 12px; background: var(--surface-2); font-size: 0.88rem; }
 .tmev li .tmc { margin-right: 4px; }
 .tmev li.won { background: var(--flag-soft); box-shadow: inset 0 0 0 2px var(--flag); font-weight: 700; }
 /* Setting the teams up (#teams, #newteams, #teamset) */
@@ -4592,9 +4593,12 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     };
   }
   /* ---------- Season teams: the Teams leaderboard (December 2026, the owner asked) ----------
-     From GET /team-board: each team's points over the season (the best countBest Stableford scores of its members at each club
+     From GET /team-board: each team's points over the season (the 3 best, 2 middle and the worst Stableford scores of its members at each club
      event), its players, and each event's team scores. The phone app's is the same: keep them in step. */
   const TEAM_COLOURS = ["#C28A00", "#7B4FB5", "#1B8A5A", "#D2601A", "#1C8FA8", "#C2407E", "#6B7A1E", "#8A5A3C", "#4C5BC2", "#5E6B73"];
+  // How a team scores at an event (the server's teamPicks(), the owner's rule), and the scores that made up its points
+  const TEAM_RULE = "each team’s 3 best Stableford scores, its 2 middle scores and its worst score add up. With 6 players or fewer, every score counts.";
+  const teamMade = (s) => [["Best", s.best], ["Middle", s.middle], ["Worst", s.worst]].filter(([, l]) => l.length).map(([k, l]) => `${k} ${l.map(fmtPts).join(", ")}`).join(" · ") || "Nobody played";
   const teamDot = (t) => `<span class="tmc" style="--tc:${TEAM_COLOURS[(t.position - 1) % 10]}" aria-hidden="true"></span>`;
   const teamDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" });
   function teamCompCard(c, today) {
@@ -4605,9 +4609,9 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       <div class="scroll"><table class="lb"><thead><tr><th>Player</th><th class="n">Handicap</th><th class="n">Games</th><th class="n">Counted</th></tr></thead><tbody>${t.players.map((p) =>
         `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b></td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
     const ev = (e) => `<div class="tmev"><a href="#game=${e.id}"><b>${esc(e.name || formatName(e))}</b></a> <small>${esc(shortDate(e.playDate))}</small><ul>${e.scores.slice().sort((a, b) => b.points - a.points).map((s) => {
-      const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small></li>`; }).join("")}</ul></div>`;
+      const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small><small class="tmhow">${teamMade(s)}</small></li>`; }).join("")}</ul></div>`;
     const lead = c.events.length ? c.teams.filter((t) => t.place === 1).map((t) => t.name) : [];
-    return `<section class="panel"><h2>${esc(c.name)}</h2><p class="hint" style="margin-top:0">${teamDay(c.startDate)} to ${teamDay(c.endDate)}. At each club event, each team’s best ${c.countBest === 1 ? "Stableford score counts" : c.countBest + " Stableford scores count"}. The most points over the season wins.</p>
+    return `<section class="panel"><h2>${esc(c.name)}</h2><p class="hint" style="margin-top:0">${teamDay(c.startDate)} to ${teamDay(c.endDate)}. At each club event, ${TEAM_RULE} The most points over the season wins.</p>
       ${c.shown ? "" : '<p class="tghide">Only organisers see these teams until they’re shown.</p>'}
       ${lead.length ? `<p><b>${esc(lead.join(" and "))} ${over ? (lead.length > 1 ? "share the win" : "won!") : lead.length > 1 ? "share the lead" : "lead"}</b></p>` : `<p class="hint">${c.startDate > today ? "The season hasn’t started yet." : "No events counted yet. Points show once an event’s round is closed."}</p>`}
       ${c.teams.map(row).join("")}</section>
@@ -4642,7 +4646,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         ${input("Name", "name", `AGA Teams ${y}`, 'required maxlength="60" autocomplete="off"')}
         <div class="row2">${input("First day", "startDate", start, 'type="date" required')}${input("Last day", "endDate", y + "-12-31", 'type="date" required', "Club events between these days count.")}</div>
         <div class="row2"><label>Number of teams<select name="teams">${Array.from({ length: 9 }, (_, i) => i + 2).map((n) => `<option${n === 5 ? " selected" : ""}>${n}</option>`).join("")}</select><span class="hint" id="tmSizes"></span></label>
-          <label>Scores that count for a team at each event<select name="countBest">${Array.from({ length: 20 }, (_, i) => i + 1).map((n) => `<option${n === 5 ? " selected" : ""}>${n}</option>`).join("")}</select><span class="hint">Only a team’s best scores count, so a team isn’t far behind when a few of its players are away.</span></label></div>
+          <div><b>How a team scores</b><span class="hint" style="display:block">At each club event, ${TEAM_RULE}</span></div></div>
         <label>People from the same area<select name="area"><option value="mix">Mix them over the teams</option><option value="together">Keep them together where the handicaps allow</option></select><span class="hint">By Suburb or Town in the members’ details. Even handicaps always come first.</span></label>
         <div><b>Who’s in</b> <span id="tmCount"></span><div class="actions" style="margin-top:6px"><button type="button" class="btn small" data-all="full">Tick all full members</button><button type="button" class="btn small" data-all="none">Untick everyone</button></div>
           <div class="tmpick">${members.map(line).join("")}</div><p class="hint" id="tmMissing"></p></div>
@@ -4663,7 +4667,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       boxes.forEach((x) => { x.checked = b.dataset.all === "full" && members.find((m) => m.id === +x.dataset.pick).membership === "full"; }); upd(); });
     upd();
     wire("f", async (v) => {
-      const r = await api("POST", "/teams", { name: v.name, startDate: v.startDate, endDate: v.endDate, teams: +v.teams, countBest: +v.countBest, area: v.area, memberIds: picked().map((m) => m.id) });
+      const r = await api("POST", "/teams", { name: v.name, startDate: v.startDate, endDate: v.endDate, teams: +v.teams, area: v.area, memberIds: picked().map((m) => m.id) });
       flash("The teams are made. Only organisers see them until you show them."); go("teamset=" + r.comp.id);
     });
   }
@@ -4678,7 +4682,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
       <ul>${t.players.map((p) => `<li><div>${esc(p.name)}<small>${p.handicapIndex ? esc(p.handicapIndex) : "No handicap"}${p.suburb ? " · " + esc(p.suburb) : ""}</small></div><select data-tmove="${p.memberId}" aria-label="${esc(p.name)}’s team">${opts(t.id)}<option value="">Take out</option></select></li>`).join("")}</ul></div>`;
     render(`<a class="back" href="#teams">‹ Season teams</a>
       <section class="panel"><div class="head-row"><h2 style="margin:0">${esc(c.name)}</h2>${c.shown ? '<span class="pill yes">Everyone sees it</span>' : '<span class="pill ask">Organisers only</span>'}</div>
-        <p class="hint">${esc(teamDates(c))}. Each team’s best ${plural(c.countBest, "score")} ${c.countBest === 1 ? "counts" : "count"} at each club event. ${c.area === "mix" ? "People from the same area are mixed over the teams." : "People from the same area are kept together where the handicaps allow."}</p>
+        <p class="hint">${esc(teamDates(c))}. At each club event, ${TEAM_RULE} ${c.area === "mix" ? "People from the same area are mixed over the teams." : "People from the same area are kept together where the handicaps allow."}</p>
         ${avgs.length > 1 ? `<p><b>The teams’ average handicaps are ${Math.max(...avgs) === Math.min(...avgs) ? "the same" : `within ${(Math.max(...avgs) - Math.min(...avgs)).toFixed(1)} of each other`}.</b></p>` : ""}
         <div class="actions"><button type="button" class="btn btn-primary" data-tshow>${c.shown ? "Hide the teams" : "Show the teams to everyone"}</button>${c.shown ? "" : '<button type="button" class="btn" data-tagain>Make the teams again</button>'}<a class="btn" href="#teamboard=${c.startDate.slice(0, 4)}">Leaderboard</a><button type="button" class="btn danger" data-tdelete>Delete</button></div></section>
       <div class="tmgrid">${c.teams.map(card).join("")}</div>
@@ -4686,9 +4690,8 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         <select id="tmTo" aria-label="Team">${opts(0)}</select><button type="button" class="btn" data-tadd>Add to the team</button></div><p class="hint">A member who joins or changes team during the season brings all their points since the first day with them.</p></section>
       <section class="panel"><h3>Settings</h3><form class="form" id="f">${input("Name", "name", c.name, 'required maxlength="60" autocomplete="off"')}
         <div class="row2">${input("First day", "startDate", c.startDate, 'type="date" required')}${input("Last day", "endDate", c.endDate, 'type="date" required')}</div>
-        ${input("Scores that count for a team at each event", "countBest", String(c.countBest), 'type="number" min="1" max="50" required', "A change counts for the events already played too.")}
         ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Save</button></div></form></section>`, "leaderboard");
-    wire("f", async (v) => { await api("PATCH", "/teams/" + c.id, { name: v.name, startDate: v.startDate, endDate: v.endDate, countBest: +v.countBest }); flash("Saved."); refresh(); });
+    wire("f", async (v) => { await api("PATCH", "/teams/" + c.id, { name: v.name, startDate: v.startDate, endDate: v.endDate }); flash("Saved."); refresh(); });
     const nameOf = (mid) => (members.find((m) => m.id === mid) || { name: "The member" }).name, teamName = (tid) => c.teams.find((t) => t.id === tid).name;
     view.onchange = (e) => {
       const n = e.target.closest("[data-tname]"), m = e.target.closest("[data-tmove]");

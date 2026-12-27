@@ -3449,13 +3449,13 @@ await step("A tour's team standings: 1 a match won, a half each halved, the poin
   for (const id of ids) expect(await admin.del("/members/" + id), 200);
 });
 
-await step("Season teams: members in even teams by handicap and area, and their best scores at each event add up", async () => {
+await step("Season teams: members in even teams by handicap and area, and their 3 best, 2 middle and worst scores at each event add up", async () => {
   const year = nzDate(0).slice(0, 4), ids = [], hcp = [], sub = ["Orewa", "Albany", ""];
   // 11 members, handicaps 2 to 32 in threes: 2 teams of 5 and 6
   for (let i = 0; i < 11; i++) { hcp.push(2 + 3 * i); ids.push(expect(await org.post("/members", { name: `Team Player ${String.fromCharCode(65 + i)}`, email: `tp${i}@teams.test`, handicapIndex: String(2 + 3 * i), suburb: i < 4 ? sub[0] : i < 8 ? sub[1] : "" }), 200).member.id); }
-  const make = { name: "Test Teams", startDate: nzDate(0), endDate: nzDate(0), teams: 2, countBest: 1, area: "mix", memberIds: ids };
+  const make = { name: "Test Teams", startDate: nzDate(0), endDate: nzDate(0), teams: 2, area: "mix", memberIds: ids };
   expect(await mem.post("/teams", make), FORBIDDEN);
-  for (const bad of [{ teams: 1 }, { teams: 11 }, { memberIds: ids.slice(0, 3) }, { name: "" }, { endDate: nzDate(-1) }, { countBest: 0 }]) expect(await org.post("/teams", { ...make, ...bad }), 400);
+  for (const bad of [{ teams: 1 }, { teams: 11 }, { memberIds: ids.slice(0, 3) }, { name: "" }, { endDate: nzDate(-1) }]) expect(await org.post("/teams", { ...make, ...bad }), 400);
   let c = expect(await org.post("/teams", make), 200).comp;
   const even = () => {
     assert.deepEqual(c.teams.map((t) => t.players.length).sort(), [5, 6]);
@@ -3466,18 +3466,21 @@ await step("Season teams: members in even teams by handicap and area, and their 
   c = expect(await org.post(`/teams/${c.id}/draw`), 200).comp; even();
   // Hidden from members until it's shown; then it can't be made again
   expect(await mem.get("/teams/" + c.id), 400);
+  const home = async (who) => expect(await who.get("/teams?now=1"), 200).comps.find((x) => x.id === c.id); // the phone app's Home
+  assert.deepEqual([await home(mem), (await home(org)).shown], [undefined, false]);
   assert.ok(!expect(await mem.get("/team-board?year=" + year), 200).comps.some((x) => x.id === c.id));
   c = expect(await org.patch("/teams/" + c.id, { shown: true, teamNames: { [c.teams[0].id]: "Birdies" } }), 200).comp;
   assert.deepEqual([c.shown, c.teams[0].name, c.teams[1].name], [true, "Birdies", "Hawks"]);
   expect(await org.post(`/teams/${c.id}/draw`), 400);
   const seen = expect(await mem.get("/teams/" + c.id), 200).comp;
+  assert.deepEqual((await home(mem)).teams.map((t) => [t.id, t.total, t.players.length]), seen.teams.map((t) => [t.id, 0, t.players.length]));
   assert.ok(seen.teams[0].players[0].suburb === undefined && c.teams[0].players[0].suburb !== undefined, "suburbs are for organisers");
   // Set the teams by hand: A and B in Birdies, the rest in Hawks; the last player is taken out and put back
   const [t1, t2] = c.teams.map((t) => t.id);
   for (const [i, id] of ids.entries()) expect(await org.put(`/teams/${c.id}/members/${id}`, { teamId: i < 2 ? t1 : t2 }), 200);
   assert.equal(expect(await org.put(`/teams/${c.id}/members/${ids[10]}`, { teamId: null }), 200).comp.teams[1].players.length, 8);
   expect(await org.put(`/teams/${c.id}/members/${ids[10]}`, { teamId: 999999 }), 400);
-  // An event: A 30 and B 36 points for Birdies, C 33 for Hawks. The best one counts: 36 to 33; the best two: 66 to 33.
+  // An event: A 30 and B 36 points for Birdies, C 33 for Hawks. With this few players every score counts: 66 to 33.
   const e = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford" }), 200).game.id;
   for (const id of ids.slice(0, 3)) expect(await org.put(`/games/${e}/bookings/${id}`, { answer: "yes" }), 200);
   expect(await org.post(`/games/${e}/close-round`), 200);
@@ -3485,12 +3488,24 @@ await step("Season teams: members in even teams by handicap and area, and their 
   assert.deepEqual([(await board()).events.length, (await board()).teams.map((t) => t.total)], [0, [0, 0]]);
   expect(await org.put(`/games/${e}/results`, { points: { ["m" + ids[0]]: 30, ["m" + ids[1]]: 36, ["m" + ids[2]]: 33 } }), 200);
   let b = await board();
-  assert.deepEqual(b.teams.map((t) => [t.name, t.total, t.place, t.wins]), [["Birdies", 36, 1, 1], ["Hawks", 33, 2, 0]]);
-  assert.deepEqual(b.teams[0].players.map((p) => [p.memberId, p.played, p.points, p.counted]), [[ids[1], 1, 36, 36], [ids[0], 1, 30, 0]]);
-  expect(await org.patch("/teams/" + c.id, { countBest: 2 }), 200);
-  assert.deepEqual((await board()).teams.map((t) => t.total), [66, 33]);
+  assert.deepEqual(b.teams.map((t) => [t.name, t.total, t.place, t.wins]), [["Birdies", 66, 1, 1], ["Hawks", 33, 2, 0]]);
+  assert.deepEqual(b.teams[0].players.map((p) => [p.memberId, p.played, p.points, p.counted]), [[ids[1], 1, 36, 36], [ids[0], 1, 30, 30]]);
+  const h = await home(mem); // Home: the same points, without the events
+  assert.deepEqual([h.teams.map((t) => [t.name, t.total, t.place]), h.events], [[["Birdies", 66, 1], ["Hawks", 33, 2]], undefined]);
+  // The 3 best, the 2 in the middle and the worst count, worked out by hand for 4 to 10 players in one team
+  for (const id of ids) expect(await org.put(`/teams/${c.id}/members/${id}`, { teamId: t1 }), 200);
+  expect(await org.post(`/games/${e}/reopen-round`), 200);
+  for (const id of ids.slice(3)) expect(await org.put(`/games/${e}/bookings/${id}`, { answer: "yes" }), 200);
+  expect(await org.post(`/games/${e}/close-round`), 200);
+  const all = [40, 38, 36, 34, 33, 31, 29, 27, 24, 12].slice(0, ids.length);
+  for (const [n, middle] of [[4, []], [5, [34]], [6, [34, 33]], [7, [34, 33]], [8, [34, 33]], [9, [34, 33]], [10, [33, 31]]].filter(([n]) => n <= ids.length)) {
+    expect(await org.put(`/games/${e}/results`, { points: Object.fromEntries(ids.map((id, i) => ["m" + id, i < n ? all[i] : ""])) }), 200);
+    const s = (await board()).events[0].scores.find((x) => x.teamId === t1);
+    assert.deepEqual([s.players, s.best, s.middle, s.worst, s.points], [n, [40, 38, 36], middle, [all[n - 1]], 114 + middle.reduce((a, x) => a + x, 0) + all[n - 1]]);
+  }
   // Outside its days an event doesn't count
   expect(await org.patch("/teams/" + c.id, { startDate: nzDate(-3), endDate: nzDate(-1) }), 200);
+  assert.ok(!(await home(mem))); // over
   const past = expect(await mem.get("/team-board?year=" + nzDate(-1).slice(0, 4)), 200).comps.find((x) => x.id === c.id);
   assert.deepEqual([past.events.length, past.teams[0].total], [0, 0]);
   expect(await mem.del("/teams/" + c.id), FORBIDDEN);

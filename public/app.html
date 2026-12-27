@@ -147,6 +147,23 @@ main.home { padding-top: 22px; } /* the same curve over the banner as the other 
 .paybtn > svg { flex: none; width: 40px; height: 40px; padding: 8px; border-radius: 12px; background: var(--green-soft); color: var(--green); }
 .paybtn .l { flex: 1; }
 .paybtn .chev { font-size: 1.6rem; line-height: 1; color: var(--muted); }
+/* Home's Teams card (December 2026, the owner asked): a line a team, opening to its players' names */
+.hteams { display: block; padding: 4px 16px; }
+.hteams + .hteams { margin-top: 12px; }
+.hteams > small { padding: 10px 0 8px; }
+.hteams > .tghide { margin: 0 0 12px; }
+.hteams details + details, .hteams > small + details, .hteams > .tghide + details { border-top: 1px solid var(--line); }
+.hteams summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 0; cursor: pointer; list-style: none; }
+.hteams summary::-webkit-details-marker { display: none; }
+.hteams summary .nm { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.hteams summary b { min-width: 0; overflow-wrap: break-word; }
+.hteams summary .pill, .hteams summary svg, .hteams summary .pts { flex: none; }
+.hteams summary .pts { font-weight: 700; }
+.hteams summary .pts small { display: inline; font-weight: 400; font-size: 0.85rem; }
+.hteams summary svg { width: 20px; height: 20px; color: var(--muted); transition: transform 0.15s; }
+.hteams details[open] summary svg { transform: rotate(180deg); }
+.hteams ul { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; padding: 2px 0 14px; list-style: none; }
+.hteams li { min-width: 0; overflow-wrap: anywhere; }
 /* A round in play (December 2026, the owner asked): Home's card for organisers and the events list's tag */
 .hbox.livebtn { margin: 0 0 12px; border: 2px solid var(--green); }
 .hbox.livebtn > svg { background: var(--green); color: var(--on-green); }
@@ -758,8 +775,9 @@ button.km .kp { width: 100%; }
 .tmev { padding: 10px 0; border-top: 1px solid var(--line); }
 .tmev:first-of-type { border-top: 0; }
 .tmev small { color: var(--muted); }
-.tmev ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.tmev li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); font-size: 0.88rem; }
+.tmev ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 6px; }
+.tmev li .tmhow { flex-basis: 100%; font-weight: 400; }
+.tmev li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 6px 12px; border-radius: 12px; background: var(--surface-2); font-size: 0.88rem; }
 .tmev li .tmc { margin-right: 4px; }
 .tmev li.won { background: var(--flag-soft); box-shadow: inset 0 0 0 2px var(--flag); font-weight: 700; }
 .dmatches { display: grid; gap: 8px; margin-bottom: 8px; }
@@ -1078,10 +1096,11 @@ nav.tabs svg { width: 28px; height: 28px; }
   function homeData() {
     // This year's knockouts, each with its draw, to find your match
     const kos = api("/knockouts").then((r) => Promise.all(r.knockouts.map((k) => api("/knockouts/" + k.id).then((d) => ({ k, d }))))).catch(() => []); // the card still opens the knockouts
-    return Promise.all([api("/games?social=1"), api("/rounds"), kos, api("/tours").then((r) => r.tours, () => []), api("/callouts").then((r) => r.callouts, () => [])]);
+    return Promise.all([api("/games?social=1"), api("/rounds"), kos, api("/tours").then((r) => r.tours, () => []), api("/callouts").then((r) => r.callouts, () => []),
+      api("/teams?now=1").then((r) => r.comps, () => [])]);
   }
   async function showHome(draw, arg, pre) {
-    const [{ today, games }, r, kos, tours, cos] = await (pre || homeData());
+    const [{ today, games }, r, kos, tours, cos, comps] = await (pre || homeData());
     // Previous rounds: this year's, or last year's early in the year before any have been played
     let rounds = r.rounds;
     if (!rounds.length) rounds = (await api("/rounds?year=" + (+today.slice(0, 4) - 1))).rounds;
@@ -1123,12 +1142,21 @@ nav.tabs svg { width: 28px; height: 28px; }
         <a class="hbox tbox" href="${ko.href}">${lbIcon("mpboard")}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>` +
         (!tourBox ? "" : `<a class="hbox tbox" href="#tour=${tour.id}">${TOUR_ICON}<b>${esc(tour.name)}</b>` +
         `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>` + "</a>") + "</div>" +
+      (comps.length ? section("Teams", "#teamboard=" + comps[0].startDate.slice(0, 4), comps.map(homeTeams).join("")) : "") +
       (appSocial || social.length ? `<a class="hbox paybtn" href="#social">${PEOPLE_ICON}<div class="l"><b>Social Games</b><small>${social.length ? `${plural(social.length, "game")} coming up` : "Set up a game with friends"}</small></div><span class="chev" aria-hidden="true">›</span></a>` : "") +
       // My Golf (December 2026, the owner asked): your season's rounds, scoring and match play
       `<a class="hbox paybtn cobtn" href="#callouts">${lbIcon("coboard")}<div class="l"><b>Call Outs</b><small>${esc(coSub)}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       `<a class="hbox paybtn" href="#mygolf">${CHART_ICON}<div class="l"><b>My Golf</b><small>Your rounds, scoring and match play</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       // Payments (December 2026, the owner asked): your AGA yearly fee, and the handicap fee for an AGA Handicap Member
       (appPay.fees ? `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>` : ""));
+  }
+  // Home's Teams card (December 2026, the owner asked): a season team competition not over yet (organisers see a hidden one too, with a note), the
+  // teams in order with their points so far (closed events only); tap a team to see who's in it. No card without one. View all is the leaderboard's Teams tab.
+  function homeTeams(c) {
+    const mine = (t) => t.players.some((p) => p.me);
+    return `<div class="hbox hteams"><small>${esc(c.name)}${c.teams.some(mine) ? "" : " · You’re not in a team"}</small>${c.shown ? "" : `<p class="tghide">Members can’t see this yet. <a href="./#teamset=${c.id}">Show the teams</a> on the website.</p>`}${c.teams.map((t) =>
+      `<details><summary>${teamDot(t)}<span class="nm"><b>${esc(t.name)}</b>${mine(t) ? '<span class="pill yes">Your team</span>' : ""}</span><span class="pts">${fmtPts(t.total)} <small>pts</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>` +
+      `<ul>${t.players.map((p) => `<li>${p.me ? `<span class="tyou">${esc(p.name)}</span>` : esc(p.name)}</li>`).join("") || "<li>Nobody yet</li>"}</ul></details>`).join("")}</div>`;
   }
   // When a score came in, New Zealand time: "9:42 am", with the day when it wasn't today
   function scoreTime(iso) {
@@ -3677,9 +3705,12 @@ nav.tabs svg { width: 28px; height: 28px; }
     };
   }
   /* ---------- Season teams: the Teams leaderboard (December 2026, the owner asked) ----------
-     From GET /team-board: each team's points over the season (the best countBest Stableford scores of its members at each club
+     From GET /team-board: each team's points over the season (the 3 best, 2 middle and the worst Stableford scores of its members at each club
      event), its players, and each event's team scores. The club page's is the same: keep them in step. */
   const TEAM_COLOURS = ["#C28A00", "#7B4FB5", "#1B8A5A", "#D2601A", "#1C8FA8", "#C2407E", "#6B7A1E", "#8A5A3C", "#4C5BC2", "#5E6B73"];
+  // How a team scores at an event (the server's teamPicks(), the owner's rule), and the scores that made up its points
+  const TEAM_RULE = "each team’s 3 best Stableford scores, its 2 middle scores and its worst score add up. With 6 players or fewer, every score counts.";
+  const teamMade = (s) => [["Best", s.best], ["Middle", s.middle], ["Worst", s.worst]].filter(([, l]) => l.length).map(([k, l]) => `${k} ${l.map(fmtPts).join(", ")}`).join(" · ") || "Nobody played";
   const teamDot = (t) => `<span class="tmc" style="--tc:${TEAM_COLOURS[(t.position - 1) % 10]}" aria-hidden="true"></span>`;
   const teamDay = (d) => dateOf(d).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" });
   function teamCompCard(c, today) {
@@ -3690,9 +3721,9 @@ nav.tabs svg { width: 28px; height: 28px; }
       <div class="scroll"><table class="lb lbd"><thead><tr><th>Player</th><th class="n">Handicap</th><th class="n">Games</th><th class="n">Counted</th></tr></thead><tbody>${t.players.map((p) =>
         `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b></td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
     const ev = (e) => `<div class="tmev"><a href="#round=${e.id}"><b>${esc(e.name || formatName(e))}</b></a> <small>${esc(shortDate(e.playDate))}</small><ul>${e.scores.slice().sort((a, b) => b.points - a.points).map((s) => {
-      const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small></li>`; }).join("")}</ul></div>`;
+      const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small><small class="tmhow">${teamMade(s)}</small></li>`; }).join("")}</ul></div>`;
     const lead = c.events.length ? c.teams.filter((t) => t.place === 1).map((t) => t.name) : [];
-    return `<section class="panel"><h2>${esc(c.name)}</h2><p class="hint" style="margin-top:0">${teamDay(c.startDate)} to ${teamDay(c.endDate)}. At each club event, each team’s best ${c.countBest === 1 ? "Stableford score counts" : c.countBest + " Stableford scores count"}. The most points over the season wins.</p>
+    return `<section class="panel"><h2>${esc(c.name)}</h2><p class="hint" style="margin-top:0">${teamDay(c.startDate)} to ${teamDay(c.endDate)}. At each club event, ${TEAM_RULE} The most points over the season wins.</p>
       ${c.shown ? "" : '<p class="tghide">Only organisers see these teams until they’re shown.</p>'}
       ${lead.length ? `<p><b>${esc(lead.join(" and "))} ${over ? (lead.length > 1 ? "share the win" : "won!") : lead.length > 1 ? "share the lead" : "lead"}</b></p>` : `<p class="hint">${c.startDate > today ? "The season hasn’t started yet." : "No events counted yet. Points show once an event’s round is closed."}</p>`}
       ${c.teams.map(row).join("")}</section>
