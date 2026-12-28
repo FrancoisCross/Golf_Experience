@@ -3202,23 +3202,33 @@ await step("Call Outs: a member calls another out at an event; only they answer;
   c = expect(await org.post(`/callouts/${c.id}/answer`, { answer: "decline", reasonId: f.reasons[1].id }), 200).callout;
   assert.deepEqual([c.state, c.reason], ["declined", f.reasons[1].text]);
   expect(await org.post(`/callouts/${c.id}/answer`, { answer: "accept" }), 400);
-  // Olivia calls Mike out at each event; one at a time between two members at an event
-  const ids = [];
-  for (const [i, n] of [[0, "Match play"], [1, "Stableford"], [2, "Stroke play"], [3, "Gross stroke play"], [4, "Match play"]]) {
-    ids.push(expect(await org.post("/callouts", body(ev[i], fmt(n))), 200).callout.id);
-  }
-  assert.equal(expect(await org.post("/callouts", body(ev[0], fmt("Stableford"))), 409).error.includes(mName), true);
+  // Olivia calls Mike out. She can only call out one person at a time, whoever and whichever event it is
+  const ids = [], names = ["Match play", "Stableford", "Stroke play", "Gross stroke play", "Match play"], live = async (who) => expect(await who.get("/callouts?form=1"), 200).live;
+  assert.equal(await live(org), null);
+  ids.push(expect(await org.post("/callouts", body(ev[0], fmt("Match play"))), 200).callout.id);
+  assert.deepEqual(await live(org), { id: ids[0], name: mName, accepted: false });
+  assert.equal(await live(mem), null, "the one called out hasn't made one");
+  assert.match(expect(await org.post("/callouts", body(ev[1], fmt("Stableford"), { opponentId: adminId })), 400).error, /one person at a time/);
   expect(await mem.post("/callouts", body(ev[0], fmt("Stableford"), { opponentId: orgId })), 409);
   // Withdrawn (only by the challenger, until it's answered), then made again
-  expect(await mem.post(`/callouts/${ids[1]}/withdraw`), FORBIDDEN);
-  assert.equal(expect(await org.post(`/callouts/${ids[1]}/withdraw`), 200).callout.state, "withdrawn");
-  expect(await mem.post(`/callouts/${ids[1]}/answer`, { answer: "accept" }), 400);
-  ids[1] = expect(await org.post("/callouts", body(ev[1], fmt("Stableford"))), 200).callout.id;
+  expect(await mem.post(`/callouts/${ids[0]}/withdraw`), FORBIDDEN);
+  assert.equal(expect(await org.post(`/callouts/${ids[0]}/withdraw`), 200).callout.state, "withdrawn");
+  expect(await mem.post(`/callouts/${ids[0]}/answer`, { answer: "accept" }), 400);
+  ids[0] = expect(await org.post("/callouts", body(ev[0], fmt("Match play"))), 200).callout.id;
+  const second = expect(await admin.post("/callouts", body(ev[0], fmt("Stableford"))), 200).callout.id; // the admin calls Mike out there too
   // Everyone sees them; Mike answers each, and then it can't be withdrawn
   const list = expect(await admin.get("/callouts"), 200).callouts;
   assert.ok(ids.every((id) => list.some((x) => x.id === id && !x.canAnswer && x.canDelete)));
   assert.ok(expect(await mem.get("/callouts/" + ids[0]), 200).callout.canAnswer);
-  for (const id of ids) assert.equal(expect(await mem.post(`/callouts/${id}/answer`, { answer: "accept" }), 200).callout.state, "on");
+  assert.equal(expect(await mem.post(`/callouts/${ids[0]}/answer`, { answer: "accept" }), 200).callout.state, "on");
+  // Mike can only accept one at an event: the admin's can only be declined, and nobody else can call him out there
+  assert.equal(expect(await mem.get("/callouts/" + second), 200).callout.acceptedOther, oName);
+  assert.match(expect(await mem.post(`/callouts/${second}/answer`, { answer: "accept" }), 400).error, /only accept one/);
+  expect(await mem.post(`/callouts/${second}/answer`, { answer: "decline", reasonId: f.reasons[0].id }), 200);
+  assert.match(expect(await admin.post("/callouts", body(ev[0], fmt("Stableford"))), 400).error, /already accepted/);
+  // Accepted and still to be played: Olivia can't call anyone else out yet
+  assert.equal((await live(org)).accepted, true);
+  assert.match(expect(await org.post("/callouts", body(ev[1], fmt("Stableford"))), 400).error, /once that’s played/);
   expect(await org.post(`/callouts/${ids[0]}/withdraw`), 400);
   assert.deepEqual(expect(await org.get("/callouts/" + ids[0]), 200).callout.booked, { challenger: "yes", opponent: "yes" });
   // The scores: Olivia bogeys every hole (90), Mike pars every hole (72); in the last event only Olivia has a card
@@ -3227,9 +3237,11 @@ await step("Call Outs: a member calls another out at an event; only they answer;
   const scoringOf = async (gid) => expect(await org.get("/games"), 200).games.find((x) => x.id === gid).scoring;
   assert.equal(await scoringOf(ev[0]), null, "no scores yet");
   expect(await org.post(`/games/${ev[0]}/scores`, { changes: [{ key: "m" + orgId, hole: 1, score: "5" }, { key: "m" + orgId, hole: 2, score: "5" }, { key: "m" + memId, hole: 1, score: "4" }] }), 200);
-  const live = await scoringOf(ev[0]);
-  assert.deepEqual([live.cards, live.thru, live.closedRounds, typeof live.lastAt], [2, 2, 0, "string"]);
+  const now = await scoringOf(ev[0]);
+  assert.deepEqual([now.cards, now.thru, now.closedRounds, typeof now.lastAt], [2, 2, 0, "string"]);
   for (const [i, gid] of ev.entries()) {
+    // The event before is played, so she calls him out at the next one, and he accepts
+    if (i) { ids.push(expect(await org.post("/callouts", body(gid, fmt(names[i]))), 200).callout.id); expect(await mem.post(`/callouts/${ids[i]}/answer`, { answer: "accept" }), 200); }
     const changes = par.flatMap((p, h) => [{ key: "m" + orgId, hole: h + 1, score: String(p + 1) }, ...(i < 4 ? [{ key: "m" + memId, hole: h + 1, score: String(p) }] : [])]);
     expect(await org.post(`/games/${gid}/scores`, { changes }), 200);
     if (i === 0) assert.equal((await scoringOf(gid)).thru, 18);
@@ -3248,7 +3260,7 @@ await step("Call Outs: a member calls another out at an event; only they answer;
   assert.deepEqual([a.made, a.received, a.accepted, a.declined, a.won, a.halved, a.lost, a.noResult], [6, 1, 5, 1, 0, 0, 4, 1]);
   assert.deepEqual(a.rivals, [{ id: memId, name: mName, won: 0, halved: 0, lost: 4 }]);
   const b = expect(await admin.get(`/analysis?member=${memId}&year=all`), 200).callOuts;
-  assert.deepEqual([b.won, b.lost, b.list.length, b.list.filter((x) => x.made).length], [4, 0, 7, 1]);
+  assert.deepEqual([b.won, b.lost, b.list.length, b.list.filter((x) => x.made).length], [4, 0, 8, 1]);
   // The Call Outs leaderboard: Mike 4 points from 4 wins, Olivia none from 4 losses (the one with no result doesn't count)
   const cb = expect(await mem.get("/callout-board"), 200);
   assert.deepEqual(cb.players.map((p) => [p.name, p.place, p.played, p.won, p.lost, p.points, p.me]), [[mName, 1, 4, 4, 0, 4, true], [oName, 2, 4, 0, 4, 0, false]]);
@@ -3267,7 +3279,7 @@ await step("Call Outs: a member calls another out at an event; only they answer;
   const rs = expect(await admin.post("/callout-reasons", { text: "Saving myself for the club champs" }), 200).reason;
   let s = expect(await admin.get("/callout-setup"), 200);
   assert.ok(s.formats.some((x) => x.id === gf.id && x.method === "stableford" && x.uses === 0) && s.reasons.some((x) => x.id === rs.id));
-  assert.equal(s.formats.find((x) => x.name === "Match play").uses, 3);
+  assert.equal(s.formats.find((x) => x.name === "Match play").uses, 4);
   expect(await admin.del("/callout-formats/" + fmt("Match play")), 200);
   expect(await admin.del("/callout-reasons/" + rs.id), 200);
   s = expect(await mem.get("/callouts"), 200);
@@ -3298,6 +3310,14 @@ await step("Social games: any member sets one up and runs it; only its players s
   assert.equal(expect(await mem.get("/status"), 200).appSocial, false);
   expect(await mem.post("/games", { social: true, playDate: nzDate(0), format: "stableford", courseId: wainui.id }), 400);
   assert.equal(expect(await admin.put("/app-settings", { social: true }), 200).appSocial, true);
+  // Season Teams in the phone app the same way (migration 0069); what's left out stays
+  assert.equal(expect(await mem.get("/status"), 200).appTeams, true, "on to start with");
+  expect(await admin.put("/app-settings", { teams: "no" }), 400);
+  const off = expect(await admin.put("/app-settings", { teams: false }), 200);
+  assert.deepEqual([off.appTeams, off.appSocial, off.appPay.fees], [false, true, true]);
+  assert.equal(expect(await mem.get("/status"), 200).appTeams, false);
+  assert.equal(expect(await admin.put("/app-settings", { social: true }), 200).appTeams, false);
+  assert.equal(expect(await admin.put("/app-settings", { teams: true }), 200).appTeams, true);
   // Mike sets one up: points, prices, a Major and the like are left out, and he's its first player
   const g = expect(await mem.post("/games", { social: true, name: "Saturday hit", playDate: nzDate(0), format: "stableford", courseId: wainui.id, tee: "59",
     major: true, priceGame: "30", maxPlayers: "4", final: true }), 200).game;
@@ -3480,6 +3500,29 @@ await step("Season teams: members in even teams by handicap and area, and their 
   for (const [i, id] of ids.entries()) expect(await org.put(`/teams/${c.id}/members/${id}`, { teamId: i < 2 ? t1 : t2 }), 200);
   assert.equal(expect(await org.put(`/teams/${c.id}/members/${ids[10]}`, { teamId: null }), 200).comp.teams[1].players.length, 8);
   expect(await org.put(`/teams/${c.id}/members/${ids[10]}`, { teamId: 999999 }), 400);
+  // Captains at random, one a team; only organisers choose, and choosing again gives someone else
+  const caps = (x) => x.teams.map((t) => t.players.filter((p) => p.captain).map((p) => p.memberId));
+  assert.deepEqual(caps(expect(await org.get("/teams/" + c.id), 200).comp), [[], []]);
+  expect(await mem.post(`/teams/${c.id}/captains`), FORBIDDEN);
+  const k1 = caps(expect(await org.post(`/teams/${c.id}/captains`), 200).comp);
+  assert.ok(k1.every((k) => k.length === 1) && ids.slice(0, 2).includes(k1[0][0]) && ids.slice(2).includes(k1[1][0]), JSON.stringify(k1));
+  const k2 = caps(expect(await org.post(`/teams/${c.id}/captains`, { teamId: t1 }), 200).comp);
+  assert.deepEqual(k2, [[ids.slice(0, 2).find((x) => x !== k1[0][0])], k1[1]]);
+  expect(await org.post(`/teams/${c.id}/captains`, { teamId: 999999 }), 400);
+  // The captain changes their own team's name, not another's; nobody else can. Out of the team, they aren't captain any more
+  const rename = (who, t, name) => who.put(`/teams/${c.id}/teams/${t}/name`, { name });
+  expect(await rename(mem, t1, "Mine"), FORBIDDEN);
+  expect(await org.put(`/teams/${c.id}/members/${memId}`, { teamId: t1 }), 200);
+  expect(await rename(mem, t1, "Mine"), FORBIDDEN);
+  for (let i = 0; i < 60; i++) if (caps(expect(await org.post(`/teams/${c.id}/captains`, { teamId: t1 }), 200).comp)[0][0] === memId) break;
+  assert.equal(expect(await rename(mem, t1, " Albatrosses "), 200).name, "Albatrosses");
+  assert.deepEqual((await home(mem)).teams.map((t) => t.name), ["Albatrosses", "Hawks"]);
+  expect(await rename(mem, t2, "Mine"), FORBIDDEN);
+  for (const bad of ["", "hawks", "x".repeat(41)]) expect(await rename(mem, t1, bad), 400);
+  expect(await rename(mem, t1, "Birdies"), 200);
+  assert.deepEqual(caps(expect(await org.put(`/teams/${c.id}/members/${memId}`, { teamId: t2 }), 200).comp), [[], k1[1]]);
+  expect(await rename(mem, t1, "Mine"), FORBIDDEN);
+  expect(await org.put(`/teams/${c.id}/members/${memId}`, { teamId: null }), 200);
   // An event: A 30 and B 36 points for Birdies, C 33 for Hawks. With this few players every score counts: 66 to 33.
   const e = expect(await org.post("/games", { playDate: nzDate(0), format: "stableford" }), 200).game.id;
   for (const id of ids.slice(0, 3)) expect(await org.put(`/games/${e}/bookings/${id}`, { answer: "yes" }), 200);
@@ -3513,6 +3556,18 @@ await step("Season teams: members in even teams by handicap and area, and their 
   expect(await org.get("/teams/" + c.id), 400);
   expect(await org.post(`/games/${e}/reopen-round`), 200); expect(await org.del("/games/" + e), 200);
   for (const id of ids) expect(await admin.del("/members/" + id), 200);
+});
+
+await step("A member ticks that they'd like to play in the season teams, and organisers see it", async () => {
+  const seen = async () => expect(await org.get("/members"), 200).members.find((m) => m.id === memId).wantsTeams;
+  assert.equal(await seen(), false);
+  assert.equal(expect(await mem.put("/me/teams", { wants: true }), 200).me.wantsTeams, true);
+  expect(await mem.put("/me/teams", { wants: true }), 200); // again is fine
+  assert.deepEqual([await seen(), expect(await mem.get("/status"), 200).me.wantsTeams, expect(await org.get("/status"), 200).me.wantsTeams], [true, true, false]);
+  expect(await mem.put("/me/teams", { wants: "maybe" }), 400);
+  expect(await new Person().put("/me/teams", { wants: true }), 401);
+  expect(await mem.put("/me/teams", { wants: false }), 400); // it can't be taken back
+  assert.equal(await seen(), true);
 });
 
 await step("The admin removes a member, with their answers to events still to come", async () => {

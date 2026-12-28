@@ -467,6 +467,8 @@ function memberOut(m) {
     handicapMember: !!m.handicap_member, handicapFrom: dayText(m.handicap_from),
     // When they stopped paying the fees (migration 0035): their full membership ended, they resigned as a handicap member
     fullUntil: dayText(m.full_until), handicapUntil: dayText(m.handicap_until),
+    // They ticked that they'd like to play in the season teams (migration 0067)
+    wantsTeams: !!m.teams_wanted_at,
     // The day the admin removed them (migration 0055), only for removed members
     removedOn: m.removed_at ? nzDayOf(new Date(m.removed_at)) : ""
   };
@@ -574,27 +576,28 @@ const dollars = (cents) => "NZ$" + (cents % 100 ? (cents / 100).toFixed(2) : Str
 route("GET", "/status", async ({ req, me }) => {
   // banner: the phone app's banner picture the admin chose ({ id, pos }), or null for the app's own
   // appPay (signed in): which payment places the phone app shows (migration 0045, Admin › Phone app); appSocial: whether
-  // members can set up social games (migration 0058, the same screen)
+  // members can set up social games (migration 0058, the same screen); appTeams: whether it shows Season Teams (0069)
   const rows = await db().sql`SELECT (SELECT COUNT(*)::int FROM members) AS n,
     (SELECT json_build_object('id', id, 'pos', pos) FROM app_banners WHERE in_use) AS banner,
     (SELECT json_build_object('fees', pay_fees, 'games', pay_games, 'tours', pay_tours) FROM app_settings WHERE id = 1) AS pay,
-    (SELECT social_games FROM app_settings WHERE id = 1) AS social`;
+    (SELECT social_games FROM app_settings WHERE id = 1) AS social, (SELECT season_teams FROM app_settings WHERE id = 1) AS teams`;
   const session = me ? "ok" : readCookie(req, COOKIE) ? "unknown" : "none";
   return json({ needsSetup: rows[0].n === 0, me: me ? memberOut(me) : null, emailEnabled: emailEnabled(), session, banner: rows[0].banner || null,
-    ...(me ? { appPay: rows[0].pay || { fees: true, games: true, tours: true }, appSocial: rows[0].social !== false } : {}) });
+    ...(me ? { appPay: rows[0].pay || { fees: true, games: true, tours: true }, appSocial: rows[0].social !== false, appTeams: rows[0].teams !== false } : {}) });
 });
 // Which payment places the phone app shows members (December 2026, the owner asked; the admin only, Admin › Phone app):
 // { fees, games, tours }, each true or false; one left out stays as it is. The website and organisers' screens are unchanged.
 // social (migration 0058, the owner asked): whether members can set up social games; turned off, new ones are refused
 // (POST /games) and the app hides Set up a social game, but social games already set up still work.
+// teams (migration 0069, the owner asked): whether the app shows Season Teams (Home's section and the leaderboard's tab).
 route("PUT", "/app-settings", async ({ me, body }) => {
   need(me, "admin");
-  const cur = (await db().sql`SELECT pay_fees, pay_games, pay_tours, social_games FROM app_settings WHERE id = 1`)[0];
+  const cur = (await db().sql`SELECT pay_fees, pay_games, pay_tours, social_games, season_teams FROM app_settings WHERE id = 1`)[0];
   const on = (v, was, what) => (v === undefined ? was : typeof v === "boolean" ? v : fail(400, `Choose whether the phone app shows ${what}.`));
   const fees = on(body.fees, cur.pay_fees, "the fees"), games = on(body.games, cur.pay_games, "event payments"), tours = on(body.tours, cur.pay_tours, "tour payments");
-  const social = on(body.social, cur.social_games, "social games");
-  await db().sql`UPDATE app_settings SET pay_fees = ${fees}, pay_games = ${games}, pay_tours = ${tours}, social_games = ${social}, updated_by = ${me.id}, updated_at = NOW() WHERE id = 1`;
-  return json({ appPay: { fees, games, tours }, appSocial: social });
+  const social = on(body.social, cur.social_games, "social games"), teams = on(body.teams, cur.season_teams, "Season Teams");
+  await db().sql`UPDATE app_settings SET pay_fees = ${fees}, pay_games = ${games}, pay_tours = ${tours}, social_games = ${social}, season_teams = ${teams}, updated_by = ${me.id}, updated_at = NOW() WHERE id = 1`;
+  return json({ appPay: { fees, games, tours }, appSocial: social, appTeams: teams });
 });
 // How players level on points are split (December 2026, the owner asked; the admin only, Admin › Tie-breaks):
 // { methods } in the order to use them, from TIE_METHODS. playoff and split always come last; none: players share.
@@ -4744,7 +4747,14 @@ route("GET", "/analysis", async ({ me, url }) => {
    the challenger can withdraw it until then. The result isn't stored: once the event's round is closed for everyone, the
    two players' cards decide it (calloutResult()), by the format's method, off full course handicap over 18 holes. */
 const CALLOUT_METHODS = { match: "Match play (net, holes won)", stableford: "Stableford (most points)", net: "Stroke play (net)", gross: "Stroke play (gross, no handicap)" };
-const MAX_OPEN_CALLOUTS = 10; // call outs a member has made that are waiting for an answer
+// The call out a member has made that isn't finished: waiting for an answer, or accepted and still to be played (not once
+// the event's day has passed, its round is closed for everyone or it's cancelled). They can only have one (the owner's rule).
+async function liveCallout(me, today) {
+  const c = (await db().sql`SELECT c.id, c.status, o.name FROM callouts c JOIN games g ON g.id = c.game_id JOIN members o ON o.id = c.opponent_id
+    WHERE c.challenger_id = ${me.id} AND c.status IN ('open', 'accepted') AND g.play_date >= ${today} AND g.status <> 'cancelled' AND g.round_closed_at IS NULL
+    ORDER BY c.id DESC LIMIT 1`)[0];
+  return c ? { id: c.id, name: c.name, accepted: c.status === "accepted" } : null;
+}
 function vCalloutMethod(v) {
   const m = String(v ?? "");
   if (!Object.hasOwn(CALLOUT_METHODS, m)) fail(400, "Choose how the winner is decided.");
@@ -4816,8 +4826,10 @@ const CALLOUT_SELECT = `c.*, to_char(g.play_date, 'YYYY-MM-DD') AS play_date, a.
   JOIN callout_formats f ON f.id = c.format_id LEFT JOIN callout_reasons r ON r.id = c.reason_id`;
 async function calloutsOut(rows, me, today) {
   const ids = [...new Set(rows.map((c) => c.game_id))];
-  const [games, bk] = ids.length ? await Promise.all([db().sql`SELECT ${gameColumns()} FROM games g WHERE g.id = ANY(${ids}::int[])`,
-    db().sql`SELECT game_id, member_id, answer FROM bookings WHERE game_id = ANY(${ids}::int[])`]) : [[], []];
+  const [games, bk, taken] = ids.length ? await Promise.all([db().sql`SELECT ${gameColumns()} FROM games g WHERE g.id = ANY(${ids}::int[])`,
+    db().sql`SELECT game_id, member_id, answer FROM bookings WHERE game_id = ANY(${ids}::int[])`,
+    // The ones I've accepted at these events: only one an event (the owner's rule)
+    db().sql`SELECT c.id, c.game_id, m.name FROM callouts c JOIN members m ON m.id = c.challenger_id WHERE c.opponent_id = ${me.id} AND c.status = 'accepted' AND c.game_id = ANY(${ids}::int[])`]) : [[], [], []];
   const gameOf = new Map(games.map((g) => [g.id, g]));
   const answerOf = (gid, mid) => (bk.find((b) => b.game_id === gid && b.member_id === mid) || {}).answer || null;
   // The cards of each event closed for everyone with an accepted call out (once an event)
@@ -4845,6 +4857,8 @@ async function calloutsOut(rows, me, today) {
       result: res && res.winner ? { winner: res.winner === "a" ? "challenger" : res.winner === "b" ? "opponent" : "halved", text: res.text } : null,
       why: res && !res.winner ? res.why : null,
       canAnswer: state === "open" && c.opponent_id === me.id,
+      // Whose call out I've already accepted at this event: this one can then only be declined
+      acceptedOther: state === "open" && c.opponent_id === me.id ? (taken.find((t) => t.game_id === c.game_id && t.id !== c.id) || {}).name || null : null,
       canWithdraw: state === "open" && c.challenger_id === me.id,
       canDelete: me.role === "admin"
     };
@@ -4874,7 +4888,7 @@ route("GET", "/callouts", async ({ me, url }) => {
       OR (${year === thisYear}::boolean AND g.play_date >= ${today} AND c.status IN ('open', 'accepted'))
       ORDER BY g.play_date DESC, c.created_at DESC, c.id DESC`]);
   const years = [...new Set([thisYear, ...yearRows.map((r) => r.y)])].sort((a, b) => b - a);
-  const out = { today, year, years, callouts: await calloutsOut(rows, me, today), ...(await calloutLists()) };
+  const out = { today, year, years, callouts: await calloutsOut(rows, me, today), live: await liveCallout(me, today), ...(await calloutLists()) };
   if (url.searchParams.get("form")) {
     out.members = (await db().sql`SELECT id, name FROM members WHERE status = 'active' AND id <> ${me.id} ORDER BY LOWER(name), id`).map((m) => ({ id: m.id, name: m.name }));
     const games = await db().sql`SELECT ${gameColumns()}, (SELECT b.answer FROM bookings b WHERE b.game_id = g.id AND b.member_id = ${me.id}) AS my_answer
@@ -4905,9 +4919,11 @@ route("POST", "/callouts", async ({ me, body }) => {
   const stake = str(body.stake, 200, "What’s at stake");
   if (!stake) fail(400, "Say what’s at stake, for example Loser buys the coffees.");
   const rules = str(body.rules, 500, "Rules");
-  const waiting = (await db().sql`SELECT COUNT(*)::int AS n FROM callouts c JOIN games g ON g.id = c.game_id
-    WHERE c.challenger_id = ${me.id} AND c.status = 'open' AND g.play_date >= ${today} AND g.status <> 'cancelled' AND g.round_closed_at IS NULL`)[0].n;
-  if (waiting >= MAX_OPEN_CALLOUTS) fail(400, `You already have ${waiting} call outs waiting for an answer. Wait for some answers, or withdraw one, first.`);
+  const live = await liveCallout(me, today);
+  if (live) fail(400, live.accepted ? `You can only call out one person at a time. You’re playing ${live.name}: once that’s played you can call out someone else.`
+    : `You can only call out one person at a time. You’re waiting for ${live.name} to answer: withdraw that one first to call out someone else.`);
+  if ((await db().sql`SELECT 1 FROM callouts WHERE opponent_id = ${o.id} AND game_id = ${g.id} AND status = 'accepted' AND challenger_id <> ${me.id}`).length)
+    fail(400, `${o.name} has already accepted a call out at that event. Choose another event, or someone else.`);
   const rows = await Promise.resolve(db().sql`INSERT INTO callouts (challenger_id, opponent_id, game_id, format_id, method, rules, stake)
     VALUES (${me.id}, ${o.id}, ${g.id}, ${f.id}, ${f.method}, ${rules}, ${stake}) RETURNING id`)
     .catch((e) => { if (isDuplicate(e)) fail(409, `You and ${o.name} already have a call out at that event.`); throw e; });
@@ -4921,7 +4937,9 @@ route("POST", "/callouts/:id/answer", async ({ me, body }, id) => {
   if (c.state !== "open") fail(400, "This call out can’t be answered any more.");
   let rows;
   if (body.answer === "accept") {
-    rows = await db().sql`UPDATE callouts SET status = 'accepted', answered_at = NOW() WHERE id = ${c.id} AND status = 'open' RETURNING id`;
+    if (c.acceptedOther) fail(400, `You’ve already accepted ${c.acceptedOther}’s call out at this event, and you can only accept one an event.`);
+    rows = await db().sql`UPDATE callouts c SET status = 'accepted', answered_at = NOW() WHERE c.id = ${c.id} AND c.status = 'open'
+      AND NOT EXISTS (SELECT 1 FROM callouts x WHERE x.opponent_id = c.opponent_id AND x.game_id = c.game_id AND x.status = 'accepted') RETURNING c.id`;
   } else if (body.answer === "decline") {
     const rid = Number(body.reasonId);
     const r = Number.isInteger(rid) && rid > 0 ? (await db().sql`SELECT id FROM callout_reasons WHERE id = ${rid} AND removed_at IS NULL`)[0] : null;
@@ -5826,13 +5844,13 @@ async function compsOut(comps, me) {
   if (!comps.length) return [];
   const ids = comps.map((c) => c.id), org = me.role !== "member";
   const [teams, rows] = await Promise.all([
-    db().sql`SELECT id, comp_id, position, name FROM comp_teams WHERE comp_id = ANY(${ids}::int[]) ORDER BY position`,
+    db().sql`SELECT id, comp_id, position, name, captain_id FROM comp_teams WHERE comp_id = ANY(${ids}::int[]) ORDER BY position`,
     db().sql`SELECT x.team_id, m.id, m.name, m.handicap_index, m.suburb FROM comp_team_members x JOIN members m ON m.id = x.member_id WHERE x.comp_id = ANY(${ids}::int[])`]);
   return comps.map((c) => ({ id: c.id, name: c.name, startDate: c.start_date, endDate: c.end_date, area: c.area, shown: c.shown,
     teams: teams.filter((t) => t.comp_id === c.id).map((t) => {
       const ps = rows.filter((r) => r.team_id === t.id).sort(byIndex), hs = ps.map((p) => indexNum(p.handicap_index)).filter((x) => x !== null);
       return { id: t.id, name: t.name, position: t.position, average: hs.length ? Math.round(hs.reduce((a, b) => a + b, 0) / hs.length * 10) / 10 : null,
-        players: ps.map((p) => ({ memberId: p.id, name: p.name, me: p.id === me.id, handicapIndex: p.handicap_index || "", ...(org ? { suburb: p.suburb || "" } : {}) })) };
+        players: ps.map((p) => ({ memberId: p.id, name: p.name, me: p.id === me.id, captain: p.id === t.captain_id, handicapIndex: p.handicap_index || "", ...(org ? { suburb: p.suburb || "" } : {}) })) };
     }) }));
 }
 function compFields(b, cur = {}) {
@@ -5863,6 +5881,14 @@ route("GET", "/teams", async ({ me, url }) => {
   const comps = await compsOut(rows, me);
   return json({ today: nzToday(), comps: url.searchParams.get("now") ? (await scoreTeams(comps)).map(({ events, ...c }) => c) : comps });
 });
+// The member's own tick on the phone app's Home: { wants: true } they'd like to play in the season teams. It only tells
+// the organisers, who put people in teams. It can't be taken back (the owner's rule), so it counts for the next season too.
+route("PUT", "/me/teams", async ({ me, body }) => {
+  need(me);
+  if (body.wants !== true) fail(400, me.teams_wanted_at ? "You’re on the list for the Season teams. Ask an organiser if you can’t play." : "Tick that you’d like to play in the Season teams.");
+  const [m] = await db().sql`UPDATE members SET teams_wanted_at = COALESCE(teams_wanted_at, NOW()) WHERE id = ${me.id} RETURNING *`;
+  return json({ me: memberOut(m) });
+});
 route("GET", "/teams/:id", async ({ me }, id) => { need(me); return json({ today: nzToday(), comp: (await compsOut([await compById(+id, me)], me))[0] }); });
 // Makes a competition and its teams, seen by organisers only until it's shown
 route("POST", "/teams", async ({ me, body }) => {
@@ -5882,7 +5908,8 @@ route("POST", "/teams/:id/draw", async ({ me, body }, id) => {
   if (c.shown) fail(400, "Everyone can see these teams. Hide them first to make them again.");
   const [cur] = await compsOut([c], me);
   const { area, lists } = await dealTeams({ teams: cur.teams.length, area: body.area ?? c.area, memberIds: cur.teams.flatMap((t) => t.players.map((p) => p.memberId)) });
-  await db().sql`WITH a AS (UPDATE team_comps SET area = ${area} WHERE id = ${c.id} RETURNING id)
+  await db().sql`WITH a AS (UPDATE team_comps SET area = ${area} WHERE id = ${c.id} RETURNING id),
+      k AS (UPDATE comp_teams SET captain_id = NULL WHERE comp_id = ${c.id})
     UPDATE comp_team_members m SET team_id = t.id FROM a, jsonb_to_recordset(${teamRows(lists)}::jsonb) AS x(position int, member_id int), comp_teams t
     WHERE m.comp_id = a.id AND m.member_id = x.member_id AND t.comp_id = a.id AND t.position = x.position`;
   return json({ today: nzToday(), comp: (await compsOut([await compById(c.id, me)], me))[0] });
@@ -5901,13 +5928,38 @@ route("PATCH", "/teams/:id", async ({ me, body }, id) => {
 route("PUT", "/teams/:id/members/:id", async ({ me, body }, id, memberId) => {
   need(me, "organiser");
   const c = await compById(+id, me);
-  if (body.teamId === null) await db().sql`DELETE FROM comp_team_members WHERE comp_id = ${c.id} AND member_id = ${+memberId}`;
+  if (body.teamId === null) await db().sql`WITH k AS (UPDATE comp_teams SET captain_id = NULL WHERE comp_id = ${c.id} AND captain_id = ${+memberId})
+    DELETE FROM comp_team_members WHERE comp_id = ${c.id} AND member_id = ${+memberId}`;
   else {
     const t = (await db().sql`SELECT id FROM comp_teams WHERE comp_id = ${c.id} AND id = ${Number(body.teamId) || 0}`)[0] || fail(400, "Choose a team.");
     const m = await memberById(+memberId);
-    await db().sql`INSERT INTO comp_team_members (comp_id, member_id, team_id) VALUES (${c.id}, ${m.id}, ${t.id}) ON CONFLICT (comp_id, member_id) DO UPDATE SET team_id = EXCLUDED.team_id`;
+    await db().sql`WITH k AS (UPDATE comp_teams SET captain_id = NULL WHERE comp_id = ${c.id} AND captain_id = ${m.id} AND id <> ${t.id})
+      INSERT INTO comp_team_members (comp_id, member_id, team_id) VALUES (${c.id}, ${m.id}, ${t.id}) ON CONFLICT (comp_id, member_id) DO UPDATE SET team_id = EXCLUDED.team_id`;
   }
   return json({ today: nzToday(), comp: (await compsOut([c], me))[0] });
+});
+// Chooses each team's captain at random, or one team's ({ teamId }). Choosing again gives someone else when the team has anyone else.
+route("POST", "/teams/:id/captains", async ({ me, body }, id) => {
+  need(me, "organiser");
+  const c = await compById(+id, me), one = body.teamId === undefined ? null : Number(body.teamId) || 0;
+  const rows = await db().sql`UPDATE comp_teams t SET captain_id = p.member_id FROM (
+      SELECT DISTINCT ON (x.team_id) x.team_id, x.member_id FROM comp_team_members x JOIN comp_teams y ON y.id = x.team_id JOIN members m ON m.id = x.member_id
+      WHERE x.comp_id = ${c.id} AND m.status <> 'removed' AND (${one}::int IS NULL OR x.team_id = ${one}::int)
+      ORDER BY x.team_id, (x.member_id IS NOT DISTINCT FROM y.captain_id), random()) p
+    WHERE t.id = p.team_id RETURNING t.id`;
+  if (!rows.length) fail(400, "There’s nobody in the team to be captain.");
+  return json({ today: nzToday(), comp: (await compsOut([c], me))[0] });
+});
+// A captain changes their own team's name, until the season is over. (Organisers change any team's with PATCH /teams/:id.)
+route("PUT", "/teams/:id/teams/:id/name", async ({ me, body }, id, teamId) => {
+  need(me);
+  const c = await compById(+id, me), name = str(body.name, 40, "Team name") || fail(400, "Give the team a name.");
+  const [cur] = await compsOut([c], me), t = cur.teams.find((x) => x.id === +teamId);
+  if (!t || !t.players.some((p) => p.me && p.captain)) fail(403, "Only the team’s captain can change its name.");
+  if (c.end_date < nzToday()) fail(400, "This season is over, so the names stay as they are.");
+  if (cur.teams.some((x) => x.id !== t.id && plainName(x.name) === plainName(name))) fail(400, "Another team already has that name.");
+  await db().sql`UPDATE comp_teams SET name = ${name} WHERE id = ${t.id} AND captain_id = ${me.id}`;
+  return json({ name });
 });
 route("DELETE", "/teams/:id", async ({ me }, id) => {
   need(me, "organiser");

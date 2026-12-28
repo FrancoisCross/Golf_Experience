@@ -164,6 +164,12 @@ main.home { padding-top: 22px; } /* the same curve over the banner as the other 
 .hteams details[open] summary svg { transform: rotate(180deg); }
 .hteams ul { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; padding: 2px 0 14px; list-style: none; }
 .hteams li { min-width: 0; overflow-wrap: anywhere; }
+.hteams li small { display: block; color: var(--muted); }
+.capname { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 0 0 14px; }
+.capname label { grid-column: 1 / -1; margin: 0 0 2px; font-weight: 700; font-size: 0.92rem; }
+.capname input { box-sizing: border-box; width: 100%; min-width: 0; margin: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.teamq { background: var(--surface); }
+.teamq small { display: block; }
 /* A round in play (December 2026, the owner asked): Home's card for organisers and the events list's tag */
 .hbox.livebtn { margin: 0 0 12px; border: 2px solid var(--green); }
 .hbox.livebtn > svg { background: var(--green); color: var(--on-green); }
@@ -760,6 +766,7 @@ button.km .kp { width: 100%; }
 .lbtabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .lbtabs a { grid-column: span 2; }
 .lbtabs a:nth-child(n + 7) { grid-column: span 3; }
+.lbtabs a:nth-child(7):last-child { grid-column: span 6; } /* Season Teams turned off */
 /* Season teams (December 2026, the owner asked): the Teams leaderboard; the club page's, kept in step */
 .tmc { width: 12px; height: 12px; border-radius: 4px; display: inline-block; margin-right: 8px; background: var(--tc); flex: none; }
 .tmrow { border-top: 1px solid var(--line); }
@@ -1142,21 +1149,44 @@ nav.tabs svg { width: 28px; height: 28px; }
         <a class="hbox tbox" href="${ko.href}">${lbIcon("mpboard")}<b>Match Play Knockout</b><small>${esc(ko.sub)}</small><span class="tpill">${ko.pill}</span></a>` +
         (!tourBox ? "" : `<a class="hbox tbox" href="#tour=${tour.id}">${TOUR_ICON}<b>${esc(tour.name)}</b>` +
         `<small>${esc(tourCount(tour.yesCount, tour.maxPlayers))} joining</small><small>${esc(tourDays(tour))}</small><span class="tpill">${tourPill(tour, today)}</span>` + "</a>") + "</div>" +
-      (comps.length ? section("Teams", "#teamboard=" + comps[0].startDate.slice(0, 4), comps.map(homeTeams).join("")) : "") +
+      (!appTeams ? "" : section("Season Teams", "#teamboard" + (comps.length ? "=" + comps[0].startDate.slice(0, 4) : ""), (comps.length ? comps.map(homeTeams).join("") : `<p class="empty">No teams yet.${meNow.wantsTeams ? " You’re on the list to play." : ""}</p>`) + teamsTick(comps))) +
       (appSocial || social.length ? `<a class="hbox paybtn" href="#social">${PEOPLE_ICON}<div class="l"><b>Social Games</b><small>${social.length ? `${plural(social.length, "game")} coming up` : "Set up a game with friends"}</small></div><span class="chev" aria-hidden="true">›</span></a>` : "") +
       // My Golf (December 2026, the owner asked): your season's rounds, scoring and match play
       `<a class="hbox paybtn cobtn" href="#callouts">${lbIcon("coboard")}<div class="l"><b>Call Outs</b><small>${esc(coSub)}</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       `<a class="hbox paybtn" href="#mygolf">${CHART_ICON}<div class="l"><b>My Golf</b><small>Your rounds, scoring and match play</small></div><span class="chev" aria-hidden="true">›</span></a>` +
       // Payments (December 2026, the owner asked): your AGA yearly fee, and the handicap fee for an AGA Handicap Member
       (appPay.fees ? `<a class="hbox paybtn" href="#payments">${PAY_ICON}<div class="l"><b>Payments</b><small>${esc(payWhat(meNow))}</small></div><span class="chev" aria-hidden="true">›</span></a>` : ""));
+    document.querySelectorAll("[data-capname]").forEach((f) => { f.onsubmit = async (e) => {
+      e.preventDefault();
+      const b = f.querySelector("button"), name = f.querySelector("input").value.trim();
+      b.disabled = true;
+      try { await api(`/teams/${f.dataset.capname}/name`, "PUT", { name }); keepY = window.scrollY; toast(`Your team is now called ${name}.`); router(); }
+      catch (x) { b.disabled = false; toast(x.message, true); }
+    }; });
+    const want = document.getElementById("wantTeams");
+    if (want) want.onchange = async () => {
+      want.disabled = true;
+      try { await api("/me/teams", "PUT", { wants: true }); keepY = window.scrollY; toast("You’re on the list for the Season teams."); router(); }
+      catch (x) { want.checked = false; want.disabled = false; toast(x.message, true); }
+    };
+  }
+  // The tick under Home's Season Teams (December 2026, the owner asked): I'd like to play. It tells the organisers, who make
+  // the teams on the website. Once ticked it's gone and can't be taken back (the owner's rule). Someone already in a team
+  // who never ticked it can tick it for the next teams.
+  function teamsTick(comps) {
+    if (meNow.wantsTeams) return "";
+    const t = comps.flatMap((c) => c.teams).find((x) => x.players.some((p) => p.me));
+    return `<label class="cartq teamq"><input type="checkbox" id="wantTeams"><span>I’d like to play in the Season teams<small>${t ? `You’re in ${esc(t.name)}. Tick this to be on the list for the next teams too.` : "Tick this and the organisers will know you want to join in."}</small></span></label>`;
   }
   // Home's Teams card (December 2026, the owner asked): a season team competition not over yet (organisers see a hidden one too, with a note), the
-  // teams in order with their points so far (closed events only); tap a team to see who's in it. No card without one. View all is the leaderboard's Teams tab.
+  // teams in order with their points so far (closed events only); tap a team to see who's in it. View all is the leaderboard's Teams tab.
   function homeTeams(c) {
-    const mine = (t) => t.players.some((p) => p.me);
+    const mine = (t) => t.players.some((p) => p.me), capt = (t) => t.players.some((p) => p.me && p.captain);
+    // The captain can change their team's name (the owner asked)
+    const nameForm = (t) => (!capt(t) ? "" : `<form class="capname" data-capname="${c.id}/teams/${t.id}"><label for="tn${t.id}">Change your team’s name</label><input id="tn${t.id}" value="${esc(t.name)}" maxlength="40" required autocomplete="off"><button class="btn" type="submit">Save</button></form>`);
     return `<div class="hbox hteams"><small>${esc(c.name)}${c.teams.some(mine) ? "" : " · You’re not in a team"}</small>${c.shown ? "" : `<p class="tghide">Members can’t see this yet. <a href="./#teamset=${c.id}">Show the teams</a> on the website.</p>`}${c.teams.map((t) =>
-      `<details><summary>${teamDot(t)}<span class="nm"><b>${esc(t.name)}</b>${mine(t) ? '<span class="pill yes">Your team</span>' : ""}</span><span class="pts">${fmtPts(t.total)} <small>pts</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>` +
-      `<ul>${t.players.map((p) => `<li>${p.me ? `<span class="tyou">${esc(p.name)}</span>` : esc(p.name)}</li>`).join("") || "<li>Nobody yet</li>"}</ul></details>`).join("")}</div>`;
+      `<details><summary>${teamDot(t)}<span class="nm"><b>${esc(t.name)}</b>${mine(t) ? `<span class="pill yes">${capt(t) ? "You’re captain" : "Your team"}</span>` : ""}</span><span class="pts">${fmtPts(t.total)} <small>pts</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>` +
+      `<ul>${t.players.map((p) => `<li>${p.me ? `<span class="tyou">${esc(p.name)}</span>` : esc(p.name)}${p.captain ? "<small>Captain</small>" : ""}</li>`).join("") || "<li>Nobody yet</li>"}</ul>${nameForm(t)}</details>`).join("")}</div>`;
   }
   // When a score came in, New Zealand time: "9:42 am", with the day when it wasn't today
   function scoreTime(iso) {
@@ -1955,13 +1985,13 @@ nav.tabs svg { width: 28px; height: 28px; }
   ];
   async function showLeaderboard(draw, y, which) {
     const year = /^\d{4}$/.test(y || "") ? +y : null;
-    const key = ["divisions", "chboard", "mpboard", "pinkboard", "coboard", "tourboard", "teamboard"].includes(which) ? which : "leaderboard";
+    const key = ["divisions", "chboard", "mpboard", "pinkboard", "coboard", "tourboard", ...(appTeams ? ["teamboard"] : [])].includes(which) ? which : "leaderboard";
     const d = await api((key === "chboard" ? "/challenge-board" : key === "mpboard" ? "/matchplay" : key === "coboard" ? "/callout-board" : key === "tourboard" ? "/tour-board" : key === "teamboard" ? "/team-board" : "/leaderboard") + (year ? "?year=" + year : "")), thisYear = +d.today.slice(0, 4);
     // Six tabs as coloured pills, each with a small icon (the owner's design, December 2026, replacing their round pictures):
     // Overall, Divisional and Pink Scooter, then Match Play, Challenges and Call Outs (the owner's order, LB_TABS)
     const top = `<div class="yearnav top"><a class="btn ghost" href="#${key}=${d.year - 1}">‹ ${d.year - 1}</a>` +
       (d.year < thisYear ? `<a class="btn ghost" href="#${key}=${d.year + 1}">${d.year + 1} ›</a>` : "<span></span>") + "</div>" +
-      `<nav class="lbtabs" aria-label="Leaderboards">` + LB_TABS
+      `<nav class="lbtabs" aria-label="Leaderboards">` + LB_TABS.filter(([h]) => h !== "teamboard" || appTeams)
         .map(([h, l, c, ico]) => `<a href="#${h}=${d.year}" style="--c:${c}"${key === h ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg><span>${l}</span></a>`).join("") + "</nav>";
     if (key === "chboard") return draw(`${d.year} Leaderboard`, top + challengeBoard(d));
     if (key === "mpboard") return draw(`${d.year} Leaderboard`, top + matchBoard(d));
@@ -2887,7 +2917,9 @@ nav.tabs svg { width: 28px; height: 28px; }
   // Whether members can set up social games (the same screen, /status's appSocial, migration 0058): turned off, Home has
   // no Social Games button (unless you have one coming up) and Set up a social game is hidden; games already set up still work
   let appSocial = true;
-  const payShown = (st) => { if (st && st.appPay) appPay = st.appPay; if (st && typeof st.appSocial === "boolean") appSocial = st.appSocial; };
+  // Whether the app shows Season Teams (the same screen, /status's appTeams, migration 0069): Home's section and the leaderboard's tab
+  let appTeams = true;
+  const payShown = (st) => { if (st && st.appPay) appPay = st.appPay; if (st && typeof st.appSocial === "boolean") appSocial = st.appSocial; if (st && typeof st.appTeams === "boolean") appTeams = st.appTeams; };
   const isOrganiser = () => !!meNow && meNow.role !== "member";
   // Players a side in the draw: the club page's FORMAT_SIDE and drawSide() (keep in step); a group holds two sides
   const FORMAT_SIDE = {
@@ -3461,6 +3493,10 @@ nav.tabs svg { width: 28px; height: 28px; }
   const coShare = (c) => "https://wa.me/?text=" + encodeURIComponent(`${c.challenger.name} has called you out on AGA Golf! ${c.format.name} at ${c.game.name || c.game.course} on ${shortDate(c.game.playDate)}. ` +
     `At stake: ${c.stake}. Accept or decline here: ${location.origin}/app.html#callout=${c.id}`);
 
+  // One call out at a time (the owner's rule, December 2026): the one you've made that isn't finished, instead of Call someone out
+  const coLive = (l) => `<section class="panel"><p style="margin:0"><b>${l.accepted ? `${esc(l.name)} accepted your call out.` : `You’re waiting for ${esc(l.name)} to answer your call out.`}</b></p>
+    <p class="hint" style="margin:6px 0 0">You can only call out one person at a time. ${l.accepted ? "Once it’s played you can call out someone else." : "You can call out someone else once it’s declined, or if you withdraw it."}</p>
+    <div class="coacts"><a class="btn ghost" href="#callout=${l.id}">See the call out</a></div></section>`;
   async function showCallouts(draw, y) {
     const d = await api("/callouts" + (/^\d{4}$/.test(y || "") ? "?year=" + y : ""));
     const flash = flashMsg ? `<p class="flash" role="status">${esc(flashMsg)}</p>` : "";
@@ -3471,7 +3507,7 @@ nav.tabs svg { width: 28px; height: 28px; }
     const body = groups.map(([h, f]) => { const l = d.callouts.filter(f); return l.length ? `<div class="sec-h"><h2>${h}</h2></div><div class="list">${l.map(coCard).join("")}</div>` : ""; }).join("");
     const older = d.years.some((x) => x < d.year);
     const nav = older || d.year < thisYear ? `<div class="yearnav">${older ? `<a class="btn ghost" href="#callouts=${d.year - 1}">‹ ${d.year - 1}</a>` : "<span></span>"}${d.year < thisYear ? `<a class="btn ghost" href="#callouts=${d.year + 1}">${d.year + 1} ›</a>` : ""}</div>` : "";
-    draw("Call Outs", flash + `<a class="btn editgame" href="#calloutnew">${CALLOUT_ICON} Call someone out</a>` +
+    draw("Call Outs", flash + (d.live ? coLive(d.live) : `<a class="btn editgame" href="#calloutnew">${CALLOUT_ICON} Call someone out</a>`) +
       (body || `<p class="empty">No call outs ${d.year === thisYear ? "yet. Be the first to call someone out" : "in " + d.year}.</p>`) + nav, String(d.year));
   }
 
@@ -3499,7 +3535,10 @@ nav.tabs svg { width: 28px; height: 28px; }
     const bookNote = notes.length ? `<p class="hint">${esc(notes.join(" "))} Only cards from this event decide it.</p>` +
       (meNotYes ? `<div class="coacts"><a class="btn ghost" href="#event=${g.id}">Open the event to say Yes</a></div>` : "") : "";
     let st = "";
-    if (c.canAnswer) st = `<h2>Your answer</h2><p>Do you accept ${esc(ch.name)}’s call out?</p>
+    // Only one can be accepted at an event (the owner's rule): the others can only be declined
+    if (c.canAnswer && c.acceptedOther) st = `<h2>Your answer</h2><p>You’ve already accepted ${esc(c.acceptedOther)}’s call out at this event, and you can only accept one an event.</p>
+      <div class="coacts"><button type="button" class="btn ghost" data-co="decline">Decline</button></div>`;
+    else if (c.canAnswer) st = `<h2>Your answer</h2><p>Do you accept ${esc(ch.name)}’s call out?</p>
       <div class="seg"><button type="button" class="btn" data-co="accept">Accept</button><button type="button" class="btn ghost" data-co="decline">Decline</button></div>
       <p class="hint">Accepting doesn’t book you into the event: say Yes there too.</p>`;
     else if (c.state === "open") st = `<h2>Waiting for ${esc(opp.name)}</h2><p>${esc(opp.name)} hasn’t answered yet.</p>` + (c.canWithdraw
@@ -3560,6 +3599,7 @@ nav.tabs svg { width: 28px; height: 28px; }
   async function showCalloutNew(draw) {
     const d = await api("/callouts?form=1");
     const intro = '<p class="hint" style="margin:0">Call out another member for a game at a club event you’re both playing. Everyone can see it, and only they can accept or decline. The winner comes from your cards once the event’s round is closed for everyone, off full handicap.</p>';
+    if (d.live) { draw("Call someone out", coLive(d.live)); return; }
     if (!d.events.length || !d.formats.length || !d.members.length) {
       draw("Call someone out", `<section class="panel">${intro}<p class="empty" style="margin:12px 0 0">${!d.events.length ? "There are no club events coming up to play a call out at yet."
         : !d.formats.length ? "The admin hasn’t added any formats yet." : "There’s nobody else to call out yet."}</p></section>`);
@@ -3719,7 +3759,7 @@ nav.tabs svg { width: 28px; height: 28px; }
         <span><b>${teamDot(t)}${esc(t.name)}</b>${t.players.some((p) => p.me) ? ' <span class="pill yes">Your team</span>' : ""}<small>${plural(t.players.length, "player")}${t.average === null ? "" : ` · average handicap ${t.average.toFixed(1)}`}${t.wins ? ` · ${plural(t.wins, "event")} won` : ""}</small>
         <span class="tmbar" style="display:block" aria-hidden="true"><i style="width:${t.total / top * 100}%;--tc:${TEAM_COLOURS[(t.position - 1) % 10]}"></i></span></span><span class="tmpts">${fmtPts(t.total)}</span></summary>
       <div class="scroll"><table class="lb lbd"><thead><tr><th>Player</th><th class="n">Handicap</th><th class="n">Games</th><th class="n">Counted</th></tr></thead><tbody>${t.players.map((p) =>
-        `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b></td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
+        `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b>${p.captain ? "<small> Captain</small>" : ""}</td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
     const ev = (e) => `<div class="tmev"><a href="#round=${e.id}"><b>${esc(e.name || formatName(e))}</b></a> <small>${esc(shortDate(e.playDate))}</small><ul>${e.scores.slice().sort((a, b) => b.points - a.points).map((s) => {
       const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small><small class="tmhow">${teamMade(s)}</small></li>`; }).join("")}</ul></div>`;
     const lead = c.events.length ? c.teams.filter((t) => t.place === 1).map((t) => t.name) : [];

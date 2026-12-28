@@ -4607,7 +4607,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         <span><b>${teamDot(t)}${esc(t.name)}</b>${t.players.some((p) => p.me) ? ' <span class="pill yes">Your team</span>' : ""}<small>${plural(t.players.length, "player")}${t.average === null ? "" : ` · average handicap ${t.average.toFixed(1)}`}${t.wins ? ` · ${plural(t.wins, "event")} won` : ""}</small>
         <span class="tmbar" style="display:block" aria-hidden="true"><i style="width:${t.total / top * 100}%;--tc:${TEAM_COLOURS[(t.position - 1) % 10]}"></i></span></span><span class="tmpts">${fmtPts(t.total)}</span></summary>
       <div class="scroll"><table class="lb"><thead><tr><th>Player</th><th class="n">Handicap</th><th class="n">Games</th><th class="n">Counted</th></tr></thead><tbody>${t.players.map((p) =>
-        `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b></td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
+        `<tr class="${p.me ? "me" : ""}"><td><b>${esc(p.name)}</b>${p.captain ? "<small> Captain</small>" : ""}</td><td class="n">${esc(p.handicapIndex) || "–"}</td><td class="n">${p.played}</td><td class="n"><b>${fmtPts(p.counted)}</b></td></tr>`).join("")}</tbody></table></div></details>`;
     const ev = (e) => `<div class="tmev"><a href="#game=${e.id}"><b>${esc(e.name || formatName(e))}</b></a> <small>${esc(shortDate(e.playDate))}</small><ul>${e.scores.slice().sort((a, b) => b.points - a.points).map((s) => {
       const t = c.teams.find((x) => x.id === s.teamId); return `<li${s.won ? ' class="won"' : ""}>${teamDot(t)}${esc(t.name)} ${fmtPts(s.points)}<small>(${plural(s.players, "player")})</small><small class="tmhow">${teamMade(s)}</small></li>`; }).join("")}</ul></div>`;
     const lead = c.events.length ? c.teams.filter((t) => t.place === 1).map((t) => t.name) : [];
@@ -4629,18 +4629,22 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
   const teamDates = (c) => `${longDate(c.startDate)} to ${longDate(c.endDate)}`;
   async function showTeamComps() {
     if (!isOrg()) return go("teamboard");
-    const { comps } = await api("GET", "/teams");
+    const [{ comps }, { members }] = await Promise.all([api("GET", "/teams"), api("GET", "/members")]), want = members.filter((m) => m.wantsTeams);
     render(`<a class="back" href="#teamboard">‹ Teams leaderboard</a>
       <div class="head-row"><h2 class="section-h">Season teams</h2><a class="btn btn-primary" href="#newteams">Make new teams</a></div>
       <section class="panel">${comps.length ? `<ul class="mlist">${comps.map((c) => `<li><div><a href="#teamset=${c.id}"><b>${esc(c.name)}</b></a> ${c.shown ? '<span class="pill yes">Everyone sees it</span>' : '<span class="pill ask">Organisers only</span>'}
-        <small>${esc(teamDates(c))} · ${plural(c.teams.length, "team")}, ${plural(c.teams.reduce((n, t) => n + t.players.length, 0), "player")}</small></div></li>`).join("")}</ul>` : '<p class="empty">No teams yet. Make new teams groups the members into even teams for a season.</p>'}</section>`, "leaderboard");
+        <small>${esc(teamDates(c))} · ${plural(c.teams.length, "team")}, ${plural(c.teams.reduce((n, t) => n + t.players.length, 0), "player")}</small></div></li>`).join("")}</ul>` : '<p class="empty">No teams yet. Make new teams groups the members into even teams for a season.</p>'}</section>
+      <section class="panel"><h3>Who’d like to play (${want.length})</h3><p class="hint" style="margin-top:0">Members tick “I’d like to play in the Season teams” on the phone app’s Home. Make new teams starts with them ticked.</p>
+        <p${want.length ? "" : ' class="empty"'}>${want.length ? want.map((m) => esc(m.name)).join(", ") : "Nobody has ticked it yet."}</p></section>`, "leaderboard");
   }
   async function showNewTeams() {
     if (!isOrg()) return go("teamboard");
     const { members } = await api("GET", "/members");
     const now = new Date(), next = now.getMonth() >= 10, y = now.getFullYear() + (next ? 1 : 0), pad = (n) => String(n).padStart(2, "0");
     const start = next ? y + "-01-01" : `${y}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const line = (m) => `<label><input type="checkbox" data-pick="${m.id}"${m.membership === "full" ? " checked" : ""}><span>${esc(m.name)}<small>${m.handicapIndex ? "Handicap " + esc(m.handicapIndex) : "No handicap"} · ${m.suburb ? esc(m.suburb) : "no suburb"}${m.membership === "full" ? "" : " · " + esc(MEMBERSHIP_NAME[m.membership])}</small></span></label>`;
+    // Who starts ticked: the members who asked to play on the phone app's Home, or every full member while nobody has
+    const want = members.filter((m) => m.wantsTeams).length, isIn = { full: (m) => m.membership === "full", want: (m) => m.wantsTeams, none: () => false };
+    const line = (m) => `<label><input type="checkbox" data-pick="${m.id}"${isIn[want ? "want" : "full"](m) ? " checked" : ""}><span>${esc(m.name)}<small>${m.handicapIndex ? "Handicap " + esc(m.handicapIndex) : "No handicap"} · ${m.suburb ? esc(m.suburb) : "no suburb"}${m.membership === "full" ? "" : " · " + esc(MEMBERSHIP_NAME[m.membership])}${m.wantsTeams ? " · <b>Wants to play</b>" : ""}</small></span></label>`;
     render(`<a class="back" href="#teams">‹ Season teams</a>
       <section class="panel"><h2>Make new teams</h2><form class="form" id="f">
         ${input("Name", "name", `AGA Teams ${y}`, 'required maxlength="60" autocomplete="off"')}
@@ -4648,7 +4652,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
         <div class="row2"><label>Number of teams<select name="teams">${Array.from({ length: 9 }, (_, i) => i + 2).map((n) => `<option${n === 5 ? " selected" : ""}>${n}</option>`).join("")}</select><span class="hint" id="tmSizes"></span></label>
           <div><b>How a team scores</b><span class="hint" style="display:block">At each club event, ${TEAM_RULE}</span></div></div>
         <label>People from the same area<select name="area"><option value="mix">Mix them over the teams</option><option value="together">Keep them together where the handicaps allow</option></select><span class="hint">By Suburb or Town in the members’ details. Even handicaps always come first.</span></label>
-        <div><b>Who’s in</b> <span id="tmCount"></span><div class="actions" style="margin-top:6px"><button type="button" class="btn small" data-all="full">Tick all full members</button><button type="button" class="btn small" data-all="none">Untick everyone</button></div>
+        <div><b>Who’s in</b> <span id="tmCount"></span><div class="actions" style="margin-top:6px">${want ? `<button type="button" class="btn small" data-all="want">Tick who’d like to play (${want})</button>` : ""}<button type="button" class="btn small" data-all="full">Tick all full members</button><button type="button" class="btn small" data-all="none">Untick everyone</button></div>
           <div class="tmpick">${members.map(line).join("")}</div><p class="hint" id="tmMissing"></p></div>
         ${errP}<div class="actions"><button class="btn btn-primary" type="submit">Make the teams</button></div>
         <p class="hint">Only organisers see the teams until you show them, and you can make them again as often as you like before then.</p>
@@ -4664,7 +4668,7 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     };
     form.addEventListener("change", upd);
     form.addEventListener("click", (e) => { const b = e.target.closest("[data-all]"); if (!b) return;
-      boxes.forEach((x) => { x.checked = b.dataset.all === "full" && members.find((m) => m.id === +x.dataset.pick).membership === "full"; }); upd(); });
+      boxes.forEach((x) => { x.checked = isIn[b.dataset.all](members.find((m) => m.id === +x.dataset.pick)); }); upd(); });
     upd();
     wire("f", async (v) => {
       const r = await api("POST", "/teams", { name: v.name, startDate: v.startDate, endDate: v.endDate, teams: +v.teams, area: v.area, memberIds: picked().map((m) => m.id) });
@@ -4679,14 +4683,19 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     const areas = (t) => { const n = {}; t.players.forEach((p) => { const a = (p.suburb || "").trim(); if (a) n[a] = (n[a] || 0) + 1; }); return Object.entries(n).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([a, k]) => (k > 1 ? `${a} ×${k}` : a)).join(", "); };
     const card = (t) => `<div class="tmcard" style="--tc:${TEAM_COLOURS[(t.position - 1) % 10]}"><input data-tname="${t.id}" value="${esc(t.name)}" maxlength="40" aria-label="Team name">
       <p class="hint" style="margin:6px 0 0"><b>${plural(t.players.length, "player")} · average handicap ${t.average === null ? "–" : t.average.toFixed(1)}</b>${areas(t) ? `<br>${esc(areas(t))}` : ""}</p>
-      <ul>${t.players.map((p) => `<li><div>${esc(p.name)}<small>${p.handicapIndex ? esc(p.handicapIndex) : "No handicap"}${p.suburb ? " · " + esc(p.suburb) : ""}</small></div><select data-tmove="${p.memberId}" aria-label="${esc(p.name)}’s team">${opts(t.id)}<option value="">Take out</option></select></li>`).join("")}</ul></div>`;
+      <ul>${t.players.map((p) => `<li><div>${p.captain ? `<b>${esc(p.name)}</b> <span class="pill yes">Captain</span>` : esc(p.name)}<small>${p.handicapIndex ? esc(p.handicapIndex) : "No handicap"}${p.suburb ? " · " + esc(p.suburb) : ""}</small></div><select data-tmove="${p.memberId}" aria-label="${esc(p.name)}’s team">${opts(t.id)}<option value="">Take out</option></select></li>`).join("")}</ul>${t.players.some((p) => p.captain) && t.players.length > 1 ? `<div class="actions"><button type="button" class="btn small" data-tcap="${t.id}">Choose another captain</button></div>` : ""}</div>`;
+    const hasCaps = c.teams.some((t) => t.players.some((p) => p.captain));
+    // Members not in a team yet: the ones who asked to play (their tick on the phone app's Home) come first
+    const out = members.filter((m) => !inIt.has(m.id)), want = out.filter((m) => m.wantsTeams), others = out.filter((m) => !m.wantsTeams);
+    const addOpts = (ms) => ms.map((m) => `<option value="${m.id}">${esc(m.name)}${m.handicapIndex ? ` (${esc(m.handicapIndex)})` : ""}</option>`).join("");
     render(`<a class="back" href="#teams">‹ Season teams</a>
       <section class="panel"><div class="head-row"><h2 style="margin:0">${esc(c.name)}</h2>${c.shown ? '<span class="pill yes">Everyone sees it</span>' : '<span class="pill ask">Organisers only</span>'}</div>
         <p class="hint">${esc(teamDates(c))}. At each club event, ${TEAM_RULE} ${c.area === "mix" ? "People from the same area are mixed over the teams." : "People from the same area are kept together where the handicaps allow."}</p>
         ${avgs.length > 1 ? `<p><b>The teams’ average handicaps are ${Math.max(...avgs) === Math.min(...avgs) ? "the same" : `within ${(Math.max(...avgs) - Math.min(...avgs)).toFixed(1)} of each other`}.</b></p>` : ""}
-        <div class="actions"><button type="button" class="btn btn-primary" data-tshow>${c.shown ? "Hide the teams" : "Show the teams to everyone"}</button>${c.shown ? "" : '<button type="button" class="btn" data-tagain>Make the teams again</button>'}<a class="btn" href="#teamboard=${c.startDate.slice(0, 4)}">Leaderboard</a><button type="button" class="btn danger" data-tdelete>Delete</button></div></section>
+        <div class="actions"><button type="button" class="btn btn-primary" data-tshow>${c.shown ? "Hide the teams" : "Show the teams to everyone"}</button>${c.shown ? "" : '<button type="button" class="btn" data-tagain>Make the teams again</button>'}<button type="button" class="btn" data-tcaps>${hasCaps ? "Choose all the captains again" : "Choose the captains at random"}</button><a class="btn" href="#teamboard=${c.startDate.slice(0, 4)}">Leaderboard</a><button type="button" class="btn danger" data-tdelete>Delete</button></div>
+        <p class="hint">A captain can change their own team’s name in the phone app, once the teams are shown to everyone.</p></section>
       <div class="tmgrid">${c.teams.map(card).join("")}</div>
-      <section class="panel"><h3>Add a member</h3><div class="actions"><select id="tmAdd" aria-label="Member to add"><option value="">Choose a member…</option>${members.filter((m) => !inIt.has(m.id)).map((m) => `<option value="${m.id}">${esc(m.name)}${m.handicapIndex ? ` (${esc(m.handicapIndex)})` : ""}</option>`).join("")}</select>
+      <section class="panel"><h3>Add a member</h3>${want.length ? `<p><b>Would like to play, not in a team yet:</b> ${want.map((m) => esc(m.name)).join(", ")}</p>` : ""}<div class="actions"><select id="tmAdd" aria-label="Member to add"><option value="">Choose a member…</option>${want.length ? `<optgroup label="Would like to play">${addOpts(want)}</optgroup><optgroup label="Other members">${addOpts(others)}</optgroup>` : addOpts(others)}</select>
         <select id="tmTo" aria-label="Team">${opts(0)}</select><button type="button" class="btn" data-tadd>Add to the team</button></div><p class="hint">A member who joins or changes team during the season brings all their points since the first day with them.</p></section>
       <section class="panel"><h3>Settings</h3><form class="form" id="f">${input("Name", "name", c.name, 'required maxlength="60" autocomplete="off"')}
         <div class="row2">${input("First day", "startDate", c.startDate, 'type="date" required')}${input("Last day", "endDate", c.endDate, 'type="date" required')}</div>
@@ -4701,7 +4710,10 @@ fieldset.fcard > legend small { font-weight: 400; color: var(--muted); font-size
     view.onclick = (e) => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.tshow !== undefined) act(() => api("PATCH", "/teams/" + c.id, { shown: !c.shown }), c.shown ? "Only organisers see the teams now." : "Everyone can see the teams, on the Leaderboard’s Teams tab.");
-      if (b.dataset.tagain !== undefined) ask("Make the teams again? Everyone is dealt into new teams, and any players you moved are dealt again too.", "Make them again", () => act(() => api("POST", `/teams/${c.id}/draw`), "New teams made."));
+      const caps = (body, msg) => act(() => api("POST", `/teams/${c.id}/captains`, body), msg);
+      if (b.dataset.tcaps !== undefined) { if (hasCaps) ask("Choose all the captains again? Every team gets another captain, at random.", "Choose again", () => caps({}, "New captains chosen.")); else caps({}, "Each team has a captain, chosen at random."); }
+      if (b.dataset.tcap) caps({ teamId: +b.dataset.tcap }, `${teamName(+b.dataset.tcap)} has another captain.`);
+      if (b.dataset.tagain !== undefined) ask(`Make the teams again? Everyone is dealt into new teams, and any players you moved are dealt again too.${hasCaps ? " You’ll choose the captains again after that." : ""}`, "Make them again", () => act(() => api("POST", `/teams/${c.id}/draw`), "New teams made."));
       if (b.dataset.tdelete !== undefined) ask(`Delete ${c.name}? Its teams and their leaderboard go. The members’ results stay.`, "Delete", () => act(async () => { await api("DELETE", "/teams/" + c.id); location.hash = "teams"; }, "Deleted."));
       if (b.dataset.tadd !== undefined) {
         const mid = +document.getElementById("tmAdd").value, to = +document.getElementById("tmTo").value;
@@ -5653,9 +5665,12 @@ ended: "Resigned" }
         <p class="hint" style="margin-top:0">Social games are games members set up with friends in the app, apart from the club’s events. Untick this to stop members setting up new ones.
           Social games already set up still work, and their players can still play and finish them.</p>
         <label class="check"><input type="checkbox" name="social"${st.appSocial !== false ? " checked" : ""}> <span><b>Members can set up social games</b><br><small class="hint">The Social Games button on Home and Set up a social game in the app</small></span></label>
+        <h3>Season Teams</h3>
+        <p class="hint" style="margin-top:0">Untick this to hide the season teams in the app. The teams and their points stay as they are, and this website still shows them.</p>
+        <label class="check"><input type="checkbox" name="teams"${st.appTeams !== false ? " checked" : ""}> <span><b>Season Teams</b><br><small class="hint">The Season Teams section on Home, with the tick to join in, and the Teams tab on the Leaderboard</small></span></label>
         ${errP}<div class="actions"><button type="submit" class="btn btn-primary">Save</button><a class="btn" href="app.html" target="_blank" rel="noopener">Open the app</a></div></form></section>`, null);
     wire("appForm", async (v) => {
-      await api("PUT", "/app-settings", { fees: !!v.fees, games: !!v.games, tours: !!v.tours, social: !!v.social });
+      await api("PUT", "/app-settings", { fees: !!v.fees, games: !!v.games, tours: !!v.tours, social: !!v.social, teams: !!v.teams });
       flash("Saved. The app shows the change the next time a screen opens."); refresh();
     });
   }
