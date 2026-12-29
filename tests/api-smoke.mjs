@@ -2910,6 +2910,15 @@ await step("Challenges: the admin keeps them and their points, events include th
   sc2 = expect(await mem.get(`/games/${gid}/scores?ch=${sc1.chMark}`), 200);
   assert.deepEqual([sc2.sameCh, sc2.challenges[2].winner.detail], [undefined, "285 m"], "a new entry sends them again");
   assert.notEqual(sc2.chMark, sc1.chMark);
+  // The scores the same: sent only when they've changed since the phone's marker (sc)
+  assert.match(sc1.scMark, /^[0-9a-f]{32}$/);
+  let sm = expect(await mem.get(`/games/${gid}/scores?sc=${sc1.scMark}`), 200);
+  assert.deepEqual([sm.sameScores, sm.scores, sm.scMark], [true, undefined, sc1.scMark], "unchanged scores aren't sent again");
+  sm = expect(await org.post(`/games/${gid}/scores`, { changes: [{ key: "m" + memId, hole: 18, score: "7" }], sc: sc1.scMark }), 200);
+  assert.deepEqual([sm.sameScores, sm.saved, sm.scores["m" + memId][17]], [undefined, 1, "7"], "a new score sends them");
+  assert.notEqual(sm.scMark, sc1.scMark);
+  sm = expect(await org.post(`/games/${gid}/scores`, { changes: [{ key: "m" + memId, hole: 18, score: "" }], sc: sm.scMark }), 200);
+  assert.deepEqual([sm.scMark, sm.scores], [sc1.scMark, sc1.scores], "taking it out again gives the first answer");
   expect(await mem.del(`/games/${gid}/challenges/${c3}/entries/${sc2.challenges[2].entries[0].id}`), 200);
   const sc3 = expect(await mem.get(`/games/${gid}/scores?ch=${sc2.chMark}`), 200);
   assert.equal(sc3.challenges[2].winner.detail, "280 m", "deleting an entry sends them again, with the one before as the winner");

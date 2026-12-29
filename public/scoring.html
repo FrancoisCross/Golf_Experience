@@ -2483,10 +2483,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // Only scores this phone may enter are sent (its own group for a member, not closed rounds), and only for players
   // in its line-up. SYNC_EVERY: how often an open screen asks the club for the other phones' scores (a minute: each
   // ask uses some of the club's Netlify allowance; a score entered here is still sent straight away, by syncSoon).
-  // QUIET_AFTER (December 2026, the owner asked to use less of the database): once the game has scores and none has come
-  // in or gone out for this long (everyone finished, the scoring not closed yet), the minute-by-minute asking stops;
+  // The database is paid for by the time it's awake, and it sleeps only after 5 minutes without a single ask, so what
+  // matters is that no screen keeps asking for nothing (December 2026, the owner asked to use less of it):
+  // IDLE_AFTER: a screen nobody has touched for this long stops asking (a computer or phone left open kept the database
+  // awake all day); the next touch asks straight away (noteTouch()). Scores still to send keep trying.
+  // QUIET_AFTER: once no score has come in or gone out for this long, before the first score too (everyone finished, the scoring not closed yet), the minute-by-minute asking stops;
   // opening a screen, or the app again, still asks once (show(), visibilitychange), and a new score starts it again.
-  var SYNC_EVERY = 60000, QUIET_AFTER = 30 * 60000, syncBusy = false, syncAgain = false, syncTimer = null, syncState = { ok: null, at: null, signin: false };
+  var SYNC_EVERY = 60000, QUIET_AFTER = 30 * 60000, IDLE_AFTER = (WATCH ? 10 : 3) * 60000, lastTouch = Date.now(), syncBusy = false, syncAgain = false, syncTimer = null, syncState = { ok: null, at: null, signin: false };
   var lastNewAt = Date.now(), srvSig = null;
   // Has the club's set of scores changed since the last answer? (keys in order, so the server's order doesn't matter)
   function noteClubScores(o) {
@@ -2494,7 +2497,8 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (srvSig !== null && sig !== srvSig) lastNewAt = Date.now();
     srvSig = sig;
   }
-  function syncQuiet() { return !!srvSig && Date.now() - lastNewAt > QUIET_AFTER; }
+  function syncQuiet() { return Date.now() - lastNewAt > QUIET_AFTER; }
+  function syncIdle() { return Date.now() - lastTouch > IDLE_AFTER; }
   // The challenges from the club's answer: sent only when they changed since the marker this phone sent (chMark)
   function takeChallenges(d) {
     if (d.chMark) state.club.chMark = d.chMark;
@@ -2543,17 +2547,20 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     if (syncBusy) { syncAgain = true; return syncRun; }
     clearTimeout(syncTimer);
     var gameId = state.club.id, sent = JSON.parse(JSON.stringify(state.scores)), changes = pendingChanges(), ch = state.club.chMark || "";
+    // The scores this phone already has from the club, and their marker: the club sends them again only when they've changed
+    var had = state.synced, sc = had && state.club.scMark || "";
     syncBusy = true;
     if (changes.length) lastNewAt = Date.now();
     var early = scoresEarly && +scoresEarly.id === +gameId && !changes.length && Date.now() - scoresEarly.at < 30000 ? scoresEarly.p : null;
     scoresEarly = null;
-    var read = function () { return clubApi("GET", "/games/" + gameId + "/scores?ch=" + encodeURIComponent(ch)); };
+    var read = function () { return clubApi("GET", "/games/" + gameId + "/scores?ch=" + encodeURIComponent(ch) + "&sc=" + encodeURIComponent(sc)); };
     // Nothing to send: only read (a lighter ask for the club than sending)
-    return syncRun = (changes.length ? clubApi("POST", "/games/" + gameId + "/scores", { changes: changes, ch: ch })
+    return syncRun = (changes.length ? clubApi("POST", "/games/" + gameId + "/scores", { changes: changes, ch: ch, sc: sc })
       : early ? early.then(function (d) { return d || read(); }) : read()).then(function (d) {
       if (!state.club || state.club.id !== gameId) return; // another game was loaded meanwhile
-      noteClubScores(d.scores);
-      fetchTour(); // the tour's standings too, while Match Play is open
+      if (d.sameScores) d.scores = had; else noteClubScores(d.scores);
+      state.club.scMark = d.scMark || "";
+      fetchTour(d.sameScores); // the tour's standings too, while Match Play is open
       var r = mergedScores(d.scores || {}, state.scores, sent);
       state.scores = r.scores; state.synced = r.base;
       // Closed for everyone (or made active again) on the club page since the game was loaded: the close box says so,
@@ -2770,7 +2777,9 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   }
   setInterval(function () {
     if (!state.club || testing || document.hidden || state.club.roundClosed) return;
-    if (syncQuiet()) { if (WATCH) drawWatchBar(); return; } // the watch bar says to press Refresh
+    // Scores that couldn't be sent keep trying, touched or not (not while signed out: that needs the member)
+    var unsent = !WATCH && !syncState.signin && pendingChanges().length;
+    if (!unsent && (syncQuiet() || syncIdle())) { if (WATCH) drawWatchBar(); return; } // the watch bar says so
     var d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
     if (state.club.date && shiftDate(state.club.date, 1) < today) return;
     if (syncScreen()) syncScores();
@@ -2781,10 +2790,14 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   function wakeSync() {
     if (!state.club || testing || document.hidden) return;
     if (!WATCH && pendingChanges().length) return syncSoon();
-    if (syncState.at && Date.now() - syncState.at < 30000) return;
+    var at = WATCH ? watchAt : syncState.at;
+    if (at && Date.now() - at < 30000) return;
     if (syncScreen()) syncSoon();
   }
-  document.addEventListener("visibilitychange", wakeSync);
+  // The screen touched (or shown) again after nobody had for IDLE_AFTER: ask for the latest straight away
+  function noteTouch() { var was = syncIdle(); lastTouch = Date.now(); if (was && !(state.club && state.club.roundClosed)) wakeSync(); }
+  ["pointerdown", "keydown", "wheel"].forEach(function (t) { document.addEventListener(t, noteTouch, { capture: true, passive: true }); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) lastTouch = Date.now(); wakeSync(); });
   window.addEventListener("online", wakeSync);
 
   /* ---------- Totals view ---------- */
@@ -2887,13 +2900,13 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       '<div class="bn">' + big + "<small>" + label + "</small></div>" + lines + "</div>";
   }
   /* The tour's team standings (December 2026, the owner asked; tour events only): Blue v Red over all the tour's games, from
-     the club (GET /tours/:id/board?brief=1). Asked for when Match Play opens, and again with the scores while it's open, at
-     most once a minute. The matches of this round move them once their scores reach the club and they're decided. */
+     the club (GET /tours/:id/board?brief=1). Asked for when Match Play opens, and again while it's open: when this event's
+     scores have changed, at most once a minute, else every 5 minutes (same; it's the heaviest question for the database). The matches of this round move them once their scores reach the club and they're decided. */
   var tourSt = null; // { id, at, d, err }
-  function fetchTour() {
+  function fetchTour(same) {
     if (!fromTour() || testing || location.hash !== "#totals") return;
     var id = state.club.tour;
-    if (tourSt && tourSt.id === id && Date.now() - tourSt.at < 55000) return;
+    if (tourSt && tourSt.id === id && Date.now() - tourSt.at < (same ? 295000 : 55000)) return;
     tourSt = { id: id, at: Date.now(), d: tourSt && tourSt.id === id ? tourSt.d : null, err: "" };
     clubApi("GET", "/tours/" + id + "/board?brief=1").then(function (d) { tourSt.d = d; }, function (e) { tourSt.err = e.message; })
       .then(function () { if (location.hash === "#totals") renderTour(); });
@@ -4611,20 +4624,20 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
   // The club's answer to GET /games/:id/scores: every score, whether the round is closed for everyone, the groups' starts
   // and the challenges (shown, never entered here)
   function takeWatch(s) {
-    noteClubScores(s.scores);
-    state.scores = s.scores || {}; state.synced = state.scores;
+    if (!s.sameScores) { noteClubScores(s.scores); state.scores = s.scores || {}; state.synced = state.scores; }
+    state.club.scMark = s.scMark || "";
     state.club.roundClosed = !!s.roundClosed;
     takeGroups(s.groups);
     var chs = takeChallenges(s);
     if (chs) state.club.challenges = chs.map(function (c) { var x = {}; for (var k in c) x[k] = c[k]; x.canEnter = false; return x; });
-    watchAt = new Date(); watchFailed = false; fetchTour();
+    watchAt = new Date(); watchFailed = false; fetchTour(s.sameScores);
     drawWatchBar();
   }
   function watchSync() {
     if (!state.club) return;
     var btn = document.getElementById("watchRefresh");
     if (btn) btn.disabled = true;
-    clubApi("GET", "/games/" + state.club.id + "/scores?ch=" + encodeURIComponent(state.club.chMark || "")).then(function (s) { takeWatch(s); showSharedScores(); },
+    clubApi("GET", "/games/" + state.club.id + "/scores?ch=" + encodeURIComponent(state.club.chMark || "") + "&sc=" + encodeURIComponent(state.club.scMark || "")).then(function (s) { takeWatch(s); showSharedScores(); },
       function () { watchFailed = true; drawWatchBar(); });
   }
   function watchMsg(html) { document.getElementById("watchBar").innerHTML = "<div>" + html + "</div>"; }
@@ -4638,7 +4651,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     document.getElementById("watchBar").innerHTML = c.roundClosed
       ? '<div><b>The round is closed for everyone</b><small>These are the final scores.</small></div><div class="wacts"><a class="btn btn-primary" href="app.html#round=' + id + '">See the results</a></div>'
       : '<div><b><span class="wdot" aria-hidden="true"></span>Round in play' + (c.name ? " · " + esc(c.name) : "") + "</b><small>" +
-        (watchFailed ? "Can’t reach the club just now" : "Scores at " + esc(when)) + (syncQuiet() ? " · no new scores for a while: press Refresh" : " · updates every minute") + "</small></div>" +
+        (watchFailed ? "Can’t reach the club just now" : "Scores at " + esc(when)) + (syncQuiet() ? " · no new scores for a while: press Refresh" : syncIdle() ? " · paused: tap the screen for the latest" : " · updates every minute") + "</small></div>" +
         '<div class="wacts"><button type="button" class="btn" id="watchRefresh">Refresh</button>' + edit + "</div>";
   }
   if (WATCH) document.getElementById("watchBar").addEventListener("click", function (e) { if (e.target.closest("#watchRefresh")) watchSync(); });
