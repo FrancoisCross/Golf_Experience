@@ -70,6 +70,11 @@ header.top { background-color: var(--banner); color: #FFFFFF; padding: calc(12px
 .top .btn:hover { background: rgba(255, 255, 255, 0.22); }
 .top :focus-visible { outline-color: var(--flag); }
 h1 { font-size: 3.6rem; line-height: 0.85; margin: 16px 0 0; font-weight: 800; letter-spacing: -0.01em; }
+/* The course and the day, in the banner (in the phone app, a slim line above the tabs) */
+.playing { display: flex; gap: 0 10px; margin: 12px 0 0; font-size: 1.15rem; font-weight: 700; line-height: 1.3; }
+.playing .pc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playing .pd { flex: none; }
+.playing .pc + .pd::before { content: "·"; margin-right: 10px; }
 .sub { margin: 8px 0 0; color: rgba(255, 255, 255, 0.9); font-size: 1.02rem; font-weight: 500; }
 .wrap { position: relative; max-width: 1080px; margin: -28px auto 0; padding: 22px 16px 48px; background: var(--bg); border-radius: 22px 22px 0 0; }
 .clubnote { display: flex; gap: 10px; align-items: flex-start; background: var(--flag-soft); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-weight: 600; }
@@ -560,6 +565,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 .app header.top { position: sticky; top: 0; z-index: 30; padding: env(safe-area-inset-top, 0px) 0 0; background-image: none; }
 .app .top-in { padding: 0; }
 .app .top-row, .app h1, .app #subTitle, .app #tab-game, .app #tab-players { display: none !important; }
+.app .playing { justify-content: center; margin: 0; padding: 5px 12px 4px; font-size: 0.95rem; line-height: 1.25; }
 .app .tabs, .app .tabs[class] { position: static; display: grid; grid-template-columns: 48px repeat(3, 1fr); gap: 0; width: auto; max-width: none; margin: 0; padding: 0;
   border-radius: 0; background: var(--banner); border: 0; box-shadow: none; }
 .app .tabs a { flex-direction: row; justify-content: center; min-height: 52px; padding: 6px 4px; border-radius: 0; color: #FFFFFF; font-size: 1rem; font-weight: 700;
@@ -636,9 +642,16 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
 .app .pad button:active:not(:disabled) .pr { color: inherit; }
 /* Board: a player's card opened under their line has no team-coloured edge, so the card has the room (the owner's choice) */
 .app .lb tr.sfx .sfcard { border-left: 1px solid var(--line); padding: 10px 6px 6px; }
+/* A shorter phone: slimmer tabs make room for the line with the course and the day */
+@media (max-height: 700px) {
+  .app .playing { padding: 3px 12px 1px; font-size: 0.9rem; }
+  .app .tabs a { min-height: 44px; padding-top: 2px; padding-bottom: 2px; }
+  .app .wrap { padding-top: 10px; }
+}
 /* A short screen (an iPhone SE in Safari shows about 550px): smaller rows, so four players and the pad fit */
 @media (max-height: 620px) {
-  .app .wrap { padding-top: 10px; }
+  .app .wrap { padding-top: 6px; }
+  .app .tabs a { min-height: 40px; }
   .app .appnav button { height: 44px; }
   .app .appnav { margin-top: 6px; }
   .app #holeMeta { margin: 0 4px 6px; font-size: 1.05rem; }
@@ -673,6 +686,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
       <a class="btn clublink" href="./">Club</a>
     </div>
     <h1>AGA match</h1>
+    <p class="playing" id="playing" hidden></p>
     <p class="sub" id="subTitle">Blue v Red</p>
     <nav class="tabs" aria-label="Screens">
       <a href="#game" id="tab-game"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/></svg><span>Game</span></a>
@@ -1609,7 +1623,20 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
     document.getElementById("gameCard").innerHTML = html;
     updateTitle();
   }
-  function updateTitle() { document.getElementById("subTitle").textContent = "Blue v Red" + (state.course ? " at " + state.course.name : "") + ", " + G().name + ", " + allowText(); }
+  function updateTitle() { document.getElementById("subTitle").textContent = "Blue v Red, " + G().name + ", " + allowText(); drawPlaying(); }
+  // The course and the day in the banner: a club game's own, else the course chosen and the day scoring started (today
+  // until then). Nothing while a round being watched is still on its way.
+  function playingInfo() {
+    var c = state.club, t = c ? null : state.lockedAt ? new Date(state.lockedAt) : new Date();
+    var two = function (n) { return ("0" + n).slice(-2); };
+    return { course: (c && c.course) || (state.course ? state.course.name : ""),
+      day: c ? c.date || "" : t.getFullYear() + "-" + two(t.getMonth() + 1) + "-" + two(t.getDate()) }; // yyyy-mm-dd, the owner's choice
+  }
+  function drawPlaying() {
+    var el = document.getElementById("playing"), p = WATCH && !state.club ? { course: "", day: "" } : playingInfo();
+    el.innerHTML = (p.course ? '<span class="pc">' + esc(p.course) + "</span>" : "") + (p.day ? '<span class="pd">' + esc(p.day) + "</span>" : "");
+    el.hidden = !p.course && !p.day;
+  }
   var gameCard = document.getElementById("gameCard");
   gameCard.addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
@@ -3859,6 +3886,7 @@ details.tgroup .tlist { margin: 0; border: none; border-top: 1px solid var(--lin
         // The club says when a round can start: the day before, at the tee time (8:30 am NZ on 11 December is 19:30 UTC on the 10th)
         check("A club game’s round can’t start a minute before the day before, at the tee time", clubNotYet({ startsFrom: "2026-12-10T19:30:00.000Z" }, Date.parse("2026-12-10T19:29:00Z")), true);
         check("…and it can from then on", clubNotYet({ startsFrom: "2026-12-10T19:30:00.000Z" }, Date.parse("2026-12-10T19:30:00Z")), false);
+        check("The banner shows a club game’s course and day", (function () { var was = state.club; state.club = { id: 1, course: "Hill Links", date: "2026-12-12" }; var i = playingInfo(); state.club = was; return [i.course, i.day]; })(), ["Hill Links", "2026-12-12"]);
         check("It says when it opens", clubStartWhen({ playDate: "2026-12-12", teeTime: "08:30" }), clubDate("2026-12-11") + " at 8:30 am");
         check("…or just the day, without a tee time", clubStartWhen({ playDate: "2026-12-12", teeTime: "" }), clubDate("2026-12-11"));
         // Everyone who said Yes is added. 2 scores to count is 2 a side. Ann is already Blue in match 1. Then, in order:
